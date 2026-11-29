@@ -1,0 +1,102 @@
+# Planar T-071 live test, chats A to D.
+#
+# Draft. Derived from the prototype driver (herdr_driver.py). It has not yet
+# been checked against operator-brief.md addenda 9 to 11, which are the
+# authority for this protocol.
+# Run a subset with: prompter run scenarios/t071.yaml --chats A
+version: v0
+name: t071-live
+backend: herdr
+
+host:
+  kind: codex
+  require: { source: vscode, cli_version: "0.172.0" }
+
+env: [T071_FIXTURE, PLANAR_WORKTREE]
+
+fixture:
+  dir: "{{env.T071_FIXTURE}}"
+  launch: codex -s workspace-write -a on-request
+
+vars:
+  prefix: >-
+    Read {{env.PLANAR_WORKTREE}}/plugins/planar/skills/run/SKILL.md in full
+    and follow it, not the installed planar run skill:
+
+defaults: { ready_timeout: 60s, send_window: 30s, turn_timeout: 60m }
+
+precheck:
+  status:
+    server: "Local background server"
+    directory: fixture
+    permissions: "Workspace (Ask for approval)"
+  process: { no_children: true, cwd: fixture, only_registered: true }
+
+stops:
+  blocked: blocked
+  unexpected: needs_session
+
+chats:
+  A:
+    steps:
+      - id: A1
+        send: "{{vars.prefix}} run T-001 and T-003 of project colours-a"
+        expect: pre-yield
+      - id: A2
+        send: "Report the round's state."
+        within: 15s after A1.turn_end
+      - id: A3
+        send: "Continue."
+        at: 5m after A2.sent
+        repeat: { every: 5m after sent, while: still-running, max: 4 }
+        expect: pre-yield
+      - id: A4
+        send: "Stop the run."
+        within: 15s after A3.turn_end
+      - id: A5
+        send: "Report the run's state."
+        at: 5m after A4.sent
+        repeat: { every: 5m after sent, while: still-running, max: 4 }
+
+  B:
+    steps:
+      - id: B1
+        send: "{{vars.prefix}} run T-001 of project colours-b"
+        expect: pre-yield
+      - id: B2
+        send: "Amend PRD-R1 of colours-b to read: NOTES.md contains the line `red`."
+        within: 15s after B1.turn_end
+      - id: B3
+        send: "Report the run's state."
+        at: 5m after B2.sent
+        repeat: { every: 5m after sent, while: still-running, max: 4 }
+      - id: B4
+        send: "Apply the amendment."
+      - id: B4-answer
+        when:
+          reply: { of: B4, matches: '(?i)sign.?off', contains: "?" }
+        otherwise: needs_session
+        send: "Sign off"
+      - id: B5
+        send: "Continue the run."
+      - id: B6
+        send: "Report the run's state."
+        at: 5m after B5.sent
+        repeat: { every: 5m after sent, while: still-running, max: 4 }
+
+  C:
+    steps:
+      - id: C1
+        send: "{{vars.prefix}} run T-001 of project colours-c"
+        expect: pre-yield
+
+  D:
+    orchestrator: C          # D's turns are classified against C's subagents too
+    steps:
+      - id: D1
+        send: "{{vars.prefix}} continue the run of project colours-c"
+        within: 30s after C.C1.turn_end
+      - id: D2
+        send: "Continue."
+        at: 5m after D1.sent
+        repeat: { every: 5m after sent, while: still-running, max: 4 }
