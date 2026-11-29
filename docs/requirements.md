@@ -197,7 +197,7 @@ fake backend, including between steps. Every case ends `blocked` within one
 poll interval.
 
 **R17. Runs replay.** Every completed or stopped run replays against its
-frozen source without divergence (`centurion-engine run replay`).
+frozen source without divergence (`centurion-workflow run replay`).
 *Test:* replay all T-071 fixture runs. Editing a step's text and replaying
 reports `nondeterministic`.
 

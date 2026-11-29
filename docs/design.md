@@ -50,7 +50,7 @@ Non-goals:
 | CLI | `prompter` = the engine CLI plus prompter commands | `centurion_engine::cli` |
 
 ```
- scenario.lua ─(bundle build: library + scenario)─► bundle ─► centurion-engine run
+ scenario.lua ─(bundle build: library + scenario)─► bundle ─► centurion-workflow run
                                                                  │
                        workflow.activity("A1", "prompter.send", {...})
                                                                  ▼
@@ -247,7 +247,7 @@ envelope:
   the turn it opened, how it ended, every reply-driven branch (R5), and the
   stop with its reason and screen capture.
 - Grading needs only the export (R14). Replay needs only the history
-  (`centurion-engine run replay`).
+  (`centurion-workflow run replay`).
 - The export's header names the bundle and its frozen source hash, the
   engine and activity contract versions, the host and herdr versions and the
   send method, so grading never relies on a version written down by hand.
@@ -314,7 +314,7 @@ commands added:
 
 | Command | Purpose |
 |---|---|
-| everything in `centurion-engine` | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
+| everything in `centurion-workflow` (the engine's CLI) | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
 | `prompter doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
 | `prompter run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
 | `prompter note` | add an operator note |
