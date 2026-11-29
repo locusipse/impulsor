@@ -28,17 +28,34 @@ These are the engine's rules, stated for scenario authors:
 
 ```json
 {
+  "campaign": "t071-rerun-2",
   "fixture": {"dir": "/path/to/fixture", "launch": "codex -s workspace-write -a on-request"},
-  "host": {"kind": "codex", "require": {"source": "vscode", "cli_version": "0.172.0"}},
+  "host": {"kind": "codex",
+           "require": {"source": "vscode", "originator": "codex-tui", "cli_version": "0.172.0"}},
   "precheck": {
     "status": {"server": "Local background server", "directory": "fixture",
                "permissions": "Workspace (Ask for approval)"},
-    "process": {"no_children": true, "cwd": "fixture", "only_registered": true}
+    "process": {"no_children": true, "cwd": "fixture", "only_registered": true,
+                "no_running_probe": true},
+    "host_config": {"plugins_disabled": ["planar@planar"]}
   },
+  "isolation": {"opening_context_excludes": ["plugins/cache/planar/"], "scope": "descendants"},
   "vars": {"prefix": "Read …/SKILL.md in full and follow it, not the installed planar run skill: "},
   "resume": null
 }
 ```
+
+- `campaign` groups the runs that preconditions look at (R22). It replaces
+  the prototype's log directory.
+- `host.require` is checked against the host's own identity record. For
+  Codex that record (rollout line 1) is written only at the first turn, so
+  the check runs in the chat's **first send**, not at launch (R12).
+- `precheck.host_config` checks the host's configuration before launch, for
+  example that a plugin is disabled (R21).
+- `isolation` is checked on the opening context of every thread in scope
+  (the chat's own and, with `"descendants"`, every subagent at any depth),
+  once that context has been written (R20, R21). A thread that lists an
+  excluded string stops the run with `needs_session`.
 
 `prompter run` builds this from the scenario's default config file plus
 command-line overrides. The run's frozen input records it.
@@ -56,10 +73,12 @@ command-line overrides. The run's frozen input records it.
 
 | Function | Effect |
 |---|---|
-| `local A = chat("A", opts?)` | declares a chat. `opts.orchestrator = C` adds C's subagents to A's turn classification. |
+| `local A = chat("A", opts?)` | declares a chat. `opts.orchestrator = C` adds C's subagents to A's turn classification (R18). `opts.grade = false` marks the chat's threads, and their descendants, as excluded from grading (used by probes). |
 | `A:launch()` | `prompter.launch` (key `A.launch`): opens the tab, prechecks and binds. Stops the run on failure. |
-| `local s = A:send(text, {step=, within=, at=})` | `prompter.send` (key = `step`). `within = {from=t, d=dur}` gives `not_before = t` and `deadline = t + d`. `at = t` gives `not_before = t` and `deadline = t + send_window` (30 s by default). With neither, it's sent as soon as the chat is idle, within `send_window`. Returns `{sent_at, turn}`. A missed window stops the run (`needs_session`); a blocked chat stops it (`blocked`). |
-| `local t = A:turn(s)` | `prompter.await_turn` for the turn that send `s` opened (key `<step>.turn`). Returns `{ended_at, end_type, kind, reply, calls, subagents}`. An `aborted` turn stops the run (`needs_session`). |
+| `local s = A:send(text, {step=, within=, at=})` | `prompter.send` (key = `step`). `within = {from=t, d=dur}` gives `not_before = t` and `deadline = t + d`. `at = t` gives `not_before = t` and `deadline = t + send_window` (30 s by default). With neither, it's sent as soon as the chat is idle, within `send_window`. Returns `{sent_at, turn, turn_id, host_started_at}`; the chat's first send also returns `host` (its identity and opening-context check). A missed window stops the run (`needs_session`); a blocked chat stops it (`blocked`); a host identity or isolation mismatch stops it (`needs_session`). |
+| `local t = A:turn(s)` | `prompter.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`. `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
+| `A:quiesce({step=, timeout=})` | `prompter.await_quiet`: waits until no subagent in the chat's classification scope is running. On timeout it records the ones still running and stops with `needs_session` (R23). |
+| `precondition({scenario=, outcome=})` | `prompter.precondition` (key `pre.<scenario>`): the **latest** run of `scenario` in this campaign must have ended with `outcome`. Otherwise the run stops with `needs_session` before launching anything (R22). |
 
 ### Expectations and branches
 
@@ -67,8 +86,21 @@ command-line overrides. The run's frozen input records it.
 |---|---|
 | `expect(cond, message)` | if `cond` is false, stops with `needs_session` and the message |
 | `expect_kind(t, kinds...)` | `expect` on `t.kind`, naming the expected and actual kinds |
-| `decide(name, cond, detail)` | records a reply-driven decision (R5) and returns `cond`. Use it for every branch on reply text. |
+| `decide(name, cond, detail)` | records a reply-driven decision (R5) and returns `cond`. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
 | `stop(outcome, reason)` | ends the run with a structured failure: `{"outcome": …, "reason": …}` |
+
+### Text
+
+| Function | Returns |
+|---|---|
+| `normalize(text)` | `text` with U+2010 to U+2015 and U+2212 replaced by `-`, U+00A0 and U+202F by a space, U+FF1F by `?`, and `*`, `_`, backticks and square brackets removed. Use it before matching reply text. |
+| `contains_path(text, path)` | true when `path` appears in `text` as a whole path: not followed by another path character (`%w`, `/`, `.`, `_`, `-`). |
+
+Lua patterns have no alternation, so a rule like `\bsign(ing)?[\s-]*off\b`
+is written as one pattern per alternative with frontier patterns:
+`%f[%w_]sign[%s%-]*off%f[^%w_]` and the same with `signing` (see
+`scenarios/t071/b.lua`). Frontiers treat only ASCII letters, digits and `_`
+as word characters.
 
 ### Helpers
 
@@ -105,15 +137,20 @@ continue_while_running(A, "Report the run's state.", { step = "A5", at = after(s
 workflow.complete(json.encode({ outcome = "completed" }))
 ```
 
-The full T-071 set is in [`scenarios/t071/`](../scenarios/t071/).
+The full T-071 set is in [`scenarios/t071/`](../scenarios/t071/). Those
+scenarios also declare their preconditions (the probe first, then A, B and
+CD in order).
 
 ## Resuming after a stop
 
 When `cfg.resume = {from = "B5", bindings_of = "<run id>"}`:
 - `launch()` reuses that run's recorded binding for the chat (through a
-  `prompter.launch` call in `reuse` mode that rechecks the pane, pid and
-  thread) instead of opening a new tab;
+  `prompter.launch` call in `reuse` mode) instead of opening a new tab.
+  Reuse mode runs the **full** precheck again: `/status`, the pid is alive,
+  and the process rule (R24);
 - `skipping("B5")` returns true, so the scenario wraps the steps before B5
   in `if not skipping("B5") then … end`.
 
-Because the run input records this, a replay is still deterministic.
+Because the run input records this, a replay is still deterministic. The
+input should also name the session ruling the resume implements, so the
+evidence shows why the run continued.

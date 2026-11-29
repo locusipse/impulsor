@@ -8,9 +8,11 @@ extracted from Centurion; its plan, including the gaps this design depends on
 (G1 to G7), is in `centurion-engine/docs/extraction-plan.md`.
 
 Sources: the T-071 prototype driver (`herdr_driver.py`), the design
-discussion, and a survey of Centurion at `b98cb4aa`. The requirements still
-have to be checked against the three gate reviews and the finished runs (see
-[requirements](requirements.md)).
+discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
+design against the finished T-071 run 1, gate reviews 10 to 14 and the
+operator brief through addendum 17 (the report is kept privately with the
+Planar project as `scratch/herdr-prompter-validation.md`; its findings are
+folded into this document and [requirements](requirements.md)).
 
 ## 1. Goals and non-goals
 
@@ -88,10 +90,13 @@ Command keys are the scenario's step IDs.
 
 | Activity | Input | Does | Result | Effect class |
 |---|---|---|---|---|
-| `prompter.launch` | chat label, fixture, launch command, prechecks, host requirements | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks, binds the chat to its host thread, checks host identity | pane, pid, thread, host identity, precheck record | not idempotent |
-| `prompter.send` | chat, text, `not_before`, `deadline` | waits until `not_before`, then for the chat to be idle (watching for `blocked`), sends if still before `deadline`, then confirms a **new turn** appeared in the host log | `sent_at`, opened turn index, or `missed_window` / `blocked` | not idempotent |
-| `prompter.await_turn` | chat, turn index, orchestrator scope, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `ended_at`, `end_type`, `kind`, tool calls, subagents, reply (truncated), unsolicited turns seen | observation (repeatable) |
+| `prompter.precondition` | campaign, scenario, outcome | finds the latest run of that scenario in the campaign | the run found, its outcome, pass or fail | observation |
+| `prompter.launch` | chat label, fixture, launch command, prechecks, host-config checks | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks (with a bounded retry for the `/status` read), and binds the chat to its host thread | pane, pid, argv, thread, the statuses seen while waiting, precheck record (the `/status` lines and booleans, the process set and a snapshot of the registry), host and herdr versions | not idempotent |
+| `prompter.send` | chat, text, `not_before`, `deadline`, host requirements and isolation (first send only) | waits until `not_before`, then for the chat to be idle (`idle` or `done`; see R11), watching for `blocked`; sends if still before `deadline`; confirms a **new turn** by its `turn_id` in the host log. On the first send it also checks host identity and waits for the opening context to check isolation | `sent_at`, `turn_id`, `host_started_at`, the statuses seen before sending, the deadline and margin; on the first send, the host identity and the opening-context check; or `missed_window` / `blocked` / `steered` | not idempotent |
+| `prompter.await_turn` | chat, `turn_id`, classification scope, isolation, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `started_at`, `ended_at`, `turn_id`, `end_type`, `kind`, tool calls, subagents (running, last started), descendants at any depth with their opening-context checks, the full reply and its SHA-256, the statuses seen and the status at the end, the number of screen checks and the last screen hash, unsolicited turns seen | observation (repeatable) |
+| `prompter.await_quiet` | chat, scope, timeout | waits until no subagent in scope is running | when it went quiet, or the ones still running | observation |
 | `prompter.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
+| `prompter.release` | chat | ends a chat's registration after the session has finished with it (the pane is not closed by default) | released at | not idempotent |
 
 The effect-class names above are descriptive. Map them to Centurion's
 actual classes during implementation.
@@ -101,6 +106,10 @@ prompter activity, and every such activity watches its chat (and, for
 `await_turn`, the orchestrator scope) for `blocked`. The only gaps are Lua
 evaluations, which take milliseconds. So nothing goes unwatched, and no
 activity ever sends to a blocked chat (R7).
+
+**Negative checks leave a trace.** A waiting activity records how many
+screen and status checks it made and what it saw, not only a positive match,
+so the evidence can show that no overlay was present during a wait.
 
 **Crash safety for sends.** The engine records intent before an effect and
 classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
@@ -135,15 +144,41 @@ Scope is the chat's own depth-1 children, plus another chat's children when
 the scenario says so (T-071's D watches C's orchestrator).
 
 **Codex reader (v1).** Rollouts at
-`~/.codex/sessions/YYYY/MM/DD/rollout-*-<thread>.jsonl`. Line 1 is
-`session_meta` (`source`, `cli_version`, `originator`, `cwd`). Turns are
-`event_msg` records `task_started` and `task_complete` / `turn_aborted`.
-Subagents come from `session_meta.source.subagent.thread_spawn.parent_thread_id`.
-- **Tail incrementally** with offsets and an index by thread (R4).
-- **Bind strictly**: use the `/status` session ID, cross-checked against cwd,
-  start time and pid. Claim only threads bound to this run or reachable
-  through `parent_thread_id` (R2).
-- **Parse times as times** (R6).
+`~/.codex/sessions/YYYY/MM/DD/rollout-*-<thread>.jsonl`, or `.jsonl.zst`
+once Codex has compressed them (98.6% of the files on the development
+machine). Line 1 is `session_meta` (`source`, `cli_version`, `originator`,
+`cwd`, the thread's creation `timestamp`; no pid). Codex writes the file only
+at the thread's **first turn**, from the shared app-server daemon. Turns are
+`event_msg` records `task_started` and `task_complete` / `turn_aborted`,
+paired by `turn_id`. A turn's own records arrive over about a second:
+`task_started`, then the developer records (the opening context, including
+the skill list), then the user message. Subagents come from
+`session_meta.source.subagent.thread_spawn.parent_thread_id`, and the parent's
+own file records their lifecycle as `item_completed` items of type
+`SubAgentActivity` (`started`, `completed`, `interacted`, `interrupted`).
+- **Tail incrementally** with offsets and an index by thread, reading
+  `.zst` as well as plain files, and preferring the parent's
+  `SubAgentActivity` items to scanning other files (R4). A file that
+  disappears is "unknown", not a crash.
+- **Bind strictly**: use the `/status` session ID, cross-checked against cwd
+  and the thread's creation time (its UUIDv7 time, equal to
+  `session_meta.payload.timestamp`), which must fall between launch and
+  ready. Binding completes at the first send, when the file appears. Claim
+  only threads bound to this run or reachable through `parent_thread_id`
+  at any depth (R2).
+- **Wait for the record a decision needs** (R20): every predicate names the
+  record it reads, waits for it with a bound, and treats "not there yet" as
+  unknown. For the opening context, that is the first `response_item`
+  message with role `user`; the developer records before it hold the skill
+  list. `session_meta.base_instructions` is not the opening context.
+- **Order by `ordinal`** within a file: one record in eleven shares its
+  millisecond with the one before. **Parse times as times** (R6): ISO strings
+  with `Z`, epoch seconds, epoch milliseconds and `{secs, nanos}` durations.
+  File names and day folders use local time.
+- **Steering**: a message sent while a turn is running is folded into that
+  turn and opens none. The reader reports it as `steered`.
+- **Child rollouts** may begin with a zero-length `task_complete` and
+  `turn_aborted` pair before the real turn; ignore it.
 - Version-pinned (the prototype ran on 0.172.0), with contract tests on
   recorded rollouts.
 
@@ -155,7 +190,25 @@ carry. Not verified yet.
 
 **Approval detection**, in order of preference: a host signal, then herdr's
 `blocked` status, then exact overlay strings on the visible screen. A
-screen-only match is labelled `evidence: screen` (R3).
+screen-only match is labelled `evidence: screen` (R3). For a Codex TUI
+attached to the shared daemon, herdr's hook doesn't run in the daemon, so
+its status is itself derived from the screen and counts as screen evidence.
+Codex 0.172.0 records model-initiated **questions** in the rollout (a
+`request_user_input` or `request_user_input_async` call, then an
+`AgentMessage` item with a `questions` field), so the reader raises
+`question_pending` from the host. No rollout record for a pending
+**approval** has been seen yet (open question 1).
+
+**Backend and host disagree.** herdr reports `done`, not `idle`, after a
+turn, and once in fourteen turn ends it still reported `working` at the
+host's `task_complete`. For timing, the host wins; the disagreement is
+recorded (R11).
+
+**Environment isolation** (R21). A host can pick up configuration the test
+must not see, such as an installed plugin's skills. The launch precheck
+checks host configuration (for example `codex plugin list`), and the
+opening context of every thread in scope, at any depth, is checked against
+the scenario's `isolation` rules once it is present.
 
 ### 3.5 Stops and outcomes
 
@@ -166,7 +219,7 @@ payload (G7). The CLI maps outcomes to exit codes (matching the prototype):
 |---|---:|---|
 | `completed` | 0 | the scenario finished and every expectation held |
 | `driver_error` | 2 | backend or host failure: no confirmation, a timeout, herdr unreachable |
-| `needs_session` | 3 | unexpected state, a failed expectation, a missed window, an exhausted repeat, a failed precheck |
+| `needs_session` | 3 | unexpected state, a failed expectation, a missed window, an exhausted repeat, a failed precheck or precondition, an isolation or host identity mismatch, an aborted turn |
 | `blocked` | 4 | an approval or question is pending; never answered |
 | `crash` | 5 | the runner or the engine failed unexpectedly |
 | `nondeterministic` | 6 | the scenario diverged from its own history on replay |
@@ -195,6 +248,13 @@ envelope:
   stop with its reason and screen capture.
 - Grading needs only the export (R14). Replay needs only the history
   (`centurion-engine run replay`).
+- The export's header names the bundle and its frozen source hash, the
+  engine and activity contract versions, the host and herdr versions and the
+  send method, so grading never relies on a version written down by hand.
+- Threads of chats declared with `grade = false` (probes), and their
+  descendants, are marked as excluded from grading.
+- Account fields (`creator_account_id`, `creator_user_id`, the account lines
+  of `/status`) are never recorded.
 
 ### 3.7 Operator notes
 
@@ -211,7 +271,17 @@ narrate themselves later.
   locks, and the herdr workspace per run.
 - **Process rule** (replaces the prototype's allow-list): every running host
   process belongs to a registered run, and this run's chats are exactly the
-  ones it launched (R13).
+  ones it launched (R13). Chats stay registered after their run ends,
+  including after `completed`, until they are released
+  (`prompter.release` or `prompter release <run>`), because later runs of the
+  same campaign expect earlier chats to keep running.
+- **Preconditions across runs** (R22): a scenario can require that the
+  latest run of another scenario in the same campaign ended with a given
+  outcome (T-071: the probe gates A, B and CD, which run in that order).
+  The check is a recorded activity, so a replay sees the same answer.
+- **Quiet before completing** (R23): work can outlive the last turn (D's
+  orchestrator ran 3.6 minutes past it). A scenario that hands the fixture
+  to teardown waits for quiet in its scope first.
 - Load is recorded in the evidence, since shared daemons and usage limits
   slow turns down.
 
@@ -223,8 +293,9 @@ narrate themselves later.
 - **Continuing after a stop.** Stopped runs are terminal. To continue (as
   the prototype's `B-from-B5` did), start a new run with
   `input.resume = {from = "B5", bindings_of = <run id>}`. The library reuses
-  the recorded chat bindings and skips to that step. The new run records
-  where it came from.
+  the recorded chat bindings and skips to that step. The reuse runs the full
+  precheck again (R24). The new run records where it came from and the
+  session ruling it implements.
 
 ### 3.10 Viewer
 
@@ -259,6 +330,16 @@ built-in scenarios embedded. It's released as tarballs for macOS and Linux
 (the same approach as herdr-workflows), and a `setup` step links `prompter`
 into `~/.local/bin`. The plugin adds a launch action and the viewer pane.
 GitHub releases also serve machines without herdr.
+
+### 3.13 Out of scope for now
+
+The T-071 campaign also has steps around the runs that the design doesn't
+model yet: rebuilding and verifying the fixture, adding and removing the
+trust entry, toggling the installed plugin, archiving the fixture after the
+chats, and quitting chats in a fixed order. A headless sibling scenario
+(`codex exec`, T-071's K7) belongs to the same campaign and needs the same
+isolation check. These stay manual until a scenario needs them (see open
+questions in [requirements](requirements.md)).
 
 ## 4. Risks
 

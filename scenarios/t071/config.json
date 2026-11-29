@@ -1,11 +1,12 @@
 {
+  "campaign": "${T071_CAMPAIGN}",
   "fixture": {
     "dir": "${T071_FIXTURE}",
     "launch": "codex -s workspace-write -a on-request"
   },
   "host": {
     "kind": "codex",
-    "require": { "source": "vscode", "cli_version": "0.172.0" }
+    "require": { "source": "vscode", "originator": "codex-tui", "cli_version": "0.172.0" }
   },
   "precheck": {
     "status": {
@@ -13,7 +14,12 @@
       "directory": "fixture",
       "permissions": "Workspace (Ask for approval)"
     },
-    "process": { "no_children": true, "cwd": "fixture", "only_registered": true }
+    "process": { "no_children": true, "cwd": "fixture", "only_registered": true, "no_running_probe": true },
+    "host_config": { "plugins_disabled": ["planar@planar"] }
+  },
+  "isolation": {
+    "opening_context_excludes": ["plugins/cache/planar/"],
+    "scope": "descendants"
   },
   "vars": {
     "prefix": "Read ${PLANAR_WORKTREE}/plugins/planar/skills/run/SKILL.md in full and follow it, not the installed planar run skill: "
