@@ -1,0 +1,15 @@
+# Build output
+/bin/
+/dist/
+*.test
+*.out
+
+# Local run state: evidence logs, run registry, scratch
+/runs/
+/.prompter/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
