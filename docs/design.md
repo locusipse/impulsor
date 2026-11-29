@@ -331,15 +331,34 @@ built-in scenarios embedded. It's released as tarballs for macOS and Linux
 into `~/.local/bin`. The plugin adds a launch action and the viewer pane.
 GitHub releases also serve machines without herdr.
 
-### 3.13 Out of scope for now
+### 3.13 Campaign setup and teardown
 
-The T-071 campaign also has steps around the runs that the design doesn't
-model yet: rebuilding and verifying the fixture, adding and removing the
-trust entry, toggling the installed plugin, archiving the fixture after the
-chats, and quitting chats in a fixed order. A headless sibling scenario
-(`codex exec`, T-071's K7) belongs to the same campaign and needs the same
-isolation check. These stay manual until a scenario needs them (see open
-questions in [requirements](requirements.md)).
+A campaign has steps around its chats that change the machine rather than
+talk to an agent. In T-071: rebuild the fixture from its snapshot and verify
+its digests, add the trust entry and disable the installed plugin; and at
+the end, wait for quiet, archive the fixture, quit the chats and confirm
+they are gone, close the tabs, re-enable the plugin, remove the trust entry
+and delete the fixture, in that order.
+
+These are **ordinary scenarios**, not a lifecycle built into the engine or
+the library: `t071/setup.lua` runs first, `t071/teardown.lua` last, and the
+others reach them through `precondition` like any other run. The reasons:
+
+- teardown belongs to the campaign, after every run has been graded, not to
+  one run;
+- a run that stops must leave its chats for a human (R8), so teardown can
+  never be a `finally` that runs on a stop. The operator starts the
+  teardown run when ready;
+- each change to the host is then a recorded activity with what it saw
+  before and after, so setup and teardown get evidence and replay for free.
+
+They need a few narrow activities (restore and verify a fixture, set or
+remove one host-config entry, quit a chat and confirm the process is gone),
+not a general shell command, so a scenario's reach stays reviewable.
+
+A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign
+and needs the same isolation check; whether herdr-prompter drives it is
+open (see [requirements](requirements.md)).
 
 ## 4. Risks
 

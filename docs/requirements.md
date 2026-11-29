@@ -239,10 +239,10 @@ report's section 8 lists the files per requirement.
    `centurion-engine/docs/extraction-plan.md`), above all G1: the safe
    standard-library subset and `json` in the sandbox.
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
-9. Should campaign lifecycle steps (fixture rebuild and verification, trust
-   entry, plugin toggles, archive, quitting in a fixed order) become
-   scenario steps, and should the headless sibling (K7, `codex exec`) be
-   driven by herdr-prompter or stay outside it?
-10. Should the scenario library offer a real regular-expression helper
-    (a host function on a new engine version) instead of frontier
-    patterns? The T-071 rules fit frontier patterns; future rules may not.
+9. Should the headless sibling (K7, `codex exec`) be driven by
+   herdr-prompter or stay outside it? (Campaign setup and teardown are
+   settled: ordinary scenarios, see design 3.13.)
+
+Settled: scenarios get real regular expressions through engine gap G8
+(RE2 host functions on the next engine version). Until then, frontier
+patterns stand in, as in `scenarios/t071/b.lua`.

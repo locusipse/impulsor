@@ -96,7 +96,9 @@ command-line overrides. The run's frozen input records it.
 | `normalize(text)` | `text` with U+2010 to U+2015 and U+2212 replaced by `-`, U+00A0 and U+202F by a space, U+FF1F by `?`, and `*`, `_`, backticks and square brackets removed. Use it before matching reply text. |
 | `contains_path(text, path)` | true when `path` appears in `text` as a whole path: not followed by another path character (`%w`, `/`, `.`, `_`, `-`). |
 
-Lua patterns have no alternation, so a rule like `\bsign(ing)?[\s-]*off\b`
+Until the engine's regular expressions arrive (gap G8, RE2 on the next
+engine version), Lua patterns stand in. They have no alternation, so a rule
+like `\bsign(ing)?[\s-]*off\b`
 is written as one pattern per alternative with frontier patterns:
 `%f[%w_]sign[%s%-]*off%f[^%w_]` and the same with `signing` (see
 `scenarios/t071/b.lua`). Frontiers treat only ASCII letters, digits and `_`
