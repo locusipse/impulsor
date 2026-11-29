@@ -15,6 +15,11 @@ stop. herdr-prompter then:
 
 **Status:** design. There is no code yet. Start with [`docs/`](docs/).
 
+Built on [centurion-engine](https://github.com/rdrsss/centurion-engine)
+(C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
+every interaction with an agent is a recorded activity, so any run can be
+graded and replayed from its history.
+
 ## Why
 
 Headless launches such as `codex exec` and `claude -p` run on a different
@@ -35,13 +40,13 @@ into scenario files and one hardened runner.
 
 ## Planned features
 
-- **Scenario files** declare steps, time windows, repeats, expectations and stops.
+- **Lua scenarios** declare steps, time windows, repeats, expectations and stops.
 - **Host readers** turn Codex rollout logs (and later Claude Code hooks and
   transcripts) into turn and subagent events, each bound to the right chat.
 - **A safety supervisor** stops a run with a named outcome. It never answers
   an approval and leaves chats running for a human to inspect.
-- **An evidence log** records every run as one append-only JSONL file. The
-  grader, the live view and the replay all read it.
+- **The engine's history is the evidence log.** `prompter export` turns it
+  into JSONL for graders, and the live view and replay read the same data.
 - **Operator notes** let the agent or person running a scenario add
   commentary. Notes are kept separate from observed events.
 - **Parallel runs** each have their own identity, folder and herdr workspace.
@@ -50,11 +55,12 @@ into scenario files and one hardened runner.
 
 ## Documents
 
+- [`docs/handoff.md`](docs/handoff.md): the full brief for building this and the engine
 - [`docs/design.md`](docs/design.md): architecture and components
-- [`docs/scenario-format.md`](docs/scenario-format.md): the v0 scenario format
+- [`docs/scenario-api.md`](docs/scenario-api.md): the Lua scenario API
 - [`docs/requirements.md`](docs/requirements.md): requirements and acceptance tests
 - [`docs/prior-art.md`](docs/prior-art.md): what exists already and how drivers compare
-- [`scenarios/`](scenarios/): worked examples, starting with the Planar T-071 live test
+- [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 
 ## Name
 

@@ -1,296 +1,275 @@
 # Design
 
-Status: draft v0. Written from the T-071 prototype driver (`herdr_driver.py`)
-and the design discussion that followed it. It still has to be checked against
-the three gate reviews of that driver (see [requirements](requirements.md)).
+Status: draft v1. herdr-prompter is built on
+[centurion-engine](https://github.com/rdrsss/centurion-engine): scenarios are
+sandboxed Lua workflows, every interaction with an agent is a recorded
+activity, and the engine's event history is the evidence. The engine is being
+extracted from Centurion; its plan, including the gaps this design depends on
+(G1 to G7), is in `centurion-engine/docs/extraction-plan.md`.
+
+Sources: the T-071 prototype driver (`herdr_driver.py`), the design
+discussion, and a survey of Centurion at `b98cb4aa`. The requirements still
+have to be checked against the three gate reviews and the finished runs (see
+[requirements](requirements.md)).
 
 ## 1. Goals and non-goals
 
 Goals:
 
 - Drive the **real interactive surfaces** of coding agents (the Codex TUI and
-  Claude Code) through a terminal backend, herdr first.
+  Claude Code) through herdr.
 - Take **timing from host events**: turn ends, subagent state and approvals
   come from the host's own logs and hooks. The screen is a fallback.
 - **Safety first.** Never answer an approval. Stop with a named outcome and
   leave chats running for a human.
-- Produce **evidence a grader can check** without reading driver code.
-- Run **several scenarios in parallel** without them interfering.
-- Work from scripts and CI. Packaging as a herdr plugin is optional and
-  comes later.
+- **Replayable, gradeable runs.** A run's history is enough to grade it and to
+  replay it.
+- **Several runs in parallel** without interference.
+- Usable from scripts and CI, and as a herdr plugin.
 
 Non-goals:
 
-- General prompt automation or agent workflows. herdr-workflows, prompt
-  queues and orchestrators already cover that. herdr-prompter *tests* agents.
-- Judging output quality inside the runner. The runner observes and
-  enforces the script. Graders, human or LLM, judge from the evidence.
-- Replacing headless evals. Use `codex exec` or the Agent SDK wherever the
-  surface does not matter. herdr-prompter is for behaviour that exists only
-  in the interactive app.
+- General prompt automation or agent workflows (herdr-workflows, prompt
+  queues and orchestrators cover that).
+- Judging output quality inside the runner. Graders judge from the evidence.
+- Replacing headless evals where the surface does not matter.
 
-## 2. Overview
+## 2. How it fits on the engine
+
+| Concept | In herdr-prompter | In centurion-engine |
+|---|---|---|
+| Scenario | a Lua script using the prompter library | a workflow bundle (frozen source) |
+| One scenario execution | a run (one per chat group, e.g. T-071's A, B, CD) | a workflow run |
+| Launch a chat, send a prompt, wait for a turn | prompter activities | activities registered through `extension::registry` |
+| Timing windows | absolute deadlines computed in Lua from recorded timestamps | plain activity inputs (no engine timers needed, G4) |
+| Stop with an outcome | `stop(outcome, reason)` in the library | a run failure with a structured payload (G7) |
+| Evidence | the run's history, plus prompter observations | `workflow_events`, activity rows and results, `activity_effect_records` |
+| Replay, recovery, pause, cancel | provided | provided |
+| CLI | `prompter` = the engine CLI plus prompter commands | `centurion_engine::cli` |
 
 ```
- scenario.yaml ──► validate ──► engine ◄──── supervisor (stop rules, outcomes)
-                                  │  ▲
-                 send / launch /  │  │ normalised host events
-                 read screen      ▼  │
-                             backend │            host readers
-                             (herdr) │      (Codex rollout; Claude hooks +
-                                  │  │       transcript)
-                                  ▼  │             ▲
-                           agent panes ──── host session files ┘
-                                  │
-   every component ──────────► evidence log (runs/<run-id>/events.jsonl)
-                                  │
-                ┌─────────────────┼──────────────────┐
-             grader          live view           replay
+ scenario.lua ─(bundle build: library + scenario)─► bundle ─► centurion-engine run
+                                                                 │
+                       workflow.activity("A1", "prompter.send", {...})
+                                                                 ▼
+                                      prompter activity handlers (C++)
+                                        │                     │
+                               herdr backend           host readers
+                          (tabs, prompts, screen)   (Codex rollouts; Claude hooks + transcripts)
+                                        │                     │
+                                   agent panes ─────► host session files
 ```
-
-The evidence log is the **one interface** to everything downstream. The
-live view, replay and graders read only the log and the run registry. They
-never talk to the runner.
 
 ## 3. Components
 
-### 3.1 Scenario engine
+### 3.1 Scenarios (Lua)
 
-- Loads and validates a scenario ([format](scenario-format.md)). Unknown keys
-  and references to undefined or later steps fail at load time.
-- Launches every chat in the scenario and runs the prechecks before any step
-  is sent.
-- Runs a **state machine per chat on one shared timeline**. Cross-chat
-  triggers are first-class: for example, D1's window opens on C1's turn end.
-- Supports two time anchors: *after a turn end* (`within: 15s after A1.turn_end`)
-  and *after a send* (`at: 5m after A2.sent`).
-- Handles repeats (`every 5m after sent, while still-running, max 4`),
-  expectations on how a turn ended, and branches on the reply (`when: reply`).
-- Records **the turn opened by each send** and waits on that turn, never on
-  "whatever turn is newest" (R1).
+A scenario is a Lua script that uses the prompter library ([API](scenario-api.md)).
+At build time the library and the scenario are concatenated into one bundle
+entry (gap G2, option a), so the frozen source contains everything that runs.
 
-### 3.2 Supervisor and outcomes
+The engine's replay rules apply as they are:
+- every evaluation replays from frozen source, and diverging from the
+  history fails the run as `nondeterministic`;
+- the sandbox has no clock, I/O or randomness; time comes only from
+  recorded activity results;
+- a run has **one outstanding activity at a time** (G3), so the steps in one
+  run are sequential. Chat groups that must proceed concurrently are separate
+  runs.
 
-The supervisor watches every chat in the run, all the time, not only while a
-step is waiting. It owns the stop rules:
+Scenarios need the safe standard-library subset and JSON from engine gap
+**G1** (a new engine version). They target that version.
 
-| Outcome         | Exit | Meaning                                                              |
-|-----------------|-----:|----------------------------------------------------------------------|
-| `completed`     | 0    | every step ran and every expectation held                            |
-| `driver_error`  | 2    | backend failure, timeout or no confirmation; the runner could not act |
-| `needs_session` | 3    | unexpected state, a failed expectation, a missed window, an exhausted repeat or a failed precheck |
-| `blocked`       | 4    | an approval or question is pending on a chat                         |
-| `crash`         | 5    | unexpected exception in the runner                                   |
+### 3.2 Activities
 
-The exit codes match the prototype. Splitting `needs_session` into a
-separate "expectation failed" outcome is an open question.
+Registered through the engine's extension registry. Each one has a
+namespaced identity, a contract version, an effect class and a schema.
+Command keys are the scenario's step IDs.
 
-Invariants:
+| Activity | Input | Does | Result | Effect class |
+|---|---|---|---|---|
+| `prompter.launch` | chat label, fixture, launch command, prechecks, host requirements | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks, binds the chat to its host thread, checks host identity | pane, pid, thread, host identity, precheck record | not idempotent |
+| `prompter.send` | chat, text, `not_before`, `deadline` | waits until `not_before`, then for the chat to be idle (watching for `blocked`), sends if still before `deadline`, then confirms a **new turn** appeared in the host log | `sent_at`, opened turn index, or `missed_window` / `blocked` | not idempotent |
+| `prompter.await_turn` | chat, turn index, orchestrator scope, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `ended_at`, `end_type`, `kind`, tool calls, subagents, reply (truncated), unsolicited turns seen | observation (repeatable) |
+| `prompter.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
 
-- **Never answer an approval or an unexpected question.** No keys are sent
-  to a chat in the `blocked` state, ever.
-- **Stops leave chats running.** The run ends and the panes stay for a human.
-- **A stop belongs to one run.** Other runs carry on.
-- Before stopping, the supervisor captures the screen of the affected chat
-  into the evidence log.
+The effect-class names above are descriptive. Map them to Centurion's
+actual classes during implementation.
 
-### 3.3 Terminal backends
+**Safety invariant.** While a run is waiting, it is always waiting on a
+prompter activity, and every such activity watches its chat (and, for
+`await_turn`, the orchestrator scope) for `blocked`. The only gaps are Lua
+evaluations, which take milliseconds. So nothing goes unwatched, and no
+activity ever sends to a blocked chat (R7).
 
-A small interface. Each backend implements it, and nothing above it knows
-which one is in use.
+**Crash safety for sends.** The engine records intent before an effect and
+classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
+`prompter.send` reconciler settles that by checking the host log: did a turn
+open after the recorded intent? If so, the send happened.
 
-- `Launch(chat) -> Handle`: open a pane or tab, run the launch command, wait
-  until ready (ready timeout; blocked at launch → `blocked`).
-- `Send(handle, text)` and `Keys(handle, keys...)`.
-- `ReadScreen(handle, source)`: `visible` or `recent`.
-- `Status(handle)`: an optional hint (herdr: `idle|working|blocked|done|unknown`).
-  It is never treated as the source of truth.
-- `Process(handle)`: foreground pid, child processes, cwd.
-- `Events()`: optional subscription; backends without one are polled.
+### 3.3 Terminal backend (herdr)
 
-**herdr (v1).** Uses the socket API or CLI: `tab create`, `pane run`,
-`agent prompt`, `pane read`, `agent list`, `pane process-info`,
-`events.subscribe`. Each run gets its own **herdr workspace**. Pin a minimum
-herdr version and check it with `ping` or `herdr status` at start-up.
-herdr's protocol is versioned but changes quickly (0.7.5 → 0.9.x within a
-few months).
-
-Later backends: tmux (a stable fallback; `pipe-pane` gives the full byte
-stream) and agent-tty (to be evaluated; replayable PTY event log, Ghostty VT
-renderer).
+A C++ library used by the handlers: create a workspace and tabs, run a
+command in a pane, submit a prompt, read the screen (`visible`, `recent`),
+read the agent status hint, read process info, subscribe to events. Each run
+gets its own **herdr workspace**. Pin and check a minimum herdr version (its
+protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
+later alternatives behind the same interface.
 
 ### 3.4 Host readers
 
-Host readers turn host-specific files and hooks into **normalised host
-events**, each tagged with the run and chat it belongs to:
+Normalised host events, tagged with run and chat: `session_bound`,
+`host_identity`, `turn_started`, `turn_ended` (with `end_type` and `kind`),
+`tool_call`, `subagent_spawned`, `subagent_state`, and `approval_pending`
+(if the host exposes it).
 
-| Event               | Meaning                                                                 |
-|---------------------|-------------------------------------------------------------------------|
-| `session_bound`     | a chat is bound to a host session or thread ID                          |
-| `host_identity`     | facts about the session (source, CLI version, originator, cwd)          |
-| `turn_started`      | a turn opened (with its index in the thread)                            |
-| `turn_ended`        | a turn closed: `end_type` (complete/aborted) and `kind` (see below)     |
-| `tool_call`         | a function or tool call inside a turn (name only)                       |
-| `subagent_spawned`  | a child thread appeared (its parent, path, depth)                       |
-| `subagent_state`    | a child started or finished a turn                                      |
-| `approval_pending`  | the host is waiting on an approval or question, *if the host exposes it* |
+**Turn kinds**, computed for the turn a send opened:
+- `aborted`: the turn ended with `turn_aborted`;
+- `pre-yield`: it completed while a subagent that started during this turn
+  is still running;
+- `still-running`: it completed while a subagent that started earlier is
+  still running;
+- `run-idle`: it completed with no subagent in scope running.
 
-**Turn kinds** (computed when the turn opened by a send ends):
+Scope is the chat's own depth-1 children, plus another chat's children when
+the scenario says so (T-071's D watches C's orchestrator).
 
-- `aborted`: the turn ended with `turn_aborted`.
-- `pre-yield`: it completed while a subagent that started **during this
-  turn** is still running.
-- `still-running`: it completed while a subagent that started **earlier** is
-  still running.
-- `run-idle`: it completed and no subagent in scope is running.
-
-A chat's subagent scope is its own depth-1 children by default. A chat can
-declare `orchestrator: <other chat>` to add that chat's children (T-071's
-chat D watches chat C's orchestrator).
-
-**Codex reader (v1).**
-
-- Files: `~/.codex/sessions/YYYY/MM/DD/rollout-*-<thread>.jsonl`. Line 1 is
-  `session_meta`, carrying `source`, `cli_version`, `originator` and `cwd`.
-- Turns: `event_msg` with `task_started`, and `task_complete` /
-  `turn_aborted` (`last_agent_message` on completion). Tool calls are
-  `response_item` entries of type `function_call` / `custom_tool_call`.
-- Subagents: `session_meta.source.subagent.thread_spawn.parent_thread_id`
-  (and `agent_path`).
-- **Tail incrementally** and keep a byte offset per file. Index files by
-  thread ID, and discover new files by watching the date folders. Never
-  re-scan or re-read whole files on each poll (R4). Tolerate a half-written
-  last line.
-- **Binding** (R2): a chat is bound to exactly one thread. The primary
-  source is the session ID on the `/status` screen. Cross-check it against
-  the rollout's `cwd`, the start time and the launch pid. A rollout is
-  claimed only if it is bound to this run's chats or is reachable from them
-  through `parent_thread_id`.
-- Timestamps are parsed as times, never compared as strings (R6).
-- Verified against Codex 0.172.0 in the prototype. Version-pin the reader
-  and keep contract tests on recorded rollouts.
+**Codex reader (v1).** Rollouts at
+`~/.codex/sessions/YYYY/MM/DD/rollout-*-<thread>.jsonl`. Line 1 is
+`session_meta` (`source`, `cli_version`, `originator`, `cwd`). Turns are
+`event_msg` records `task_started` and `task_complete` / `turn_aborted`.
+Subagents come from `session_meta.source.subagent.thread_spawn.parent_thread_id`.
+- **Tail incrementally** with offsets and an index by thread (R4).
+- **Bind strictly**: use the `/status` session ID, cross-checked against cwd,
+  start time and pid. Claim only threads bound to this run or reachable
+  through `parent_thread_id` (R2).
+- **Parse times as times** (R6).
+- Version-pinned (the prototype ran on 0.172.0), with contract tests on
+  recorded rollouts.
 
 **Claude Code reader (v2).** Hooks (`Stop`, `SubagentStop`,
-`PermissionRequest`, `SessionStart`) are configured through a test-only
-settings file. They append to a per-run spool that the reader tails, and
-can also report state to herdr through `pane.report_agent`. The transcript
-JSONL fills in content the hooks do not carry. Not verified yet.
+`PermissionRequest`, `SessionStart`) set up by a test-only settings file,
+appending to a per-run spool, optionally reporting to herdr through
+`pane.report_agent`, with the transcript JSONL for anything the hooks don't
+carry. Not verified yet.
 
-**Approval detection.** In order of preference: a host signal
-(`approval_pending`), then backend status `blocked`, then exact overlay
-strings on the visible screen. A screen match is labelled `evidence: screen`
-in the stop event, so a grader can see how strong the signal was (R3).
+**Approval detection**, in order of preference: a host signal, then herdr's
+`blocked` status, then exact overlay strings on the visible screen. A
+screen-only match is labelled `evidence: screen` (R3).
 
-### 3.5 Evidence log
+### 3.5 Stops and outcomes
 
-One append-only JSONL file per run (`runs/<run-id>/events.jsonl`), plus
-`runs/<run-id>/meta.json` (scenario path and hash, start and end, outcome,
-herdr and host versions, the number of runs active at start).
+The library's `stop(outcome, reason)` fails the run with a structured
+payload (G7). The CLI maps outcomes to exit codes (matching the prototype):
 
-Every line uses the same envelope:
+| Outcome | Exit | Meaning |
+|---|---:|---|
+| `completed` | 0 | the scenario finished and every expectation held |
+| `driver_error` | 2 | backend or host failure: no confirmation, a timeout, herdr unreachable |
+| `needs_session` | 3 | unexpected state, a failed expectation, a missed window, an exhausted repeat, a failed precheck |
+| `blocked` | 4 | an approval or question is pending; never answered |
+| `crash` | 5 | the runner or the engine failed unexpectedly |
+| `nondeterministic` | 6 | the scenario diverged from its own history on replay |
+
+Stops leave chats running (R8). A stop belongs to one run (R9).
+
+### 3.6 Evidence
+
+The engine's history is the record: definition and frozen source, every
+command with its input, every activity result (which carry the host
+observations above), effect-evidence records, and the terminal payload.
+`prompter export <run>` turns it into one JSONL file for graders, with this
+envelope:
 
 ```json
-{
-  "seq": 42,
-  "t": "2026-11-29T19:04:05.123Z",
-  "run": "t071-20261129-1904-a1b2",
-  "chat": "A",
-  "author": "host:codex",
-  "kind": "turn_ended",
-  "step": "A1",
-  "refs": [38],
-  "data": { "turn": 3, "end_type": "task_complete", "kind": "pre-yield" }
-}
+{"seq": 42, "t": "2026-11-29T19:04:05.123Z", "run": "…", "chat": "A",
+ "author": "host:codex", "kind": "turn_ended", "step": "A1", "refs": [38],
+ "data": {"turn": 3, "end_type": "task_complete", "kind": "pre-yield"}}
 ```
 
-- `author` is one of `runner`, `supervisor`, `backend:herdr`, `host:codex`,
-  `host:claude`, `operator` or `human`. **Observations** (runner, supervisor,
-  backend and host authors) are kept apart from **notes** (`operator`,
-  `human`). A grader can filter down to observations only.
-- `refs` link an event to earlier events: a send to its window, a turn end
-  to its send, a note to what it comments on.
-- Every decision is an event: a window opening or closing, a send being
-  cleared, a repeat firing, a `when: reply` branch taken (R5), and a stop
-  with its reason and screen capture.
-- Reply text is stored truncated. The full text stays in the host files,
-  which the log points to.
+- `author`: `engine`, `scenario`, `backend:herdr`, `host:codex`,
+  `host:claude`, `operator` or `human`. Observations are kept apart from
+  notes.
+- Every decision appears: a window's `not_before` and `deadline`, the send,
+  the turn it opened, how it ended, every reply-driven branch (R5), and the
+  stop with its reason and screen capture.
+- Grading needs only the export (R14). Replay needs only the history
+  (`centurion-engine run replay`).
 
-Grading test: for every step, a grader can work out from the log alone when
-its window opened, when the send happened, which turn it opened, how that
-turn ended, and why the run continued or stopped (R12).
+### 3.7 Operator notes
 
-### 3.6 Operator notes
+`prompter note --run <id> [--ref <seq>] "text"` writes to a prompter-owned
+table (G6) that the engine never reads, so notes can't affect control flow
+(R15). Writing a note needs the run token, which the operator holds and the
+driven panes never see. A `self-report` author is reserved for agents that
+narrate themselves later.
 
-`prompter note --run <id> [--ref <seq>] "text"` appends an `operator` event.
+### 3.8 Parallel runs
 
-- Notes **never affect control flow**. They cannot trigger a step, close a
-  window or clear a stop.
-- Writing a note needs the run's token, which only the operator holds. The
-  token is not exported into the driven panes, so the agents under test
-  cannot annotate their own run.
-- Reserved for later: a `self-report` author for agents that narrate
-  themselves. Graders would compare these claims against observations.
+- The engine runs several runs at once (bounded concurrency in its supervisor).
+- Prompter tables (G6): chat bindings (run, chat, pane, pid, thread), fixture
+  locks, and the herdr workspace per run.
+- **Process rule** (replaces the prototype's allow-list): every running host
+  process belongs to a registered run, and this run's chats are exactly the
+  ones it launched (R13).
+- Load is recorded in the evidence, since shared daemons and usage limits
+  slow turns down.
 
-### 3.7 Parallel runs
+### 3.9 Recovery and resume
 
-- **Run ID** and run folder per run. Chats are addressed as `run/chat`.
-- **One process per run**, so a crash or stop stays inside its run.
-- **A run registry** (a file under a lock) records, for each active run: its
-  chats, pids, threads, fixtures and herdr workspace.
-- **Process rule** (replaces the prototype's allow-list): every running
-  host process belongs to some registered run, and this run's chats are
-  exactly the ones it launched.
-- **Fixture locks**: two runs cannot use the same fixture folder.
-- **Attribution**: host readers claim only rollouts bound to their own run
-  (see 3.4).
-- The evidence records how many runs were active. Shared daemons and usage
-  limits slow turns down under load, which matters for tight windows.
+- **A crash in the middle of a run** is the engine's ordinary recovery: the
+  run is suspended and resumed, and replay brings the scenario back to its
+  outstanding activity. Ambiguous sends are reconciled (3.2).
+- **Continuing after a stop.** Stopped runs are terminal. To continue (as
+  the prototype's `B-from-B5` did), start a new run with
+  `input.resume = {from = "B5", bindings_of = <run id>}`. The library reuses
+  the recorded chat bindings and skips to that step. The new run records
+  where it came from.
 
-### 3.8 Resume
+### 3.10 Viewer
 
-`prompter run <scenario> --resume <run-id> --from <step>` rebuilds chat
-bindings (pane, thread, pid) from the run's evidence log, logs a `resume`
-event and continues from the given step. This replaces the prototype's
-hand-written `B-from-B5` path.
+Reads the engine schema and the prompter tables, never drives a run. It has
+an overview tab of all runs and one tab per run, with a lane per chat, open
+windows with countdowns, repeat counters and notes. It replays finished runs
+from the same data. It ships first as `prompter view`, then as a herdr
+plugin pane. It can be built in C++ (FTXUI, as Centurion's CLI is) or as a
+separate Rust (ratatui) binary, since its only contract is the schema and
+its version.
 
-### 3.9 Viewer
+### 3.11 CLI
 
-- Reads only the run registry and evidence logs.
-- An **overview tab** lists all runs (scenario, status, current step, stop).
-  There is **one tab per run** with a lane per chat on the shared timeline,
-  open windows with countdowns, repeat counters and notes inline.
-- The same view replays finished runs.
-- Ships first as `prompter view`, then as a herdr plugin pane
-  (`herdr-plugin.toml`, `[[panes]]`).
+`prompter` is the engine CLI with prompter's activities, bundles and
+commands added:
 
-### 3.10 CLI
+| Command | Purpose |
+|---|---|
+| everything in `centurion-engine` | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
+| `prompter doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
+| `prompter run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
+| `prompter note` | add an operator note |
+| `prompter export <run>` | the grader JSONL |
+| `prompter view [run]` | live view or replay |
 
-| Command                     | Purpose                                                      |
-|-----------------------------|--------------------------------------------------------------|
-| `prompter validate <file>`  | load and check a scenario                                    |
-| `prompter doctor`           | check the environment: herdr version, host versions, socket, paths |
-| `prompter run <file>`       | start a run (`--chats A,B` selects chats, `--resume`, `--from`) |
-| `prompter runs`             | list runs from the registry                                  |
-| `prompter note`             | add an operator note                                         |
-| `prompter view [run]`       | live view, or replay of a finished run                       |
+### 3.12 Packaging
 
-## 4. Packaging
+One binary with the engine, the prompter activities, the Lua library and the
+built-in scenarios embedded. It's released as tarballs for macOS and Linux
+(`amd64`/`arm64`) with `checksums.txt`. The herdr plugin manifest's
+`[[build]]` step downloads and verifies the archive for the user's platform
+(the same approach as herdr-workflows), and a `setup` step links `prompter`
+into `~/.local/bin`. The plugin adds a launch action and the viewer pane.
+GitHub releases also serve machines without herdr.
 
-A single Go binary. A herdr plugin manifest comes later. It adds a launch
-action with herdr context injected, the viewer as a plugin pane, and a
-marketplace listing (GitHub topic `herdr-plugin`). It adds no capabilities,
-since plugins use the same CLI and socket API.
+## 4. Risks
 
-## 5. Risks
-
-- **herdr churn.** Pin a minimum version, keep the backend thin, and keep a
-  tmux fallback.
-- **Host log churn.** Rollout and transcript formats change between
-  versions. Version-pin the readers, keep contract tests on recorded files,
-  and run `doctor` checks.
-- **Screen fragility.** Use the screen only for prechecks and the approval
-  fallback, never for timing.
-- **Timing under load.** Parallel runs share daemons and usage limits.
-  Record the load and keep windows realistic.
-- **Fixture privacy.** Recorded rollouts contain real conversation content.
-  Redact or replace them before the repository goes public.
+- **The engine extraction comes first.** herdr-prompter needs engine phases
+  P0 to P4 and gap G1 at least. Activities and host readers can be built and
+  tested against fakes before then.
+- **herdr churn:** pin a minimum version and keep the backend thin.
+- **Host log churn:** pin reader versions and keep contract tests on
+  recorded files.
+- **Screen fragility:** use the screen only for prechecks and the approval
+  fallback.
+- **Timing under load:** record the load, and keep windows realistic.
+- **Fixture privacy:** recorded rollouts contain real conversation content.
+  Redact them before the repository goes public.

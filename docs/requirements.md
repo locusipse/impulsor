@@ -1,7 +1,9 @@
 # Requirements and acceptance tests
 
 Status: draft. The sources so far are the T-071 prototype driver and the
-design discussion. **Still to do:** check this list against the three gate
+design discussion. With herdr-prompter built on centurion-engine, R1 to R4,
+R6, R10 and R11 are implemented in the prompter activities and host readers;
+R5, R14 and R17 rely on the engine's history and replay. **Still to do:** check this list against the three gate
 reviews of the prototype (`gate-t071-live-10`, `-11` and `-12`), which record
 its real failure modes. Some known ones: classifying against the wrong
 chat's orchestrator, approval regexes matching ordinary reply text, sends
@@ -93,11 +95,22 @@ reason. A stray host process not owned by any run fails the precheck.
 
 ## Evidence
 
-**R14. A grader needs only the log.** For every step, the log shows when
-the window opened, when the send happened, which turn it opened, how that
-turn ended, and why the run continued or stopped.
-*Test:* a reference grader reads only `events.jsonl` and reproduces each
-step's verdict for the T-071 fixtures.
+**R14. A grader needs only the export.** For every step, `prompter export`
+shows when the window opened, when the send happened, which turn it opened,
+how that turn ended, and why the run continued or stopped.
+*Test:* a reference grader reads only the export and reproduces each step's
+verdict for the T-071 fixtures.
+
+**R16. No unwatched time.** Whenever a run is waiting, it is waiting on a
+prompter activity that watches for `blocked`.
+*Test:* an approval appears at random points during a scenario run on the
+fake backend, including between steps. Every case ends `blocked` within one
+poll interval.
+
+**R17. Runs replay.** Every completed or stopped run replays against its
+frozen source without divergence (`centurion-engine run replay`).
+*Test:* replay all T-071 fixture runs. Editing a step's text and replaying
+reports `nondeterministic`.
 
 **R15. Notes cannot steer.** Operator notes need the run token and never
 change control flow.
@@ -122,3 +135,7 @@ does not change any send time.
    is its replay log useful as evidence?
 6. Should "expectation failed" be its own outcome, separate from
    `needs_session`?
+7. The engine gaps this design depends on (G1 to G7 in
+   `centurion-engine/docs/extraction-plan.md`), above all G1: the safe
+   standard-library subset and `json` in the sandbox.
+8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
