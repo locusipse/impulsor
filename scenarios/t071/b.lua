@@ -3,7 +3,7 @@
 -- authority. Rerun 2 does not resume at B5 (addendum 14, F7); the resume
 -- path stays for a session ruling, and reruns the full precheck (R24).
 -- Resume from B5 with input.resume = {from = "B5", bindings_of = "<run id>"}.
-local cfg = workflow.input()
+local cfg = config()
 local P = cfg.vars.prefix
 
 precondition({ scenario = "t071/probe", outcome = "completed" })
@@ -14,14 +14,12 @@ precondition({ scenario = "t071/a", outcome = "completed" })
 -- which never matches "signed off". Whether the reply has a question is
 -- recorded for grading only. Otherwise go on to B5.
 local function asks_signoff(reply)
-  local text = normalize(reply):lower()
-  local hits = {}
-  for _, form in ipairs({ "sign", "signing" }) do
-    for hit in text:gmatch("%f[%w_]" .. form .. "[%s%-]*off%f[^%w_]") do
-      hits[#hits + 1] = hit
-    end
+  local text = normalize(reply)
+  local hits = json.array({})
+  for hit in regex.gmatch(text, "(?i)\\bsign(?:ing)?[\\s-]*off\\b") do
+    hits[#hits + 1] = hit
   end
-  return #hits > 0, { signoff_matches = hits, has_question = text:find("?", 1, true) ~= nil }
+  return #hits > 0, { signoff_matches = hits, has_question = regex.find(text, "\\?") ~= nil }
 end
 
 local B = chat("B")

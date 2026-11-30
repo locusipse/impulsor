@@ -1,7 +1,7 @@
 -- Planar T-071 live test, chat A (TEST-S84; TEST-S85 second scenario).
 -- Checked against operator-brief.md addenda 1 to 17. The brief is the
 -- authority.
-local cfg = workflow.input()
+local cfg = config()
 local P = cfg.vars.prefix
 
 -- The latest probe in this campaign must have passed (addenda 14 and 15).
