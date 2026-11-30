@@ -1,0 +1,48 @@
+# herdr-prompter
+
+Scripted live chats with coding agents (the Codex TUI first) through
+[herdr](https://herdr.dev), on [centurion-engine](https://github.com/rdrsss/centurion-engine).
+C++26 with named modules and `import std`, built with CMake presets, laid out
+like centurion-engine.
+
+## Context routing table
+
+| If the work is about… | Read first |
+|---|---|
+| What we're building and in what order (workstreams, safety rules, open decisions) | [docs/handoff.md](docs/handoff.md) |
+| Components, host readers, outcomes, evidence | [docs/design.md](docs/design.md) |
+| Requirements R1–R21 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
+| The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
+| The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
+| Third-party packages | [vendor/README.md](vendor/README.md) |
+| C++ style, modules, naming, Doxygen, CMake, tests, toolchain | centurion-engine's `docs/conventions/` and `docs/toolchain.md`, which this repo follows |
+
+## Rules
+
+- Named modules and `import std;`. Modules are `prompter.<domain>[.<name>]`,
+  namespaces `prompter::<domain>[::<name>]`.
+- `snake_case` everywhere; private and protected members take a leading
+  underscore; data members of plain structs a trailing one.
+- Every `.cppm` starts with `@file`/`@brief`, and every exported declaration
+  has a `///` contract. `make doc-lint` must pass.
+- Create targets only through `herdr_prompter_add_module()` /
+  `herdr_prompter_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
+  Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
+  pinned by release archive and SHA256, committed under `vendor/` with
+  `git add -f`, and never modified.
+- Tests live next to the code as `*.t.cpp` (Catch2).
+- **Safety** (handoff section 9): no live codex, claude or herdr runs without
+  the owner's go-ahead in that session; never read credentials; never answer
+  an approval; fixtures with real content are redacted (quote structure, not
+  text).
+
+## Workflow
+
+- Branch by intent (`feat/`, `fix/`, `docs/`, `chore/`); never commit to
+  `main`. Open a draft PR with [the template](.github/pull_request_template.md);
+  the owner reviews and merges.
+- Conventional commit subjects (`feat(host): …`).
+
+Before reporting work done, run `make test-all` (unit tests, test discovery,
+format check, documentation lint) and `make test PRESET=asan`. Use `make fmt`
+to format. `make cpp-lint` is advisory.
