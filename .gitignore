@@ -13,3 +13,14 @@
 .idea/
 .vscode/
 *.swp
+
+# C++ build (CMake presets build into build/<preset>)
+build/
+CMakeUserPresets.json
+compile_commands.json
+Testing/
+.cache/
+doxygen-lint-output/
+*.log
+!/vendor/**
+/vendor/**/*.lock
