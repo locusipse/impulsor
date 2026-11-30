@@ -64,4 +64,4 @@ into scenario files and one hardened runner.
 
 ## Name
 
-The working name follows herdr's naming. Licence: to be decided.
+The working name follows herdr's naming. Licence: [MIT](LICENSE).
