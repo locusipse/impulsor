@@ -29,6 +29,11 @@ include(cmake/architecture.cmake)
 include(cmake/targets.cmake)
 include(cmake/lint.cmake)
 
+# centurion-engine, built from the git submodule at extern/centurion-engine until both repositories are public
+# (docs/engine.md). Its sanitizer follows this build's; only the engine targets linked here are built.
+set(CENTURION_ENGINE_SANITIZER "${HERDR_PROMPTER_SANITIZER}" CACHE STRING "" FORCE)
+add_subdirectory(extern/centurion-engine EXCLUDE_FROM_ALL SYSTEM)
+
 add_subdirectory(src)
 
 herdr_prompter_check_architecture()

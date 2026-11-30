@@ -2,6 +2,8 @@
 # archive URL and SHA256 and committed under vendor/ (see vendor/README.md).
 # The policy is centurion-engine's: release archives only, never
 # find_package, submodules or git sources, and never a modified vendored tree.
+# The one exception is centurion-engine itself, a git submodule added in the
+# top-level CMakeLists.txt until both repositories are public (docs/engine.md).
 
 include_guard(GLOBAL)
 

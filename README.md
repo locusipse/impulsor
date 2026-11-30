@@ -60,6 +60,7 @@ into scenario files and one hardened runner.
 - [`docs/scenario-api.md`](docs/scenario-api.md): the Lua scenario API
 - [`docs/requirements.md`](docs/requirements.md): requirements and acceptance tests
 - [`docs/prior-art.md`](docs/prior-art.md): what exists already and how drivers compare
+- [`docs/engine.md`](docs/engine.md): the engine submodule; clone with `--recurse-submodules`
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 
 ## Name
