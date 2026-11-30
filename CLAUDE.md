@@ -15,6 +15,7 @@ like centurion-engine.
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
+| The engine submodule: cloning, updating, how it builds, CI | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests, toolchain | centurion-engine's `docs/conventions/` and `docs/toolchain.md`, which this repo follows |
 
 ## Rules
@@ -29,7 +30,8 @@ like centurion-engine.
   `herdr_prompter_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
-  `git add -f`, and never modified.
+  `git add -f`, and never modified. The one exception is centurion-engine,
+  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md)).
 - Tests live next to the code as `*.t.cpp` (Catch2).
 - **Safety** (handoff section 9): no live codex, claude or herdr runs without
   the owner's go-ahead in that session; never read credentials; never answer

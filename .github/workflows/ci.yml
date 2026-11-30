@@ -18,7 +18,11 @@ jobs:
         os: [macos-latest, ubuntu-latest]
         preset: [debug, asan]
     steps:
+      # The engine is a private submodule (docs/engine.md): the token reads both repositories.
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ secrets.CENTURION_ENGINE_TOKEN }}
 
       # One LLVM installation provides clang, libc++ with its std module,
       # clang-format and clang-tidy (docs/toolchain.md). Homebrew supplies the
