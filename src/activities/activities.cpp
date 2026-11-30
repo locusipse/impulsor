@@ -94,6 +94,12 @@ auto refused::advance() -> step {
 }
 
 auto start(kind which, request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation> {
+  if (which == kind::decide) {
+    return start_decide(std::move(call));
+  }
+  if (which == kind::stop) {
+    return start_stop(std::move(call));
+  }
   if (with.terminal_ == nullptr || with.sessions_ == nullptr) {
     return std::make_unique<refused>("the prompter activities have no backend or host reader");
   }
@@ -106,6 +112,9 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
     return start_await_turn(std::move(call), with);
   case kind::capture:
     return start_capture(std::move(call), with);
+  case kind::decide:
+  case kind::stop:
+    break;
   }
   return std::make_unique<refused>("unknown prompter activity");
 }

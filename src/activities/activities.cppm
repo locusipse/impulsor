@@ -44,10 +44,12 @@ export enum class kind : std::uint8_t {
   send,       ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
   await_turn, ///< Waits for one turn to end and classifies it (R1).
   capture,    ///< Reads the screen, the agent status and the processes of a chat.
+  decide,     ///< Records a reply-driven decision and its deciding values in the history (R5). Touches nothing.
+  stop,       ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
 };
 
 /// Every activity, in registration order.
-export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn, kind::capture};
+export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn, kind::capture, kind::decide, kind::stop};
 
 /// Returns an activity's name within the namespace, such as `await_turn`.
 /// @param which The activity.
@@ -249,6 +251,8 @@ auto start_launch(request call, services& with) -> std::unique_ptr<operation>;
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation>;
 auto start_await_turn(request call, services& with) -> std::unique_ptr<operation>;
 auto start_capture(request call, services& with) -> std::unique_ptr<operation>;
+auto start_decide(request call) -> std::unique_ptr<operation>;
+auto start_stop(request call) -> std::unique_ptr<operation>;
 
 // An operation that fails at once, for input that didn't parse.
 class refused final : public operation {

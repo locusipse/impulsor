@@ -50,6 +50,13 @@ constexpr auto capture_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["pane_id"],"properties":{)"
                      R"("pane_id":{"type":"string","minLength":1},"lines":{"type":"integer","minimum":1}}})"};
 
+constexpr auto decide_input =
+    std::string_view{R"({"type":"object","additionalProperties":false,"required":["name","value"],"properties":{)"
+                     R"("name":{"type":"string","minLength":1},"value":{"type":"boolean"},"detail":{}}})"};
+constexpr auto stop_input =
+    std::string_view{R"({"type":"object","additionalProperties":false,"required":["outcome","reason"],"properties":{)"
+                     R"("outcome":{"enum":["blocked","driver_error","needs_session"]},"reason":{"type":"string"},"detail":{}}})"};
+
 // Every result names its outcome; the members beyond that are each activity's own (docs/design.md 3.2).
 constexpr auto any_result =
     std::string_view{R"({"type":"object","required":["outcome"],"properties":{"outcome":{"enum":["ok","blocked","missed_window",)"
@@ -89,6 +96,10 @@ auto to_string(kind which) noexcept -> std::string_view {
     return "await_turn";
   case kind::capture:
     return "capture";
+  case kind::decide:
+    return "decide";
+  case kind::stop:
+    return "stop";
   }
   return "unknown";
 }
@@ -107,6 +118,10 @@ auto input_schema(kind which) noexcept -> std::string_view {
     return await_turn_input;
   case kind::capture:
     return capture_input;
+  case kind::decide:
+    return decide_input;
+  case kind::stop:
+    return stop_input;
   }
   return {};
 }
@@ -134,6 +149,11 @@ auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor
     needs.emplace_back(host_capability);
     break;
   case kind::capture:
+    break;
+  case kind::decide:
+  case kind::stop:
+    // Pure bookkeeping in the history: nothing outside the engine is touched.
+    needs.clear();
     break;
   }
   return centurion::engine::extension::activity_descriptor{
