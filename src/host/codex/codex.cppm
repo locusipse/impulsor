@@ -55,24 +55,25 @@ export struct surface {
 
 /// One line of a rollout, with the fields the reader uses.
 export struct record {
-  std::size_t                line_{};             ///< 1-based line number: Codex's write order, since times tie (R6).
-  std::string                type_;               ///< `session_meta`, `event_msg`, `response_item`, ...
-  std::string                timestamp_;          ///< The record's time as written, or empty.
-  std::optional<timestamp>   time_;               ///< The record's time, when present and valid.
-  std::string                payload_type_;       ///< `payload.type`.
-  std::string                role_;               ///< `payload.role`, for messages.
-  std::string                turn_id_;            ///< `payload.turn_id`, for turn events.
-  std::optional<std::string> last_agent_message_; ///< `payload.last_agent_message`, for turn ends.
-  std::string                name_;               ///< A tool call's name.
-  std::string                call_id_;            ///< A tool call's ID.
-  std::string                call_turn_id_;       ///< The turn a tool call names in its metadata, or empty.
-  std::string                arguments_json_;     ///< A tool call's arguments as JSON (see `tool_call`).
-  std::string                item_type_;          ///< `payload.item.type`, for `item_completed`.
-  std::string                item_kind_;          ///< `payload.item.kind`.
-  std::string                agent_thread_id_;    ///< `payload.item.agent_thread_id`.
-  std::string                agent_path_;         ///< `payload.item.agent_path`.
-  std::optional<surface>     surface_;            ///< For `session_meta`, the thread's surface.
-  std::string                text_;               ///< The line as written, for marker searches.
+  std::size_t                line_{};               ///< 1-based line number: Codex's write order, since times tie (R6).
+  std::string                type_;                 ///< `session_meta`, `event_msg`, `response_item`, ...
+  std::string                timestamp_;            ///< The record's time as written, or empty.
+  std::optional<timestamp>   time_;                 ///< The record's time, when present and valid.
+  std::string                payload_type_;         ///< `payload.type`.
+  std::string                role_;                 ///< `payload.role`, for messages.
+  std::string                turn_id_;              ///< `payload.turn_id`, for turn events.
+  std::optional<std::string> last_agent_message_;   ///< `payload.last_agent_message`, for turn ends.
+  std::string                name_;                 ///< A tool call's name.
+  std::string                call_id_;              ///< A tool call's ID.
+  std::string                call_turn_id_;         ///< The turn a tool call names in its metadata, or empty.
+  std::string                arguments_json_;       ///< A tool call's arguments as JSON (see `tool_call`).
+  std::string                item_type_;            ///< `payload.item.type`, for `item_completed`.
+  std::string                item_kind_;            ///< `payload.item.kind`.
+  std::string                agent_thread_id_;      ///< `payload.item.agent_thread_id`.
+  std::string                agent_path_;           ///< `payload.item.agent_path`.
+  bool                       item_has_questions_{}; ///< `payload.item` has a `questions` member (a model-initiated question).
+  std::optional<surface>     surface_;              ///< For `session_meta`, the thread's surface.
+  std::string                text_;                 ///< The line as written, for marker searches.
 };
 
 /// The parsed records of one rollout.
@@ -183,6 +184,75 @@ export struct opening_context {
 /// @param markers Strings to search for in the records before the user message.
 /// @return The opening context.
 export auto read_opening_context(std::span<record const> records, std::span<std::string const> markers = {}) -> opening_context;
+
+// ---- What a turn and a send mean (requirements R1, R3, R18, R19) ---------------------------------------------
+
+/// The kind of a finished turn (design section 3.4).
+export enum class turn_kind {
+  aborted,       ///< It ended with `turn_aborted`. Never `pre_yield` (R19).
+  pre_yield,     ///< It completed while a child that started during it is still running.
+  still_running, ///< It completed while a child that started before it is still running.
+  run_idle,      ///< It completed with no child in scope running.
+};
+
+/// Returns a turn kind's name as the design writes it (`pre-yield`, ...).
+/// @param kind The kind.
+/// @return The name.
+export auto to_string(turn_kind kind) noexcept -> std::string_view;
+
+/// A depth-1 child, as classification sees it.
+export struct child_state {
+  std::string              thread_id_;    ///< The child.
+  std::string              parent_;       ///< Its parent.
+  bool                     running_{};    ///< Whether its last turn runs (false when its rollout isn't found).
+  std::optional<timestamp> last_started_; ///< When its last turn started.
+};
+
+/// Classifies a finished turn against the children in scope.
+/// @param finished The turn.
+/// @param children The children of the turn's thread and of every thread in its scope.
+/// @return The kind.
+export auto classify(turn const& finished, std::span<child_state const> children) -> turn_kind;
+
+/// What one send did to the thread it was sent to (R1).
+export enum class send_outcome {
+  pending, ///< Nothing yet: no turn started and no message was folded in since the send.
+  opened,  ///< It opened a turn: `turn_id_` names it.
+  steered, ///< It was folded into a running turn and opened none. Neither a confirmed send nor a driver error.
+};
+
+/// The result of looking for a send in a thread's records.
+export struct send_result {
+  send_outcome               outcome_{send_outcome::pending}; ///< What the send did.
+  std::optional<std::string> turn_id_;                        ///< For `opened`, the turn it opened.
+  std::optional<timestamp>   started_;                        ///< For `opened`, the host's `task_started` time (R10).
+  std::vector<std::string>   unsolicited_;                    ///< Turns that started after it, which no send opened.
+};
+
+/// Finds what a send did: the first turn that started at or after @p sent_at, or a user message folded into a
+/// running turn before any such start. Later turns are reported as unsolicited, so the step is classified from its
+/// own turn, by `turn_id`, never from the newest one.
+/// @param records The thread's records.
+/// @param sent_at When the send was made.
+/// @return What it did, so far.
+export auto observe_send(std::span<record const> records, timestamp sent_at) -> send_result;
+
+/// A model-initiated question the host recorded (R3): a `request_user_input` or `request_user_input_async` call,
+/// and the `AgentMessage` item with a `questions` member that carries it.
+export struct question_record {
+  std::size_t line_{};          ///< The line of the first record that showed it.
+  std::string timestamp_;       ///< That record's time, as written.
+  std::string call_id_;         ///< The call's ID, when the call was seen.
+  bool        has_questions_{}; ///< Whether the item with `questions` was seen.
+};
+
+/// Returns the first host question record at or after @p since. A question is never answered automatically: its
+/// presence stops a run with `blocked`.
+/// @param records The thread's records.
+/// @param since Only records at or after this time count; empty means all.
+/// @return The question, or nothing.
+export auto find_question(std::span<record const> records, std::optional<timestamp> since = std::nullopt)
+    -> std::optional<question_record>;
 
 // ---- Incremental reading (requirement R4) --------------------------------------------------------------------
 
@@ -326,5 +396,25 @@ public:
     return _first_lines_read;
   }
 };
+
+/// Returns the depth-1 children of a thread, each with its running state as of @p until (R18).
+/// @param index The sessions index.
+/// @param thread_id The thread.
+/// @param until If given, the children as of this time: for replaying a capture.
+/// @return The children.
+export auto child_states(session_index& index, std::string_view thread_id, std::optional<timestamp> until = std::nullopt)
+    -> std::vector<child_state>;
+
+/// Classifies a thread's finished turn against its own children and those of every thread in @p scope (R18: T-071's
+/// D is classified against C's orchestrator).
+/// @param index The sessions index.
+/// @param thread_id The turn's thread.
+/// @param finished The turn.
+/// @param scope Other threads whose children count.
+/// @param until If given, the children as of this time; live use passes nothing.
+/// @return The kind, and the children it was decided from.
+export auto classify_turn(session_index& index, std::string_view thread_id, turn const& finished,
+                          std::span<std::string const> scope = {}, std::optional<timestamp> until = std::nullopt)
+    -> std::pair<turn_kind, std::vector<child_state>>;
 
 } // namespace prompter::host::codex

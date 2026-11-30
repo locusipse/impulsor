@@ -3,7 +3,7 @@ herdr_prompter_add_module(host_codex
   LAYER domain
   DOMAIN host
   INTERFACES codex.cppm
-  SOURCES codex.cpp index.cpp
+  SOURCES codex.cpp index.cpp classify.cpp
   PRIVATE_DEPS glaze::glaze)
 
 # The redacted rollouts the tests read (provenance in testdata/README.md).
