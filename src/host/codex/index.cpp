@@ -5,6 +5,7 @@
  */
 module prompter.host.codex;
 
+import :zstd;
 import std;
 
 /// @cond internal
@@ -18,16 +19,23 @@ struct session_index::cached {
 
 namespace {
 
-constexpr auto rollout_prefix = std::string_view{"rollout-"};
-constexpr auto plain_suffix   = std::string_view{".jsonl"};
+constexpr auto rollout_prefix    = std::string_view{"rollout-"};
+constexpr auto plain_suffix      = std::string_view{".jsonl"};
+constexpr auto compressed_suffix = std::string_view{".jsonl.zst"};
 
-// The thread ID a rollout's file name ends with: `rollout-<local time>-<thread id>.jsonl`. Thread IDs are UUIDs,
-// 36 characters.
+// The thread ID a rollout's file name ends with: `rollout-<local time>-<thread id>.jsonl`, or `.jsonl.zst` once
+// Codex has compressed it. Thread IDs are UUIDs, 36 characters.
 auto thread_of_name(std::string_view name) -> std::optional<std::string_view> {
-  if (!name.starts_with(rollout_prefix) || !name.ends_with(plain_suffix)) {
+  if (!name.starts_with(rollout_prefix)) {
     return std::nullopt;
   }
-  auto const stem = name.substr(0, name.size() - plain_suffix.size());
+  auto const suffix = name.ends_with(plain_suffix)        ? plain_suffix.size()
+                      : name.ends_with(compressed_suffix) ? compressed_suffix.size()
+                                                          : std::size_t{};
+  if (suffix == 0U) {
+    return std::nullopt;
+  }
+  auto const stem = name.substr(0, name.size() - suffix);
   if (stem.size() < rollout_prefix.size() + 37U) {
     return std::nullopt;
   }
@@ -35,6 +43,9 @@ auto thread_of_name(std::string_view name) -> std::optional<std::string_view> {
 }
 
 auto first_line(std::filesystem::path const& path) -> std::optional<std::string> {
+  if (zstd::is_compressed(path)) {
+    return zstd::first_line(path);
+  }
   auto file = std::ifstream(path, std::ios::binary);
   if (!file) {
     return std::nullopt;
@@ -79,16 +90,31 @@ auto rollout_tail::poll() -> poll_result {
   if (size == _offset) {
     return {.status_ = poll_status::unchanged, .added_ = 0};
   }
-  auto file = std::ifstream(_path, std::ios::binary);
-  if (!file) {
-    return {.status_ = poll_status::missing, .added_ = 0};
+  if (zstd::is_compressed(_path)) {
+    // A compressed rollout is complete and never appended to: it is read whole, once. A later change in size means
+    // it was replaced.
+    if (_offset != 0U) {
+      _truncated = true;
+      return {.status_ = poll_status::truncated, .added_ = 0};
+    }
+    auto text = zstd::decompress(_path);
+    if (!text) {
+      return {.status_ = poll_status::missing, .added_ = 0};
+    }
+    _offset = size;
+    _pending += *text;
+  } else {
+    auto file = std::ifstream(_path, std::ios::binary);
+    if (!file) {
+      return {.status_ = poll_status::missing, .added_ = 0};
+    }
+    file.seekg(static_cast<std::streamoff>(_offset));
+    auto chunk = std::string(static_cast<std::size_t>(size - _offset), '\0');
+    file.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    chunk.resize(static_cast<std::size_t>(file.gcount()));
+    _offset += chunk.size();
+    _pending += chunk;
   }
-  file.seekg(static_cast<std::streamoff>(_offset));
-  auto chunk = std::string(static_cast<std::size_t>(size - _offset), '\0');
-  file.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-  chunk.resize(static_cast<std::size_t>(file.gcount()));
-  _offset += chunk.size();
-  _pending += chunk;
 
   auto const before = _records.size();
   auto       start  = std::size_t{};
@@ -110,8 +136,8 @@ auto rollout_tail::poll() -> poll_result {
 // ---- session_index -----------------------------------------------------------------------------------------------
 
 session_index::session_index(std::filesystem::path root, std::optional<std::chrono::seconds> max_age,
-                             std::function<std::chrono::system_clock::time_point()> clock)
-    : _root(std::move(root)), _max_age(max_age), _clock(std::move(clock)) {
+                             std::function<std::chrono::system_clock::time_point()> clock, bool include_compressed)
+    : _root(std::move(root)), _max_age(max_age), _clock(std::move(clock)), _include_compressed(include_compressed) {
 }
 
 // The `YYYY/MM/DD` folders that can hold a file modified within `max_age`. Day folders are named in local time, so
@@ -155,7 +181,7 @@ auto session_index::scan() -> std::vector<thread_file> {
     for (auto const& entry : std::filesystem::directory_iterator(folder, error)) {
       auto const name   = entry.path().filename().string();
       auto const thread = thread_of_name(name);
-      if (!thread) {
+      if (!thread || (!_include_compressed && zstd::is_compressed(entry.path()))) {
         continue;
       }
       // A file that vanishes between listing and reading is unknown, not a crash (gate 14 F3).
@@ -200,10 +226,10 @@ auto session_index::find(std::string_view thread_id) -> std::optional<std::files
     }
     _paths.erase(known);
   }
-  // By name, newest day folder first: a thread's file is in the folder of the day it started.
-  auto       error   = std::error_code{};
-  auto const suffix  = std::format("-{}{}", thread_id, plain_suffix);
-  auto       folders = std::vector<std::filesystem::path>{};
+  // By name, newest day folder first: a thread's file is in the folder of the day it started. The plain file wins
+  // over a compressed one anywhere.
+  auto error   = std::error_code{};
+  auto folders = std::vector<std::filesystem::path>{};
   for (auto const& year : std::filesystem::directory_iterator(_root, error)) {
     for (auto const& month : std::filesystem::directory_iterator(year.path(), error)) {
       for (auto const& day : std::filesystem::directory_iterator(month.path(), error)) {
@@ -212,12 +238,15 @@ auto session_index::find(std::string_view thread_id) -> std::optional<std::files
     }
   }
   std::ranges::sort(folders, std::greater{});
-  for (auto const& folder : folders) {
-    for (auto const& entry : std::filesystem::directory_iterator(folder, error)) {
-      auto const name = entry.path().filename().string();
-      if (name.starts_with(rollout_prefix) && name.ends_with(suffix)) {
-        _paths.insert_or_assign(std::string(thread_id), entry.path());
-        return entry.path();
+  for (auto const extension : {plain_suffix, compressed_suffix}) {
+    auto const suffix = std::format("-{}{}", thread_id, extension);
+    for (auto const& folder : folders) {
+      for (auto const& entry : std::filesystem::directory_iterator(folder, error)) {
+        auto const name = entry.path().filename().string();
+        if (name.starts_with(rollout_prefix) && name.ends_with(suffix)) {
+          _paths.insert_or_assign(std::string(thread_id), entry.path());
+          return entry.path();
+        }
       }
     }
   }

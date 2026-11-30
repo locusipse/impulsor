@@ -3,8 +3,9 @@
 /// the opening context.
 ///
 /// A Codex thread writes one rollout, `<sessions>/YYYY/MM/DD/rollout-<local time>-<thread id>.jsonl`, and line 1 is
-/// `session_meta`. This module turns those lines into typed records and pure predicates. It never waits: callers
-/// decide how long to wait for a record, and "not written yet" is never a result (requirement R20).
+/// `session_meta`. Codex later compresses old rollouts to `.jsonl.zst`; both are read. This module turns those lines into typed
+/// records and pure predicates. It never waits: callers decide how long to wait for a record, and "not written yet" is never a
+/// result (requirement R20).
 ///
 /// Ported from the prototype's `prompter_proto.codex_reader` with the findings it folded in. The record layout was
 /// checked against Codex `version_checked` only; check `surface::cli_version_` before trusting a result.
@@ -88,9 +89,10 @@ export struct rollout {
   [[nodiscard]] static auto parse(std::string_view text) -> rollout;
 };
 
-/// Reads and parses a plain `.jsonl` rollout.
+/// Reads and parses a rollout, plain `.jsonl` or compressed `.jsonl.zst`.
 /// @param path The file.
-/// @return The rollout, or why it couldn't be read.
+/// @return The rollout, or why it couldn't be read. A compressed file that is malformed, ends mid-frame or
+/// decompresses past 1 GiB is refused.
 export auto load(std::filesystem::path const& path) -> std::expected<rollout, std::string>;
 
 /// Returns the thread's surface.
@@ -271,7 +273,8 @@ export struct poll_result {
 };
 
 /// Tails one plain rollout: each poll reads only the bytes appended since the last one, from a stored offset, and
-/// keeps an unterminated last line until its newline arrives.
+/// keeps an unterminated last line until its newline arrives. A compressed `.jsonl.zst` rollout is complete, so the
+/// first poll reads it whole and a later change in its size reports it `truncated` (replaced).
 export class rollout_tail {
   std::filesystem::path _path;
   std::uint64_t         _offset{};
@@ -344,13 +347,15 @@ export struct descendant {
 ///
 /// Each file's `session_meta` is cached by (modification time, size), so a scan reads line 1 only of files that are
 /// new or changed. `max_age` limits a scan to recently modified files, and to the day folders that can hold them;
-/// nothing limits it when empty. Compressed `.jsonl.zst` rollouts aren't read yet.
+/// nothing limits it when empty. A sessions folder holds thousands of compressed `.jsonl.zst` rollouts of old
+/// sessions, so a scan skips them unless asked; `find` always considers them.
 export class session_index {
   struct cached;
 
   std::filesystem::path                                     _root;
   std::optional<std::chrono::seconds>                       _max_age;
   std::function<std::chrono::system_clock::time_point()>    _clock;
+  bool                                                      _include_compressed{};
   std::map<std::filesystem::path, std::shared_ptr<cached>>  _cache;
   std::map<std::string, std::filesystem::path, std::less<>> _paths;
   std::size_t                                               _first_lines_read{};
@@ -362,15 +367,18 @@ public:
   /// @param root The sessions folder.
   /// @param max_age Only files modified this recently are scanned; empty scans all.
   /// @param clock The current time, for `max_age`.
+  /// @param include_compressed Whether scans read `.jsonl.zst` rollouts too.
   explicit session_index(
       std::filesystem::path root, std::optional<std::chrono::seconds> max_age = std::chrono::hours{48},
-      std::function<std::chrono::system_clock::time_point()> clock = [] { return std::chrono::system_clock::now(); });
+      std::function<std::chrono::system_clock::time_point()> clock              = [] { return std::chrono::system_clock::now(); },
+      bool                                                   include_compressed = false);
 
   /// Returns the rollouts in the scan window that have a readable line 1, with their surfaces.
   /// @return The threads, sorted by thread ID.
   auto scan() -> std::vector<thread_file>;
 
-  /// Returns the plain rollout of a thread: from the index if a scan saw it, else by its file name.
+  /// Returns the rollout of a thread: from the index if a scan saw it, else by its file name, preferring the plain
+  /// file to a compressed one.
   /// @param thread_id The thread.
   /// @return The file, or nothing.
   auto find(std::string_view thread_id) -> std::optional<std::filesystem::path>;

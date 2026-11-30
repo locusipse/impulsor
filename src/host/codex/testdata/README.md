@@ -26,5 +26,6 @@ The privacy case in `codex.t.cpp` checks every file for account fields,
 tokens, `@`, the home directory and the user name, which are read at test
 time and never written here.
 
-The prototype's `.jsonl.zst` copy of K7-2 isn't here yet: the C++ reader
-doesn't read `.zst` rollouts until a zstd dependency is added.
+`zst/` holds the prototype's `.jsonl.zst` copy of K7-2, byte for byte
+(`tests/fixtures/zst/` on `prototype/host-reader`). It decompresses to the
+plain K7-2 rollout in `sessions/`.
