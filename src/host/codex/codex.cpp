@@ -152,10 +152,11 @@ auto make_record(std::size_t line, std::string_view text, node const& root) -> r
     }
   }
   if (auto const* item = member(*payload, "item"); item != nullptr && item->is_object()) {
-    result.item_type_       = text_or_empty(member(*item, "type"));
-    result.item_kind_       = text_or_empty(member(*item, "kind"));
-    result.agent_thread_id_ = text_or_empty(member(*item, "agent_thread_id"));
-    result.agent_path_      = text_or_empty(member(*item, "agent_path"));
+    result.item_type_          = text_or_empty(member(*item, "type"));
+    result.item_kind_          = text_or_empty(member(*item, "kind"));
+    result.agent_thread_id_    = text_or_empty(member(*item, "agent_thread_id"));
+    result.agent_path_         = text_or_empty(member(*item, "agent_path"));
+    result.item_has_questions_ = member(*item, "questions") != nullptr;
   }
   return result;
 }
