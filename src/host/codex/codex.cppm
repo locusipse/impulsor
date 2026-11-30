@@ -184,4 +184,147 @@ export struct opening_context {
 /// @return The opening context.
 export auto read_opening_context(std::span<record const> records, std::span<std::string const> markers = {}) -> opening_context;
 
+// ---- Incremental reading (requirement R4) --------------------------------------------------------------------
+
+/// What one poll of a `rollout_tail` found.
+export enum class poll_status {
+  advanced,  ///< New bytes were read; `added` records were completed.
+  unchanged, ///< The file hasn't grown.
+  missing,   ///< The file isn't there (or can't be opened): unknown, not an error. The records read so far stay.
+  truncated, ///< The file is shorter than what was read: it was replaced. Nothing more is read from it.
+};
+
+/// The result of one poll.
+export struct poll_result {
+  poll_status status_{poll_status::unchanged}; ///< What the poll found.
+  std::size_t added_{};                        ///< Records completed by this poll.
+};
+
+/// Tails one plain rollout: each poll reads only the bytes appended since the last one, from a stored offset, and
+/// keeps an unterminated last line until its newline arrives.
+export class rollout_tail {
+  std::filesystem::path _path;
+  std::uint64_t         _offset{};
+  std::string           _pending;
+  std::vector<record>   _records;
+  std::size_t           _next_line{1};
+  std::size_t           _bad_lines{};
+  bool                  _truncated{};
+
+public:
+  /// Creates a tail positioned at the start of @p path; nothing is read until `poll`.
+  /// @param path The rollout.
+  explicit rollout_tail(std::filesystem::path path);
+
+  /// Reads what was appended since the last poll.
+  /// @return What the poll found.
+  auto poll() -> poll_result;
+
+  /// Returns the complete records read so far, in file order.
+  /// @return The records.
+  [[nodiscard]] auto records() const noexcept -> std::span<record const> {
+    return _records;
+  }
+
+  /// Returns whether bytes after the last newline are waiting for the rest of their line.
+  /// @return Whether a record is being written.
+  [[nodiscard]] auto partial_tail() const noexcept -> bool {
+    return !_pending.empty();
+  }
+
+  /// Returns how many complete lines didn't parse.
+  /// @return The count.
+  [[nodiscard]] auto bad_lines() const noexcept -> std::size_t {
+    return _bad_lines;
+  }
+
+  /// Returns how many bytes have been read.
+  /// @return The offset of the next read.
+  [[nodiscard]] auto offset() const noexcept -> std::uint64_t {
+    return _offset;
+  }
+
+  /// Returns the file tailed.
+  /// @return The path.
+  [[nodiscard]] auto path() const noexcept -> std::filesystem::path const& {
+    return _path;
+  }
+};
+
+/// One rollout a `session_index` knows: a thread, its file, and its line 1.
+export struct thread_file {
+  std::string                          thread_id_; ///< The thread.
+  std::optional<std::filesystem::path> path_;      ///< Its rollout, or nothing when it isn't found (yet).
+  std::optional<surface>               surface_;   ///< Its `session_meta`, when read.
+};
+
+/// One thread below a chat, with what a turn-end log needs (finding 31).
+export struct descendant {
+  std::string                          thread_id_;    ///< The thread.
+  std::size_t                          depth_{};      ///< 1 for a child of the chat, 2 for a grandchild, ...
+  std::string                          parent_;       ///< The thread that spawned it.
+  std::optional<std::string>           agent_path_;   ///< Its agent path, from its surface.
+  std::optional<std::filesystem::path> path_;         ///< Its rollout, or nothing when it isn't found.
+  std::optional<bool>                  running_;      ///< Whether its last turn runs; unknown without a rollout.
+  std::optional<std::string>           last_started_; ///< When its last turn started, as written.
+  std::optional<opening_context>       opening_;      ///< Its opening context; unknown without a rollout.
+};
+
+/// Finds rollouts under a sessions folder and indexes their line 1 (requirement R4).
+///
+/// Each file's `session_meta` is cached by (modification time, size), so a scan reads line 1 only of files that are
+/// new or changed. `max_age` limits a scan to recently modified files, and to the day folders that can hold them;
+/// nothing limits it when empty. Compressed `.jsonl.zst` rollouts aren't read yet.
+export class session_index {
+  struct cached;
+
+  std::filesystem::path                                     _root;
+  std::optional<std::chrono::seconds>                       _max_age;
+  std::function<std::chrono::system_clock::time_point()>    _clock;
+  std::map<std::filesystem::path, std::shared_ptr<cached>>  _cache;
+  std::map<std::string, std::filesystem::path, std::less<>> _paths;
+  std::size_t                                               _first_lines_read{};
+
+  auto day_folders() const -> std::vector<std::filesystem::path>;
+
+public:
+  /// Creates an index over @p root, the folder holding `YYYY/MM/DD/` day folders.
+  /// @param root The sessions folder.
+  /// @param max_age Only files modified this recently are scanned; empty scans all.
+  /// @param clock The current time, for `max_age`.
+  explicit session_index(
+      std::filesystem::path root, std::optional<std::chrono::seconds> max_age = std::chrono::hours{48},
+      std::function<std::chrono::system_clock::time_point()> clock = [] { return std::chrono::system_clock::now(); });
+
+  /// Returns the rollouts in the scan window that have a readable line 1, with their surfaces.
+  /// @return The threads, sorted by thread ID.
+  auto scan() -> std::vector<thread_file>;
+
+  /// Returns the plain rollout of a thread: from the index if a scan saw it, else by its file name.
+  /// @param thread_id The thread.
+  /// @return The file, or nothing.
+  auto find(std::string_view thread_id) -> std::optional<std::filesystem::path>;
+
+  /// Returns a thread's depth-1 children: those its own `SubAgentActivity` items name, whether or not their
+  /// rollout exists yet, and those whose `parent_thread_id` names it.
+  /// @param thread_id The parent.
+  /// @param parent_records The parent's records.
+  /// @return The children, sorted by thread ID.
+  auto children(std::string_view thread_id, std::span<record const> parent_records) -> std::vector<thread_file>;
+
+  /// Returns every thread below @p thread_id at any depth, depth first (findings 16 and 31).
+  /// @param thread_id The chat's thread.
+  /// @param markers Strings each descendant's opening context is searched for.
+  /// @param until If given, each descendant's running state as of this time.
+  /// @return The descendants.
+  auto descendants(std::string_view thread_id, std::span<std::string const> markers = {},
+                   std::optional<timestamp> until = std::nullopt) -> std::vector<descendant>;
+
+  /// Returns how many line-1 reads scans have done: steady-state scans read none (R4).
+  /// @return The count.
+  [[nodiscard]] auto first_lines_read() const noexcept -> std::size_t {
+    return _first_lines_read;
+  }
+};
+
 } // namespace prompter::host::codex
