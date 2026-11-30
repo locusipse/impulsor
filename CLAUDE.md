@@ -15,7 +15,7 @@ like centurion-engine.
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
-| The engine submodule: cloning, updating, how it builds, CI | [docs/engine.md](docs/engine.md) |
+| The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests, toolchain | centurion-engine's `docs/conventions/` and `docs/toolchain.md`, which this repo follows |
 
 ## Rules

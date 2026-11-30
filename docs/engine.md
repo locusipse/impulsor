@@ -52,11 +52,3 @@ Targets link the engine through its aliases, such as
 `centurion_engine::runtime`. The architecture check treats them as third
 party. The `prompter` binary's tests check that the linked engine serves
 the Lua surface scenarios are written for (`lua-5.5-v5`).
-
-## CI
-
-The engine repository is private, so CI checks the submodule out with a
-token: a fine-grained personal access token with read access to the
-contents of both repositories, stored in this repository as the Actions
-secret `CENTURION_ENGINE_TOKEN`. Without it, checkout fails at the
-submodule.
