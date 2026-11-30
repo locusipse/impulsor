@@ -1,0 +1,22 @@
+{
+  "fixture_dir": "/path/to/fixture",
+  "planar_worktree": "/path/to/planar/worktree",
+  "sessions_dir": "~/.codex/sessions",
+  "log_dir": "/path/to/evidence/herdr-logs/rerun-N",
+  "launch": "codex -s workspace-write -a on-request",
+  "host_require": {
+    "source": "vscode",
+    "originator": "codex-tui",
+    "cli_version": "0.172.0"
+  },
+  "opening_context_excludes": [
+    "plugins/cache/planar/"
+  ],
+  "plugin_must_be_disabled": "planar@planar",
+  "status": {
+    "server": "Local background server",
+    "permissions": "Workspace (Ask for approval)"
+  },
+  "quiet_s": 120,
+  "quiet_timeout_s": 3600
+}
