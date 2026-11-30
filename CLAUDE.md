@@ -14,6 +14,7 @@ like centurion-engine.
 | Requirements R1–R21 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
+| The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds, CI | [docs/engine.md](docs/engine.md) |
