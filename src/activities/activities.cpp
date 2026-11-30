@@ -1,0 +1,132 @@
+/**
+ * @file
+ * @brief Implements `start` and the engine adapter: each attempt advances its operation, sleeping between rounds on
+ * the executor, and a send records its effect evidence through the engine's publisher.
+ * @see prompter.activities
+ */
+module prompter.activities;
+
+import :support;
+import centurion.engine.activity;
+import centurion.engine.async;
+import centurion.engine.extension;
+import centurion.engine.store;
+import std;
+
+/// @cond internal
+namespace prompter::activities {
+namespace {
+
+namespace engine = centurion::engine;
+
+auto store_time(std::chrono::system_clock::time_point at) -> engine::store::timestamp {
+  return std::chrono::time_point_cast<std::chrono::milliseconds>(at);
+}
+
+auto cancelled() -> engine::activity::execution_result {
+  return engine::activity::execution_result{
+      .status_        = engine::activity::execution_status::failed,
+      .result_json_   = std::nullopt,
+      .error_class_   = "cancelled",
+      .error_message_ = "the run was cancelled while the activity waited",
+      .error_json_    = R"({"code":"cancelled","message":"the run was cancelled while the activity waited","retryable":false})",
+      .retry_after_   = std::nullopt,
+  };
+}
+
+// A send's intent and outcome go to the engine's effect evidence, under the attempt's fences.
+auto evidence_for(services& with, engine::activity::activity_context const& context) -> evidence_hooks {
+  if (with.evidence_ == nullptr || !with.identifiers_) {
+    return {};
+  }
+  auto publisher = std::make_shared<engine::extension::evidence_publisher>(*with.evidence_, context, with.identifiers_);
+  auto now       = with.now_;
+  return evidence_hooks{
+      .intent_ = [publisher, now](std::string const& content) -> std::expected<void, std::string> {
+        if (auto published = publisher->publish_intent("send", content, store_time(now())); !published) {
+          return std::unexpected(std::string(published.error().message()));
+        }
+        return {};
+      },
+      .outcome_ = [publisher, now](std::string const& content) -> std::expected<void, std::string> {
+        if (auto published = publisher->publish_evidence("send/outcome", content, true, std::nullopt, store_time(now()));
+            !published) {
+          return std::unexpected(std::string(published.error().message()));
+        }
+        return {};
+      },
+  };
+}
+
+class handler final : public engine::extension::activity_handler {
+  kind      _kind;
+  services* _services;
+
+public:
+  handler(kind which, services& with) : _kind(which), _services(&with) {
+  }
+
+  auto execute(engine::async::task_scope& /*owned_work*/, engine::activity::activity_context context)
+      -> engine::async::task<engine::activity::execution_result> override {
+    auto const& claimed   = context.claim_.activity_;
+    auto        operation = start(
+        _kind, request{.run_id_ = claimed.run_id_, .command_key_ = claimed.command_key_, .input_json_ = claimed.input_json_},
+        *_services, _kind == kind::send ? evidence_for(*_services, context) : evidence_hooks{});
+    while (true) {
+      auto next = operation->advance();
+      if (next.done_) {
+        co_return std::move(*next.done_);
+      }
+      if (co_await engine::async::sleep_for(next.wait_, context.cancellation_) == engine::async::wait_status::cancelled) {
+        co_return cancelled();
+      }
+    }
+  }
+};
+
+} // namespace
+
+refused::refused(std::string message) : _message(std::move(message)) {
+}
+
+auto refused::advance() -> step {
+  return step{.done_ = invalid_input(_message), .wait_ = {}};
+}
+
+auto start(kind which, request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation> {
+  if (with.terminal_ == nullptr || with.sessions_ == nullptr) {
+    return std::make_unique<refused>("the prompter activities have no backend or host reader");
+  }
+  switch (which) {
+  case kind::launch:
+    return start_launch(std::move(call), with);
+  case kind::send:
+    return start_send(std::move(call), with, std::move(hooks));
+  case kind::await_turn:
+    return start_await_turn(std::move(call), with);
+  case kind::capture:
+    return start_capture(std::move(call), with);
+  }
+  return std::make_unique<refused>("unknown prompter activity");
+}
+
+auto register_activities(engine::extension::registry& into, services& with, engine::async::executor& on)
+    -> std::expected<void, engine::extension::error> {
+  for (auto const which : all_kinds) {
+    auto contract = descriptor(which);
+    auto needs    = contract.required_capabilities_;
+    auto name     = contract.qualified_name();
+    if (auto registered = into.register_extension(
+            std::move(contract), [which, &with] { return std::make_unique<handler>(which, with); }, on);
+        !registered) {
+      return std::unexpected(std::move(registered.error()));
+    }
+    if (auto authorized = into.authorize(name, std::move(needs)); !authorized) {
+      return std::unexpected(std::move(authorized.error()));
+    }
+  }
+  return {};
+}
+
+} // namespace prompter::activities
+/// @endcond

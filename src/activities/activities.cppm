@@ -1,0 +1,263 @@
+/// @file
+/// @brief The prompter activities: launch a chat, send to it, wait for a turn, and capture it (design 3.2).
+///
+/// Each activity is registered with the engine's extension registry under the `prompter` namespace, with a frozen
+/// contract: an effect class, input and result schema digests and the capabilities it needs. A scenario calls one as
+/// `workflow.activity(step, "prompter.send@1", input)`.
+///
+/// An activity is an `operation`: a state machine whose `advance` does one short round of backend and host reads,
+/// then either finishes or asks to be called again after a delay. The engine adapter sleeps between rounds on its
+/// executor, so a wait of minutes holds no thread; the tests call `advance` directly with a manual clock.
+///
+/// Every waiting round watches its chat for an approval or a question (R7, R16): the host's question records first,
+/// then herdr's `blocked` status, then the exact overlay texts on the visible screen (R3). A finding stops the
+/// activity with outcome `blocked` before anything more is sent. Expected stops (`blocked`, `missed_window`,
+/// `steered`, `driver_error`, `needs_session`) are successful results carrying the evidence; the scenario library
+/// turns them into the run's outcome. Only malformed input fails the activity itself.
+export module prompter.activities;
+
+import centurion.engine.activity;
+import centurion.engine.async;
+import centurion.engine.extension;
+import centurion.engine.store;
+import prompter.backend;
+import prompter.host.codex;
+import std;
+
+namespace prompter::activities {
+
+/// The namespace every prompter activity is registered under.
+export inline constexpr std::string_view activity_namespace = "prompter";
+
+/// The contract version of every activity in this build.
+export inline constexpr std::uint32_t contract_version = 1;
+
+/// The capability to drive the terminal: open tabs, type into panes, read screens.
+export inline constexpr std::string_view terminal_capability = "prompter.terminal";
+
+/// The capability to read the host's session files (Codex rollouts).
+export inline constexpr std::string_view host_capability = "prompter.host.codex";
+
+/// The activities.
+export enum class kind : std::uint8_t {
+  launch,     ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
+  send,       ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
+  await_turn, ///< Waits for one turn to end and classifies it (R1).
+  capture,    ///< Reads the screen, the agent status and the processes of a chat.
+};
+
+/// Every activity, in registration order.
+export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn, kind::capture};
+
+/// Returns an activity's name within the namespace, such as `await_turn`.
+/// @param which The activity.
+/// @return Its name.
+export auto to_string(kind which) noexcept -> std::string_view;
+
+/// Returns the name a scenario calls an activity by, such as `prompter.send@1`.
+/// @param which The activity.
+/// @return `prompter.<name>@<contract_version>`.
+export auto qualified_name(kind which) -> std::string;
+
+/// Returns the JSON Schema of an activity's input; its digest is part of the frozen contract.
+/// @param which The activity.
+/// @return The schema text.
+export auto input_schema(kind which) noexcept -> std::string_view;
+
+/// Returns the JSON Schema of an activity's result; its digest is part of the frozen contract.
+/// @param which The activity.
+/// @return The schema text.
+export auto result_schema(kind which) noexcept -> std::string_view;
+
+/// Returns an activity's frozen contract.
+/// @param which The activity.
+/// @return Its descriptor: identity, schema digests, effect class and required capabilities.
+export auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor;
+
+/// How an activity ended, in its result's `outcome` member. The names match the run outcomes of design 3.5.
+export enum class outcome : std::uint8_t {
+  ok,            ///< It did what it was asked.
+  blocked,       ///< An approval or a question is pending. Never answered.
+  missed_window, ///< A send's window closed before the chat was idle.
+  steered,       ///< A send was folded into a running turn and opened none.
+  driver_error,  ///< The backend or the host failed: unreachable, no confirmation, a timeout.
+  needs_session, ///< The chat isn't what the scenario expects: a failed precheck, identity or isolation check.
+};
+
+/// Returns an outcome's name, such as `missed_window`.
+/// @param value The outcome.
+/// @return Its name.
+export auto to_string(outcome value) noexcept -> std::string_view;
+
+/// Delays and bounds. The defaults are the prototype's (handoff section 7).
+export struct timing {
+  std::chrono::milliseconds poll_{std::chrono::seconds{1}};             ///< Between watching rounds.
+  std::chrono::milliseconds ready_timeout_{std::chrono::seconds{60}};   ///< Launch: until the agent is ready.
+  std::chrono::milliseconds status_settle_{std::chrono::seconds{3}};    ///< Launch: before typing `/status`.
+  std::chrono::milliseconds status_keys_{std::chrono::seconds{1}};      ///< Launch: between `/status` and Enter.
+  std::chrono::milliseconds status_render_{std::chrono::seconds{3}};    ///< Launch: before reading the status screen.
+  std::size_t               status_attempts_{3};                        ///< Launch: `/status` reads before giving up.
+  std::chrono::milliseconds bind_tolerance_{std::chrono::seconds{5}};   ///< Launch: slack on the thread's creation time.
+  std::chrono::milliseconds idle_window_{std::chrono::seconds{30}};     ///< Send: the window when none is given.
+  std::chrono::milliseconds confirm_timeout_{std::chrono::seconds{30}}; ///< Send: until the new turn shows (R10).
+  std::chrono::milliseconds opening_timeout_{std::chrono::seconds{30}}; ///< Send: until the opening context shows (R20).
+  std::chrono::milliseconds turn_timeout_{std::chrono::hours{2}};       ///< Await: when the input gives none.
+  std::uint32_t             status_lines_{200};                         ///< Launch: scrollback lines read for `/status`.
+};
+
+/// What the activities act on. The handlers of one process share it, and the engine adapter runs them all on one
+/// executor thread, so none of it needs locking.
+export struct services {
+  backend::terminal*                                     terminal_{}; ///< The backend, behind the ownership guard.
+  host::codex::session_index*                            sessions_{}; ///< The host's sessions folder.
+  std::function<std::chrono::system_clock::time_point()> now_{[] { return std::chrono::system_clock::now(); }}; ///< The clock.
+  timing                                                 timing_{};              ///< Delays and bounds.
+  std::string                                            backend_name_{"herdr"}; ///< Recorded with each launch.
+  /// Each run's workspace, created at its first launch. Held in memory until the prompter tables arrive (G6).
+  std::map<std::string, std::string, std::less<>> workspaces_{};
+  /// Where a send records its intent and outcome as effect evidence; none in unit tests.
+  centurion::engine::store::activity_repository* evidence_{};
+  /// Identifiers for evidence records; required with `evidence_`.
+  std::function<std::string()> identifiers_{};
+};
+
+/// Where an operation records effect evidence. A send records its intent before it types anything and its outcome
+/// once known, so a crash in between is classified `ambiguous_start` and settled from the host log, never resent.
+export struct evidence_hooks {
+  /// Records the intent; a failure stops the send before anything is typed.
+  std::function<std::expected<void, std::string>(std::string const& content_json)> intent_{};
+  /// Records the terminal outcome.
+  std::function<std::expected<void, std::string>(std::string const& content_json)> outcome_{};
+};
+
+/// One activity call.
+export struct request {
+  std::string run_id_;      ///< The run that scheduled it.
+  std::string command_key_; ///< The scenario's step ID.
+  std::string input_json_;  ///< Its input.
+};
+
+/// What one `advance` decided.
+export struct step {
+  std::optional<centurion::engine::activity::execution_result> done_;   ///< The result, once finished.
+  std::chrono::milliseconds                                    wait_{}; ///< Otherwise, the delay before the next round.
+};
+
+/// One activity in progress.
+export class operation {
+public:
+  /// Destroys the operation.
+  virtual ~operation() = default;
+
+  /// Does one round: a few backend and host reads, at most one thing typed.
+  /// @return The result, or the delay before the next round.
+  virtual auto advance() -> step = 0;
+
+protected:
+  /// Constructs the base.
+  operation() = default;
+  /// Copies the base.
+  operation(operation const&) = default;
+  /// Moves the base.
+  operation(operation&&) = default;
+  /// Copies the base.
+  /// @return This operation.
+  auto operator=(operation const&) -> operation& = default;
+  /// Moves the base.
+  /// @return This operation.
+  auto operator=(operation&&) -> operation& = default;
+};
+
+/// Starts an activity. Malformed input gives an operation whose first `advance` fails with `invalid_input`.
+/// @param which The activity.
+/// @param call The call.
+/// @param with The services, which must outlive the operation.
+/// @param hooks Where to record effect evidence.
+/// @return The operation.
+export auto start(kind which, request call, services& with, evidence_hooks hooks = {}) -> std::unique_ptr<operation>;
+
+/// Registers and authorizes every activity. Each attempt runs as an operation on @p on, which must support timers
+/// (an `async::thread_executor`); with `with.evidence_` set, sends record their effect evidence there.
+/// @param into The registry, handed to the engine runtime afterwards.
+/// @param with The services, which must outlive the registry's use.
+/// @param on The executor the activities run on.
+/// @return Nothing, or the registry's refusal.
+export auto register_activities(centurion::engine::extension::registry& into, services& with,
+                                centurion::engine::async::executor& on)
+    -> std::expected<void, centurion::engine::extension::error>;
+
+// ---- Pure parts, exported for their tests ---------------------------------------------------------------------
+
+/// The approval overlay texts of Codex 0.172.0, exactly (handoff section 7). A fallback only: replies can quote them.
+export inline constexpr std::array<std::string_view, 7> overlay_texts{
+    "Would you like to run the following command?",
+    "Would you like to make the following edits?",
+    "Would you like to grant these permissions?",
+    "Would you like to send input to",
+    "Yes, just this once",
+    "Yes, and don't ask again for",
+    "No, and tell Codex what to do differently",
+};
+
+/// Finds an approval overlay text on a screen.
+/// @param screen The visible screen.
+/// @return The first overlay text found, or nothing.
+export auto find_overlay(std::string_view screen) -> std::optional<std::string_view>;
+
+/// What Codex's `/status` screen showed (addendum 7).
+export struct status_screen {
+  bool                       found_{};       ///< An `OpenAI Codex` status block was on the screen.
+  bool                       server_{};      ///< It names the expected server, such as `Local background server`.
+  bool                       directory_{};   ///< It names the fixture directory.
+  bool                       permissions_{}; ///< It shows the expected permissions, such as `Workspace (Ask for approval)`.
+  std::optional<std::string> session_;       ///< The `Session:` UUID: the chat's thread.
+  /// Its `Server`, `Model`, `Directory`, `Permissions` and `Session` lines. Account lines are never kept (R14).
+  std::vector<std::string> lines_;
+};
+
+/// Reads the last `/status` block on a screen.
+/// @param text The screen, with scrollback.
+/// @param directory The fixture directory.
+/// @param server The expected server text.
+/// @param permissions The expected permissions text.
+/// @return What it showed; all false when no block is on the screen.
+export auto parse_status_screen(std::string_view text, std::string_view directory, std::string_view server,
+                                std::string_view permissions) -> status_screen;
+
+/// Reads the creation time a UUIDv7 carries, the thread's creation time for a Codex thread ID.
+/// @param uuid The UUID.
+/// @return Its time, or nothing when it isn't a version-7 UUID.
+export auto uuid_v7_time(std::string_view uuid) -> std::optional<std::chrono::system_clock::time_point>;
+
+/// What the host log says about a send whose intent was recorded and whose outcome wasn't (`ambiguous_start`).
+export struct send_finding {
+  host::codex::send_outcome  outcome_{host::codex::send_outcome::pending}; ///< `opened`, `steered`, or `pending` (nothing).
+  std::optional<std::string> turn_id_;                                     ///< For `opened`, the turn.
+  bool                       rollout_{};                                   ///< Whether the thread's rollout was found at all.
+};
+
+/// Settles an ambiguous send from the host log: did a turn open after the recorded intent?
+/// @param intent_json The intent record's content, as a send wrote it.
+/// @param sessions The host's sessions folder.
+/// @return What the host log shows, or why the intent couldn't be read.
+export auto reconcile_send(std::string_view intent_json, host::codex::session_index& sessions)
+    -> std::expected<send_finding, std::string>;
+
+/// @cond internal
+// Not exported: each activity's starter, defined in its own implementation unit.
+auto start_launch(request call, services& with) -> std::unique_ptr<operation>;
+auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation>;
+auto start_await_turn(request call, services& with) -> std::unique_ptr<operation>;
+auto start_capture(request call, services& with) -> std::unique_ptr<operation>;
+
+// An operation that fails at once, for input that didn't parse.
+class refused final : public operation {
+  std::string _message;
+
+public:
+  explicit refused(std::string message);
+  auto advance() -> step override;
+};
+/// @endcond
+
+} // namespace prompter::activities
