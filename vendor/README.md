@@ -22,7 +22,18 @@ scripts/verify-vendor.sh <archive-url> <sha256> vendor/<name>/<hash>
 Some packages carry a `.gitattributes` (Glaze, zstd) that would rewrite line
 endings on `git add`; stage those files' exact bytes with
 `git hash-object -w --no-filters` and `git update-index --cacheinfo`, as
-`verify-vendor.sh` reports.
+`verify-vendor.sh` reports. Stage a symlink from its link text
+(`printf '%s' "$(readlink <link>)" | git hash-object -w --stdin`), never with
+`hash-object <link>`, which reads the target's contents.
+
+zstd's `.gitattributes` forces `eol=crlf` on its Visual Studio files, so
+`git status` lists those files as modified although the committed bytes are
+the archive's. A root `.gitattributes` can't override a nested one; in each
+clone, run once:
+
+```sh
+echo 'vendor/** -text' >> .git/info/attributes && git update-index --really-refresh
+```
 
 ## Recorded modifications
 
