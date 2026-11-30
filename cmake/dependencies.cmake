@@ -31,6 +31,42 @@ if(NOT TARGET glaze::glaze)
   message(FATAL_ERROR "glaze::glaze was not provided by vendor/.")
 endif()
 
+# Zstandard 1.6.0: decompression of `.jsonl.zst` rollouts, which Codex writes
+# once a session is old (validation report §7.5). https://github.com/facebook/zstd.
+# 1.6.0 fixes CVE-2026-124851 in streaming decompression, the path used here.
+# zstd's own CMake lives in build/cmake and builds the compressor, the CLI and
+# threading too, so the release is vendored DOWNLOAD_ONLY and only its
+# decompression sources (lib/common and lib/decompress, less the pool and
+# threading units the decoder doesn't use) are compiled here as C. The x86-64
+# assembly Huffman decoder is disabled so one source list serves every target;
+# the legacy formats (pre-0.8 frames) are off, as they are upstream since 1.6.0.
+# Upgrading zstd means checking that list again.
+CPMAddPackage(
+  NAME zstd
+  VERSION 1.6.0
+  URL "https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
+  URL_HASH "SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
+  DOWNLOAD_ONLY YES
+  EXCLUDE_FROM_ALL YES
+  SYSTEM YES)
+if(zstd_ADDED)
+  set(_hp_zstd_sources
+      common/debug.c common/entropy_common.c common/error_private.c common/fse_decompress.c common/xxhash.c
+      common/zstd_common.c decompress/huf_decompress.c decompress/zstd_ddict.c decompress/zstd_decompress.c
+      decompress/zstd_decompress_block.c)
+  list(TRANSFORM _hp_zstd_sources PREPEND "${zstd_SOURCE_DIR}/lib/")
+  add_library(herdr_prompter_zstd STATIC ${_hp_zstd_sources})
+  set_target_properties(herdr_prompter_zstd PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+  target_compile_definitions(herdr_prompter_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 XXH_NAMESPACE=ZSTD_)
+  # Third-party code: its warnings are upstream's to fix.
+  target_compile_options(herdr_prompter_zstd PRIVATE -w)
+  target_include_directories(herdr_prompter_zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
+  add_library(zstd::zstd ALIAS herdr_prompter_zstd)
+endif()
+if(NOT TARGET zstd::zstd)
+  message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
+endif()
+
 if(BUILD_TESTING)
   CPMAddPackage(
     NAME Catch2

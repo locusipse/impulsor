@@ -251,12 +251,6 @@ TEST_CASE("a subagent's surface names its parent and depth", "[codex][surface]")
   CHECK(surface->parent_thread_id_ == "01a2285d-43c8-7cb0-bfac-eba0074f78b0");
 }
 
-TEST_CASE("a compressed rollout is refused with a clear message until .zst support lands", "[codex][surface]") {
-  auto const result = codex::load("/nowhere/rollout-x.jsonl.zst");
-  REQUIRE_FALSE(result.has_value());
-  CHECK(result.error().contains(".zst"));
-}
-
 // ---- Times (R6) ------------------------------------------------------------------------------------------------
 
 TEST_CASE("times parse as times: ISO with Z or an offset, epoch seconds and milliseconds, durations", "[codex][time]") {

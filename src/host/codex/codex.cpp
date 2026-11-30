@@ -9,6 +9,7 @@ module;
 
 module prompter.host.codex;
 
+import :zstd;
 import std;
 
 namespace prompter::host::codex {
@@ -274,8 +275,8 @@ auto rollout::parse(std::string_view text) -> rollout {
 }
 
 auto load(std::filesystem::path const& path) -> std::expected<rollout, std::string> {
-  if (path.extension() == ".zst") {
-    return std::unexpected(std::format("{} is compressed, and this reader doesn't read .zst rollouts yet", path.string()));
+  if (zstd::is_compressed(path)) {
+    return zstd::decompress(path).transform([](std::string const& text) { return rollout::parse(text); });
   }
   auto file = std::ifstream(path, std::ios::binary);
   if (!file) {
