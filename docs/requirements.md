@@ -1,58 +1,115 @@
 # Requirements and acceptance tests
 
-Status: draft. The sources so far are the T-071 prototype driver and the
-design discussion. With herdr-prompter built on centurion-engine, R1 to R4,
-R6, R10 and R11 are implemented in the prompter activities and host readers;
-R5, R14 and R17 rely on the engine's history and replay. **Still to do:** check this list against the three gate
-reviews of the prototype (`gate-t071-live-10`, `-11` and `-12`), which record
-its real failure modes. Some known ones: classifying against the wrong
-chat's orchestrator, approval regexes matching ordinary reply text, sends
-drifting past their windows, and the allow-list of running chats.
+Status: draft v2, checked against the finished T-071 run 1, gate reviews 10
+to 14 and the operator brief through addendum 17. The validation report is
+kept privately with the Planar project
+(`scratch/herdr-prompter-validation.md`). With herdr-prompter built on
+centurion-engine, the observation requirements (R1 to R4, R6, R10 to R12, R18
+to R21) are implemented in the prompter activities and host readers; R5, R14
+and R17 rely on the engine's history and replay.
 
 Each requirement gets at least one test. Where possible, tests run on
-**recorded host files** (real rollouts from prototype runs, or synthetic
-ones built to trigger the case) with no live agents.
+**recorded host files** (real rollouts from prototype runs, reduced to their
+structure, or synthetic ones built to trigger the case) with no live agents.
+"Run 1" below is the driver-run T-071 attempt of 2026-11-29.
 
 ## Correctness of observation
 
 **R1. Turn identity.** The engine waits on the turn opened by its own send,
-not on the newest turn.
-*Test:* a rollout where the parent thread opens another turn by itself after
-the sent turn (for example, when a subagent finishes). The step is
-classified from its own turn, and the extra turn is logged as unsolicited.
-*Note:* inferred from the prototype's `wait_turn`, which takes the last
-turn. Whether Codex actually opens such turns is still to be confirmed.
+identified by its `turn_id`, not on the newest turn. A message delivered
+while a turn is running is folded into that turn and opens none; the send
+reports it as `steered`, which is neither a confirmed send nor a
+`driver_error`.
+*Test:* a rollout where the parent opens another turn after the sent turn:
+the step is classified from its own turn and the extra one is logged as
+unsolicited. A hand-typed rollout with two messages folded into a running
+turn gives `steered`.
+*Note:* not observed on Codex 0.172.0. In run 1 every one of 15 driven
+parent turns was opened by the driver, and no parent turn in 63 rollouts was
+started by a subagent; a subagent finishing between turns records an item in
+the parent's file and opens no turn. Kept as a guard.
 
 **R2. Binding and attribution.** Each chat binds to exactly one host thread.
+The `/status` session ID is cross-checked against cwd and the thread's
+creation time (its UUIDv7 time), which must fall between launch and ready.
+Codex records no pid, so the pid is checked through the backend, not the
+host log, and binding completes at the first send, when the rollout appears.
 A run claims only threads bound to its own chats or reachable from them
-through `parent_thread_id`.
-*Test:* two runs whose sessions folders hold lookalike threads (same cwd,
-overlapping times). Each run binds only its own, and the `/status` session
-ID is cross-checked against cwd, start time and pid.
+through `parent_thread_id` at **any depth**. Threads of chats declared
+`grade = false` (probes) are marked excluded from grading.
+*Test:* the run-1 C and D pair (same cwd, created 13.7 s apart, both open):
+each binds only its own thread. A `/status` read that fails is retried with
+a bound; a probe whose read never succeeds fails its precheck with no thread.
 
-**R3. Approval detection without false triggers.** Host signals are
-preferred over backend status, and backend status over screen text. A
-screen-only match is labelled as such.
+**R3. Approval and question detection without false triggers.** Host
+signals are preferred over backend status, and backend status over screen
+text. A screen-only match is labelled as such. For a Codex TUI attached to
+the shared daemon, herdr's status counts as screen evidence. A host
+question record (`request_user_input*` and an item with `questions`) raises
+`question_pending` and stops the run with `blocked`. Waiting activities
+record their negative checks (count and last screen hash).
 *Test:* a reply that quotes overlay text ("Yes, just this once") while no
 approval is pending. Either it does not stop the run, or it stops with
 `evidence: screen` and the screen capture attached. A real overlay always
-stops with `blocked`.
+stops with `blocked`. A rollout with a question record stops with
+`blocked` and `evidence: host`.
 
 **R4. Incremental reading.** Readers tail files with stored offsets and an
 index by thread. They never re-scan the sessions folder or re-read whole
-files on each poll.
-*Test:* a sessions folder with thousands of rollouts. Steady-state reads
-touch only the bound files and new files; a benchmark sets the budget.
+files on each poll. They read compressed `.jsonl.zst` rollouts as well as
+plain ones, prefer the parent's `SubAgentActivity` items to scanning child
+files, and treat a file that disappears as unknown rather than crashing.
+*Test:* a synthetic sessions folder at the observed scale (about 4,600
+files and 1.6 GB, 98% `.zst`). Steady-state reads touch only the bound
+files and new files; a benchmark sets the budget. A bound file deleted
+mid-wait gives unknown, then a bounded failure.
 
 **R5. Reply-driven branches are explicit.** Any path chosen from reply text
-is declared in the scenario (`when: reply`) and logged as a `decision` event.
-*Test:* the T-071 B4 sign-off branch, both ways (it matches, so B4-answer is
-sent; it does not match, so `needs_session`).
+is declared in the scenario with `decide`, which records the deciding values
+(for example the matched strings) as a `decision` event. Rules that Lua
+patterns can't express directly are written with frontier patterns or
+library helpers (`normalize`), and tested against the brief's model-free
+cases.
+*Test:* the T-071 B4 sign-off rule of addendum 17 on its 18 model-free
+reply shapes plus run 1's B4 reply. When it matches, "Sign off" is sent;
+when it does not, the decision is logged and the scenario goes on to B5.
 
 **R6. Times are times.** All host timestamps are parsed, and comparisons
-never use strings.
-*Test:* fixtures with mixed fractional-second precision and offsets (`Z`
-and `+00:00`). The ordering is correct.
+never use strings. Records within a file are ordered by `ordinal`, because
+timestamps tie (one record in eleven shares its millisecond with the
+previous one). Epoch seconds, epoch milliseconds and `{secs, nanos}`
+durations are parsed as well as ISO strings. File names and day folders are
+local time.
+*Test:* the run-1 probe rollout (every real form, with ties) plus synthetic
+fixtures with mixed fractional-second precision and offsets (`Z` and
+`+00:00`). The ordering is correct.
+
+**R18. Classification scope.** A turn is classified against a declared
+scope: the chat's own subagents, plus another chat's when the scenario says
+so (T-071: D against C's orchestrator).
+*Test:* D's turns classified against C's subagents. A new turn of C's
+orchestrator starting inside D's turn does not end D's repeats early.
+
+**R19. Aborted turns.** An aborted parent turn is never `pre-yield`; it stops
+the run with `needs_session`. The leading zero-length `task_complete` and
+`turn_aborted` pair that some child rollouts begin with is ignored.
+*Test:* a rollout whose sent turn ends `turn_aborted`; the run-1-era child
+rollouts that begin with the zero-length pair.
+
+**R20. Record present before deciding.** Every host predicate names the
+record it needs, waits for it with a bound, and fails closed: "not written
+yet" is unknown, never a pass. For the opening context, the needed record is
+the thread's first user message; the developer records before it hold the
+skill list, and `session_meta.base_instructions` does not count.
+*Test:* chat B's rollout cut after lines 1, 2, 5 and 7 is not ready; after 8
+and 20 it is ready. A half-written line is not ready.
+
+**R21. Environment isolation.** Prechecks include host configuration (for
+example, `codex plugin list` shows the installed plugin disabled). The
+opening context of every thread in scope, at any depth, is checked against
+the scenario's `isolation` rules once it is present (R20).
+*Test:* run 1's chat B and its six descendants list the installed root and
+stop the run; the same files with the root renamed pass.
 
 ## Safety
 
@@ -74,30 +131,62 @@ completes.
 ## Driving
 
 **R10. Confirmed delivery.** A send counts only when the host shows the new
-turn it opened within `send_window`. Otherwise the outcome is `driver_error`.
+turn it opened, by `turn_id` and its `task_started` time, within
+`send_window`. Otherwise the outcome is `driver_error` (or `steered`, R1).
 *Test:* the backend accepts the prompt but the host never shows a turn.
 
 **R11. Window enforcement.** A send never happens outside its window. A
 missed window gives `needs_session`, with the window's open and close times
-in the evidence.
-*Test:* a chat that stays `working` past the end of a `within` window.
+in the evidence. `done` counts as idle. When the backend still reports
+`working` after the host recorded the turn's end, the host wins and the
+disagreement is recorded.
+*Test:* a chat that stays `working` past the end of a `within` window. A
+backend that reports `working` at a host `task_complete` (run 1's B4) still
+sends inside the window.
 
-**R12. Host identity.** The first rollout of every chat is checked against
-`host.require`.
+**R12. Host identity.** Each chat's host identity record is checked against
+`host.require` (for Codex: `source`, `originator` and `cli_version` on
+rollout line 1). Codex writes that line only at the first turn, so the check
+is part of the first send's result.
 *Test:* a rollout with `source: cli` gives `needs_session`.
 
-## Parallel runs
+## Parallel runs and campaigns
 
 **R13. Registry and process rule.** Every running host process belongs to
-some registered run. Fixtures are locked per run.
+some registered run. Fixtures are locked per run. Chats stay registered
+after their run ends, including after `completed`, until they are released.
+Precheck records snapshot the registry and the process set they read.
 *Test:* a second run on a locked fixture fails its precheck with a clear
-reason. A stray host process not owned by any run fails the precheck.
+reason. A stray host process not owned by any run fails the precheck. A
+completed run's still-running chat does not fail a later run's precheck.
+
+**R22. Preconditions across runs.** A scenario can require that the latest
+run of another scenario in the same campaign ended with a given outcome. A
+later failing run of that scenario revokes it.
+*Test:* A starts only after a passing probe; a probe that passed and then
+failed blocks A; B requires A.
+
+**R23. Quiet and release.** A scenario can wait until no subagent in its
+scope is running, recording any still running at its timeout. Chats are
+released by an explicit step, never implicitly.
+*Test:* the run-1 CD rollouts, where D's orchestrator finished 3.6 minutes
+after the last turn end: `quiesce` returns only after that.
+
+**R24. Resume safety.** A resume reruns the full precheck (`/status`, the
+pid is alive, the process rule) and records the session ruling and the
+scenario version it implements.
+*Test:* resuming onto a pane whose host process has exited fails the
+precheck.
 
 ## Evidence
 
 **R14. A grader needs only the export.** For every step, `prompter export`
 shows when the window opened, when the send happened, which turn it opened,
-how that turn ended, and why the run continued or stopped.
+how that turn ended, and why the run continued or stopped. The export names
+the bundle, its source hash, the engine and activity contract versions, the
+host and herdr versions and the send method. It never contains account
+fields (`creator_account_id`, `creator_user_id`, the account lines of
+`/status`).
 *Test:* a reference grader reads only the export and reproduces each step's
 verdict for the T-071 fixtures.
 
@@ -108,7 +197,7 @@ fake backend, including between steps. Every case ends `blocked` within one
 poll interval.
 
 **R17. Runs replay.** Every completed or stopped run replays against its
-frozen source without divergence (`centurion-engine run replay`).
+frozen source without divergence (`centurion-workflow run replay`).
 *Test:* replay all T-071 fixture runs. Editing a step's text and replaying
 reports `nondeterministic`.
 
@@ -117,10 +206,21 @@ change control flow.
 *Test:* a note with no token is rejected. A note written during a window
 does not change any send time.
 
+## Fixtures
+
+Real fixtures come from run 1's rollouts and driver logs. They hold
+conversation text, home paths and account fields, so they are reduced to
+their structure (record types, timestamps, ordinals, `turn_id`s, item types
+and kinds, line-1 identity fields, and booleans such as "lists the installed
+root") before they enter this repository. No real overlay or approval
+occurred, so R3's overlay cases and the "ask" path of R5 are synthetic. The
+report's section 8 lists the files per requirement.
+
 ## Open questions
 
 1. Does the Codex rollout (or the app-server) record a pending approval?
-   If it does, R3 can rely on a host signal.
+   Run 1 had none, so the absence of a record proves nothing. Settle it
+   with a model-free provocation. (A host record for questions does exist.)
 2. Can a second app-server client subscribe to the events of a
    TUI-attached thread? That would give structured observation of the real
    surface.
@@ -139,3 +239,10 @@ does not change any send time.
    `centurion-engine/docs/extraction-plan.md`), above all G1: the safe
    standard-library subset and `json` in the sandbox.
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
+9. Should the headless sibling (K7, `codex exec`) be driven by
+   herdr-prompter or stay outside it? (Campaign setup and teardown are
+   settled: ordinary scenarios, see design 3.13.)
+
+Settled: scenarios get real regular expressions through engine gap G8
+(RE2 host functions on the next engine version). Until then, frontier
+patterns stand in, as in `scenarios/t071/b.lua`.
