@@ -216,6 +216,11 @@ auto fake::script_screens(std::string_view pane_id, std::vector<std::string> tex
   std::ranges::move(texts, std::back_inserter(queue));
 }
 
+auto fake::script_screens(std::string_view pane_id, read_source source, std::vector<std::string> texts) -> void {
+  auto& queue = _source_screens[std::format("{} {}", pane_id, to_string(source))];
+  std::ranges::move(texts, std::back_inserter(queue));
+}
+
 auto fake::script_agent(std::string_view pane_id, std::optional<std::string> agent, std::vector<agent_status> statuses) -> void {
   auto& queue = _agents[std::string(pane_id)];
   for (auto const status : statuses) {
@@ -322,12 +327,19 @@ auto fake::read(std::string_view pane_id, read_source source, std::optional<std:
   if (auto open = require_open(pane_id); !open) {
     return std::unexpected(std::move(open.error()));
   }
-  auto text  = std::string{};
-  auto found = _screens.find(pane_id);
-  if (found != _screens.end() && !found->second.empty()) {
-    text = found->second.front();
-    if (found->second.size() > 1U) {
-      found->second.pop_front();
+  // A screen scripted for this source wins over one scripted for every source.
+  auto* queue = static_cast<std::deque<std::string>*>(nullptr);
+  if (auto const specific = _source_screens.find(std::format("{} {}", pane_id, to_string(source)));
+      specific != _source_screens.end() && !specific->second.empty()) {
+    queue = &specific->second;
+  } else if (auto const any = _screens.find(pane_id); any != _screens.end() && !any->second.empty()) {
+    queue = &any->second;
+  }
+  auto text = std::string{};
+  if (queue != nullptr) {
+    text = queue->front();
+    if (queue->size() > 1U) {
+      queue->pop_front();
     }
   }
   return screen{

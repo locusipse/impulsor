@@ -262,6 +262,7 @@ public:
 export class fake final : public terminal {
   std::vector<std::string>                                                _calls;
   std::map<std::string, std::deque<std::string>, std::less<>>             _screens;
+  std::map<std::string, std::deque<std::string>, std::less<>>             _source_screens; // "pane source" -> screens
   std::map<std::string, std::deque<agent_state>, std::less<>>             _agents;
   std::map<std::string, processes, std::less<>>                           _processes;
   std::map<std::string, std::deque<error>, std::less<>>                   _failures;
@@ -288,6 +289,13 @@ public:
   /// @param pane_id The pane.
   /// @param texts The screens, in order; the last one repeats.
   auto script_screens(std::string_view pane_id, std::vector<std::string> texts) -> void;
+
+  /// Appends screens that successive `read`s of @p pane_id from @p source return, ahead of the screens scripted for
+  /// every source.
+  /// @param pane_id The pane.
+  /// @param source The source they answer.
+  /// @param texts The screens, in order; the last one repeats.
+  auto script_screens(std::string_view pane_id, read_source source, std::vector<std::string> texts) -> void;
 
   /// Appends statuses that successive `agent` calls for @p pane_id return.
   /// @param pane_id The pane.
