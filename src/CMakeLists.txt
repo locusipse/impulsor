@@ -3,3 +3,5 @@
 # components.
 
 add_subdirectory(host/codex)
+
+add_subdirectory(cmds/prompter)
