@@ -125,6 +125,15 @@ gets its own **herdr workspace**. Pin and check a minimum herdr version (its
 protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
 later alternatives behind the same interface.
 
+Built as `prompter.backend` (the `terminal` interface, the `owned` guard that
+refuses any workspace, tab or pane the run didn't create, and a scripted
+`fake`) and `prompter.backend.herdr`, which speaks herdr's socket API
+directly: one JSON request line per connection on `$HERDR_SOCKET_PATH` or
+`~/.config/herdr/herdr.sock`. It is checked against herdr 0.8.2's schema
+(protocol 20) and refuses another protocol. A chat is launched with
+`pane.send_input` (the command line and Enter), the API form of
+`herdr pane run`. Event subscriptions aren't used yet.
+
 ### 3.4 Host readers
 
 Normalised host events, tagged with run and chat: `session_bound`,
