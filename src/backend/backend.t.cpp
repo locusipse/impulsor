@@ -130,3 +130,15 @@ TEST_CASE("the fake fails a scripted call once, without effect", "[backend][fake
   REQUIRE(info->foreground_.size() == 1U);
   CHECK(info->foreground_.front().argv_.at(1) == "-s");
 }
+
+TEST_CASE("the fake answers a screen scripted for one source ahead of those scripted for every source", "[backend][fake]") {
+  auto       fake = backend::fake{};
+  auto const ws   = fake.create_workspace("run", fixture);
+  REQUIRE(ws.has_value());
+  fake.script_screens(ws->pane_id_, {"any"});
+  fake.script_screens(ws->pane_id_, backend::read_source::recent, {"status"});
+  CHECK(fake.read(ws->pane_id_, backend::read_source::visible, std::nullopt)->text_ == "any");
+  CHECK(fake.read(ws->pane_id_, backend::read_source::recent, 200)->text_ == "status");
+  CHECK(fake.read(ws->pane_id_, backend::read_source::recent, 200)->text_ == "status");
+  CHECK(fake.read(ws->pane_id_, backend::read_source::visible, std::nullopt)->text_ == "any");
+}

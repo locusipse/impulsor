@@ -116,6 +116,31 @@ classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
 `prompter.send` reconciler settles that by checking the host log: did a turn
 open after the recorded intent? If so, the send happened.
 
+**As built** (`prompter.activities`, contract version 1): `launch`, `send`,
+`await_turn` and `capture`, authorized with the capabilities
+`prompter.terminal` (all four) and `prompter.host.codex` (send and
+await_turn). Effect classes: `launch` is `at_most_once`, `send` is
+`reconcilable`, `await_turn` and `capture` are `pure`. Each activity is a
+state machine that the engine adapter advances on a timer-capable executor,
+so a long wait holds no thread. A result always names its `outcome` (`ok`,
+`blocked`, `missed_window`, `steered`, `driver_error`, `needs_session`) and
+carries its evidence; the scenario library turns that into the run's
+outcome. Only malformed input fails the activity itself. Times in inputs
+and results are epoch milliseconds.
+
+A send records its intent (operation `send`: pane, thread, the text's
+SHA-256 and the time, never the text) before it types, and its outcome
+(`send/outcome`) afterwards. `reconcile_send` reads the host log for a turn
+that opened after a recorded intent. The engine can't yet accept that
+finding for a parked activity: it accepts only terminal evidence published
+under a live fence (engine gap G9).
+
+Not built yet: `precondition`, `await_quiet` and `release`; the precheck's
+process-set and registry checks (R13) and host-configuration checks (R21,
+`codex plugin list`), which need the prompter tables (C5). Until then each
+run's workspace is held in memory, so a restarted process can't drive the
+panes an earlier one opened.
+
 ### 3.3 Terminal backend (herdr)
 
 A C++ library used by the handlers: create a workspace and tabs, run a

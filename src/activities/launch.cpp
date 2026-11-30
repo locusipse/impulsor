@@ -1,0 +1,337 @@
+/**
+ * @file
+ * @brief Implements `prompter.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
+ * precheck it through `/status` and the pane's processes, and bind its thread (design 3.2, addendum 7, R2).
+ * @see prompter.activities
+ */
+module;
+
+#include <glaze/json.hpp>
+
+module prompter.activities;
+
+import :support;
+import prompter.backend;
+import std;
+
+/// @cond internal
+// The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
+namespace prompter::activities {
+
+struct launch_input {
+  std::string                 label_;
+  std::string                 cwd_;
+  std::string                 command_;
+  std::string                 agent_{"codex"};
+  std::string                 server_{"Local background server"};
+  std::string                 permissions_{"Workspace (Ask for approval)"};
+  std::optional<std::int64_t> ready_timeout_ms_;
+};
+
+struct precheck_record {
+  bool                     status_screen_{}; ///< A `/status` block was read.
+  bool                     server_{};
+  bool                     directory_{};
+  bool                     permissions_{};
+  bool                     cwd_{};         ///< The agent process runs in the fixture.
+  bool                     one_process_{}; ///< Exactly one foreground agent process.
+  bool                     thread_time_{}; ///< The thread was created between launch and ready.
+  std::uint32_t            status_reads_{};
+  std::vector<std::string> lines_;
+};
+
+struct backend_record {
+  std::string   name_;
+  std::string   version_;
+  std::uint32_t protocol_{};
+};
+
+struct launch_result {
+  std::string                   outcome_;
+  std::optional<std::string>    reason_;
+  std::string                   label_;
+  std::optional<std::string>    workspace_id_;
+  std::optional<std::string>    tab_id_;
+  std::optional<std::string>    pane_id_;
+  std::string                   command_;
+  std::string                   cwd_;
+  std::optional<std::int64_t>   launched_at_ms_;
+  std::optional<std::int64_t>   ready_at_ms_;
+  std::optional<std::uint32_t>  pid_;
+  std::vector<std::string>      argv_;
+  std::optional<std::string>    process_cwd_;
+  std::optional<std::string>    thread_id_;
+  std::optional<std::int64_t>   thread_created_at_ms_;
+  precheck_record               precheck_;
+  std::optional<backend_record> backend_;
+  std::optional<blocked_info>   blocked_;
+  std::optional<watch_record>   watch_;
+  std::optional<std::string>    capture_;
+};
+
+} // namespace prompter::activities
+
+template <>
+struct glz::meta<prompter::activities::launch_input> : prompter::activities::underscore_keys<prompter::activities::launch_input> {
+};
+template <>
+struct glz::meta<prompter::activities::precheck_record>
+    : prompter::activities::underscore_keys<prompter::activities::precheck_record> {};
+template <>
+struct glz::meta<prompter::activities::backend_record>
+    : prompter::activities::underscore_keys<prompter::activities::backend_record> {};
+template <>
+struct glz::meta<prompter::activities::launch_result>
+    : prompter::activities::underscore_keys<prompter::activities::launch_result> {};
+
+namespace prompter::activities {
+namespace {
+
+using std::chrono::milliseconds;
+
+class launch_operation final : public operation {
+  enum class phase : std::uint8_t { open, wait_ready, settle, status_text, status_enter, status_read };
+
+  launch_input                          _input;
+  request                               _call;
+  services*                             _services;
+  phase                                 _phase{phase::open};
+  launch_result                         _result;
+  std::optional<watcher>                _watcher;
+  std::chrono::system_clock::time_point _launched_at;
+  std::chrono::system_clock::time_point _ready_at;
+
+  [[nodiscard]] auto now() const -> std::chrono::system_clock::time_point {
+    return _services->now_();
+  }
+
+  auto finish(outcome how, std::optional<std::string> reason = std::nullopt) -> step {
+    _result.outcome_ = std::string(to_string(how));
+    _result.reason_  = std::move(reason);
+    if (_watcher) {
+      _result.watch_ = _watcher->record();
+      if (how != outcome::ok) {
+        _result.capture_ = _watcher->last_screen();
+      }
+    }
+    return step{.done_ = succeed(write_result(_result)), .wait_ = {}};
+  }
+
+  auto wait(milliseconds delay) -> step {
+    return step{.done_ = std::nullopt, .wait_ = delay};
+  }
+
+  // Watches before anything is typed (R7); a finding or a failure ends the launch.
+  auto watched() -> std::optional<step> {
+    auto const found = _watcher->check();
+    if (found.error_) {
+      return finish(outcome::driver_error, std::format("cannot watch the chat: {}", describe(*found.error_)));
+    }
+    if (found.blocked_) {
+      _result.blocked_ = found.blocked_;
+      return finish(outcome::blocked, std::format("chat {}: an approval or question is showing", _input.label_));
+    }
+    return std::nullopt;
+  }
+
+  auto open() -> step {
+    auto& terminal = *_services->terminal_;
+    auto  server   = terminal.ping();
+    if (!server) {
+      return finish(outcome::driver_error, std::format("the backend didn't answer: {}", describe(server.error())));
+    }
+    _result.backend_ =
+        backend_record{.name_ = _services->backend_name_, .version_ = server->version_, .protocol_ = server->protocol_};
+
+    // Each run gets its own workspace (design 3.3); its first tab stays a plain shell, and each chat gets a tab.
+    auto workspace = _services->workspaces_.find(_call.run_id_);
+    if (workspace == _services->workspaces_.end()) {
+      auto created = terminal.create_workspace(std::format("prompter-{}", _call.run_id_), _input.cwd_);
+      if (!created) {
+        return finish(outcome::driver_error, std::format("cannot create the run's workspace: {}", describe(created.error())));
+      }
+      workspace = _services->workspaces_.emplace(_call.run_id_, created->workspace_id_).first;
+    }
+    auto tab = terminal.create_tab(workspace->second, _input.label_, _input.cwd_);
+    if (!tab) {
+      return finish(outcome::driver_error, std::format("cannot open a tab: {}", describe(tab.error())));
+    }
+    _result.workspace_id_ = tab->workspace_id_;
+    _result.tab_id_       = tab->tab_id_;
+    _result.pane_id_      = tab->pane_id_;
+    _watcher.emplace(terminal, tab->pane_id_);
+
+    if (auto const ran = terminal.run(tab->pane_id_, _input.command_); !ran) {
+      return finish(outcome::driver_error, std::format("cannot start the agent: {}", describe(ran.error())));
+    }
+    _launched_at            = now();
+    _result.launched_at_ms_ = epoch_ms(_launched_at);
+    _phase                  = phase::wait_ready;
+    return wait(_services->timing_.poll_);
+  }
+
+  auto wait_ready() -> step {
+    auto const found = _watcher->check();
+    if (found.error_) {
+      return finish(outcome::driver_error, std::format("cannot watch the chat: {}", describe(*found.error_)));
+    }
+    if (found.blocked_) {
+      _result.blocked_ = found.blocked_;
+      return finish(outcome::blocked, std::format("chat {}: the agent asked something at launch", _input.label_));
+    }
+    auto const at      = now();
+    auto const timeout = _input.ready_timeout_ms_ ? milliseconds{*_input.ready_timeout_ms_} : _services->timing_.ready_timeout_;
+    if (found.state_->agent_ != _input.agent_ || !backend::ready(found.state_->status_)) {
+      if (at - _launched_at >= timeout) {
+        return finish(outcome::driver_error, std::format("chat {}: {} not ready in {} s", _input.label_, _input.agent_,
+                                                         std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
+      }
+      return wait(_services->timing_.poll_);
+    }
+    _ready_at            = at;
+    _result.ready_at_ms_ = epoch_ms(at);
+    return check_processes();
+  }
+
+  auto check_processes() -> step {
+    auto const info = _services->terminal_->process_info(*_result.pane_id_);
+    if (!info) {
+      return finish(outcome::driver_error, std::format("cannot read the pane's processes: {}", describe(info.error())));
+    }
+    auto       agents = info->foreground_ | std::views::filter([&](auto const& entry) { return entry.name_ == _input.agent_; });
+    auto const count  = std::ranges::distance(agents);
+    _result.precheck_.one_process_ = count == 1;
+    if (count != 1) {
+      return finish(outcome::driver_error,
+                    std::format("chat {}: expected one {} foreground process, found {}", _input.label_, _input.agent_, count));
+    }
+    auto const& agent      = *agents.begin();
+    _result.pid_           = agent.pid_;
+    _result.argv_          = agent.argv_;
+    _result.process_cwd_   = agent.cwd_;
+    _result.precheck_.cwd_ = agent.cwd_.has_value() && std::filesystem::path(*agent.cwd_).lexically_normal() ==
+                                                           std::filesystem::path(_input.cwd_).lexically_normal();
+    _phase                 = phase::settle;
+    return wait(_services->timing_.status_settle_);
+  }
+
+  auto status_text() -> step {
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    if (auto const typed = _services->terminal_->send_text(*_result.pane_id_, "/status"); !typed) {
+      return finish(outcome::driver_error, std::format("cannot type /status: {}", describe(typed.error())));
+    }
+    _phase = phase::status_enter;
+    return wait(_services->timing_.status_keys_);
+  }
+
+  auto status_enter() -> step {
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    auto const enter = std::array{std::string{"enter"}};
+    if (auto const pressed = _services->terminal_->send_keys(*_result.pane_id_, enter); !pressed) {
+      return finish(outcome::driver_error, std::format("cannot submit /status: {}", describe(pressed.error())));
+    }
+    _phase = phase::status_read;
+    return wait(_services->timing_.status_render_);
+  }
+
+  auto status_read() -> step {
+    auto const screen =
+        _services->terminal_->read(*_result.pane_id_, backend::read_source::recent, _services->timing_.status_lines_);
+    if (!screen) {
+      return finish(outcome::driver_error, std::format("cannot read the /status screen: {}", describe(screen.error())));
+    }
+    ++_result.precheck_.status_reads_;
+    auto const shown = parse_status_screen(screen->text_, _input.cwd_, _input.server_, _input.permissions_);
+    if (!shown.session_) {
+      // A /status read that fails is retried with a bound (R2).
+      if (_result.precheck_.status_reads_ < _services->timing_.status_attempts_) {
+        _phase = phase::status_text;
+        return wait(_services->timing_.status_settle_);
+      }
+      _result.precheck_.lines_         = shown.lines_;
+      _result.precheck_.status_screen_ = shown.found_;
+      return finish(outcome::needs_session,
+                    std::format("chat {}: no session in /status after {} reads", _input.label_, _result.precheck_.status_reads_));
+    }
+    _result.precheck_.status_screen_ = shown.found_;
+    _result.precheck_.server_        = shown.server_;
+    _result.precheck_.directory_     = shown.directory_;
+    _result.precheck_.permissions_   = shown.permissions_;
+    _result.precheck_.lines_         = shown.lines_;
+    _result.thread_id_               = shown.session_;
+    return bind();
+  }
+
+  // Binds strictly (R2): the thread's creation time, which its UUIDv7 carries, falls between launch and ready.
+  auto bind() -> step {
+    auto const created = uuid_v7_time(*_result.thread_id_);
+    auto const slack   = _services->timing_.bind_tolerance_;
+    if (created) {
+      _result.thread_created_at_ms_  = epoch_ms(*created);
+      _result.precheck_.thread_time_ = *created >= _launched_at - slack && *created <= _ready_at + slack;
+    }
+    auto failed = std::vector<std::string_view>{};
+    for (auto const& [ok, name] :
+         {std::pair{_result.precheck_.server_, "server"}, std::pair{_result.precheck_.directory_, "directory"},
+          std::pair{_result.precheck_.permissions_, "permissions"}, std::pair{_result.precheck_.cwd_, "process cwd"},
+          std::pair{_result.precheck_.thread_time_, "thread creation time"}}) {
+      if (!ok) {
+        failed.emplace_back(name);
+      }
+    }
+    if (!failed.empty()) {
+      auto names = std::string{};
+      for (auto const name : failed) {
+        names += names.empty() ? "" : ", ";
+        names += name;
+      }
+      return finish(outcome::needs_session, std::format("chat {}: precheck failed: {}", _input.label_, names));
+    }
+    return finish(outcome::ok);
+  }
+
+public:
+  launch_operation(launch_input input, request call, services& with)
+      : _input(std::move(input)), _call(std::move(call)), _services(&with) {
+    _result.label_   = _input.label_;
+    _result.command_ = _input.command_;
+    _result.cwd_     = _input.cwd_;
+  }
+
+  auto advance() -> step override {
+    switch (_phase) {
+    case phase::open:
+      return open();
+    case phase::wait_ready:
+      return wait_ready();
+    case phase::settle:
+    case phase::status_text:
+      return status_text();
+    case phase::status_enter:
+      return status_enter();
+    case phase::status_read:
+      return status_read();
+    }
+    return finish(outcome::driver_error, "unreachable launch phase");
+  }
+};
+
+} // namespace
+
+auto start_launch(request call, services& with) -> std::unique_ptr<operation> {
+  auto input = read_input<launch_input>(call.input_json_);
+  if (!input) {
+    return std::make_unique<refused>(std::format("prompter.launch input: {}", input.error()));
+  }
+  if (input->label_.empty() || input->cwd_.empty() || input->command_.empty()) {
+    return std::make_unique<refused>("prompter.launch input: label, cwd and command are required");
+  }
+  return std::make_unique<launch_operation>(std::move(*input), std::move(call), with);
+}
+
+} // namespace prompter::activities
+/// @endcond
