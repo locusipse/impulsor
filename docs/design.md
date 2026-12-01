@@ -579,7 +579,13 @@ commands added:
   - that the engine's database opens and serves `lua-5.5-v5`;
   - impulsor's tables and the chats still registered;
   - herdr's version and protocol;
-  - that Codex's sessions folder exists.
+  - that Codex's sessions folder exists;
+  - the processes still working in each fixture a run of this database
+    used, plus any folders named with `--fixture DIR,DIR`. A registered
+    chat's agent is expected there. Anything else is a warning, not a
+    failure: an agent no chat registered, or a helper such as the
+    `node_repl` processes the shared Codex app-server starts in a chat's
+    folder and keeps after the chat exits. impulsor never signals them.
 
   Claude and the toolchain aren't checked yet.
 - **`impulsor campaign <folder> [--from RUN] [--teardown]`** runs the
@@ -594,7 +600,9 @@ commands added:
   in the engine's file (`_impulsor_migrations`, engine ADR-0005). They
   hold runs by campaign and scenario with their outcomes, which
   `impulsor.precondition` reads (R22). They also hold chat bindings, which
-  `impulsor.launch` writes, and fixture locks and notes.
+  `impulsor.launch` writes, and fixture locks and notes. Each run also
+  keeps its fixture (migration 0002), so `doctor` knows the fixtures after
+  their campaign's locks are gone; runs recorded before 0002 have none.
 - **`impulsor note`** and **`impulsor export`** (C5b): sections 3.6 and
   3.7.
 - **Not built yet:** `view`, and the engine's own commands under

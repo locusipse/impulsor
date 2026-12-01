@@ -328,8 +328,11 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
       return fail(io, store::outcome::driver_error, std::format("cannot start {}: {}", name, run.error().message()));
     }
     run_id = run->id_;
-    if (auto recorded = tables->record_start(
-            store::run_record{.run_id_ = run_id, .campaign_ = config->campaign_, .scenario_ = name, .started_at_ = now()});
+    if (auto recorded = tables->record_start(store::run_record{.run_id_     = run_id,
+                                                               .campaign_   = config->campaign_,
+                                                               .scenario_   = name,
+                                                               .started_at_ = now(),
+                                                               .fixture_    = config->fixture_});
         !recorded) {
       return fail(io, store::outcome::driver_error, recorded.error().message());
     }
@@ -435,6 +438,66 @@ auto campaign_command(environment const& env, cli::arguments const& args, cli::s
 
 // ---- impulsor doctor ---------------------------------------------------------------------------------------------
 
+// Looks for processes still working in the fixtures this database's runs used (design 3.13). A registered chat's agent
+// is expected there. Anything else is reported as a warning, not a failure: an agent a campaign didn't release, or
+// a helper the shared Codex app-server started in a chat's folder and kept after the chat exited. impulsor never
+// signals them; the owner decides. Returns how many checks failed.
+auto doctor_fixtures(environment const& env, store::tables const& tables, std::vector<store::chat_binding> const& chats,
+                     std::optional<std::string_view> named, cli::streams& io) -> int {
+  auto fixtures = tables.fixtures();
+  if (!fixtures) {
+    io.out_ << std::format("FAIL fixtures: {}\n", fixtures.error().message());
+    return 1;
+  }
+  // Folders named with --fixture: older runs didn't record theirs.
+  for (auto const part : std::views::split(named.value_or(""), ',')) {
+    auto folder = std::string(part.begin(), part.end());
+    if (!folder.empty() && !std::ranges::contains(*fixtures, folder)) {
+      fixtures->push_back(std::move(folder));
+    }
+  }
+  if (fixtures->empty()) {
+    return 0;
+  }
+  auto table = env.processes_ ? env.processes_()
+                              : std::expected<std::vector<host::machine::process>, std::string>(
+                                    std::unexpected(std::string{"this binary can't read the process table"}));
+  if (!table) {
+    io.out_ << std::format("FAIL process table: {}\n", table.error());
+    return 1;
+  }
+  auto registered = std::set<std::int64_t>{};
+  for (auto const& chat : chats) {
+    if (chat.pid_) {
+      registered.insert(*chat.pid_);
+    }
+  }
+  auto const command = [](host::machine::process const& entry) {
+    return entry.argv_.empty() ? std::string{"?"} : entry.argv_.front();
+  };
+  for (auto const& fixture : *fixtures) {
+    auto const found = host::machine::occupants_of(*table, fixture);
+    auto       lines = std::vector<std::string>{};
+    for (auto const& entry : found.agents_) {
+      if (!registered.contains(entry.pid_)) {
+        lines.push_back(std::format("{} {} (agent's work, no registered chat)", entry.pid_, command(entry)));
+      }
+    }
+    for (auto const& entry : found.helpers_) {
+      lines.push_back(std::format("{} {} (helper, parent {})", entry.pid_, command(entry), entry.ppid_));
+    }
+    if (lines.empty()) {
+      io.out_ << std::format("ok   fixture {}: no leftover processes\n", fixture);
+      continue;
+    }
+    io.out_ << std::format("warn fixture {}: {} leftover process(es); impulsor doesn't stop them\n", fixture, lines.size());
+    for (auto const& line : lines) {
+      io.out_ << std::format("       {}\n", line);
+    }
+  }
+  return 0;
+}
+
 auto doctor_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
   auto failures = 0;
   auto report   = [&](bool ok, std::string_view what, std::string_view detail) {
@@ -458,6 +521,9 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
   if (tables) {
     auto const chats = tables->registered_chats();
     report(chats.has_value(), "registered chats", chats ? std::to_string(chats->size()) : std::string(chats.error().message()));
+    if (chats) {
+      failures += doctor_fixtures(env, *tables, *chats, args.value("fixture"), io);
+    }
   }
   auto terminal = env.open_terminal_();
   if (!terminal) {
@@ -915,7 +981,9 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                         cli::streams&         io) { return campaign_command(*shared, args, io); }}),
            app.add(cli::command{
                .path_    = {"doctor"},
-               .help_    = "check the engine, impulsor's tables, the terminal backend and the host's sessions",
+               .help_    = "check the engine, impulsor's tables, the terminal backend, the host's sessions and the processes "
+                           "left in the runs' fixtures",
+               .options_ = {{.name_ = "fixture", .help_ = "more folders to look in for leftover processes: DIR,DIR"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
            app.add(
                cli::command{.path_    = {"claude-hook"},

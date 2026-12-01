@@ -206,6 +206,37 @@ auto alive(std::int64_t pid) -> bool {
   return pid > 0 && (::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM);
 }
 
+auto is_agent(process const& entry) -> bool {
+  if (entry.argv_.empty()) {
+    return false;
+  }
+  auto const name = std::filesystem::path(entry.argv_.front()).filename();
+  return name == "codex" || name == "claude";
+}
+
+auto occupants_of(std::span<process const> table, std::filesystem::path const& folder) -> occupants {
+  auto by_pid = std::map<std::int64_t, process const*>{};
+  for (auto const& entry : table) {
+    by_pid.emplace(entry.pid_, &entry);
+  }
+  auto const in_folder = [&](process const& entry) { return entry.cwd_ && within(*entry.cwd_, folder); };
+  auto       result    = occupants{};
+  for (auto const& entry : table) {
+    if (!in_folder(entry)) {
+      continue;
+    }
+    auto agents_work = is_agent(entry);
+    // An ancestor that is an agent working in the folder: its chat's own work.
+    auto seen = std::set<std::int64_t>{entry.pid_};
+    for (auto parent = by_pid.find(entry.ppid_); !agents_work && parent != by_pid.end() && seen.insert(parent->first).second;
+         parent      = by_pid.find(parent->second->ppid_)) {
+      agents_work = is_agent(*parent->second) && in_folder(*parent->second);
+    }
+    (agents_work ? result.agents_ : result.helpers_).push_back(entry);
+  }
+  return result;
+}
+
 // ---- Codex -----------------------------------------------------------------------------------------------------
 
 auto codex_trusted(std::string_view config, std::string_view project) -> bool {

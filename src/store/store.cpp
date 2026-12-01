@@ -72,6 +72,16 @@ DROP INDEX impulsor_runs_latest;
 DROP TABLE impulsor_runs;
 )sql"};
 
+// 0002: each run's fixture, kept after its campaign's locks go, so `impulsor doctor` can look for processes left in
+// the fixtures this database has used. Runs recorded before it have none.
+constexpr auto run_fixture_up = std::string_view{R"sql(
+ALTER TABLE impulsor_runs ADD COLUMN fixture TEXT;
+)sql"};
+
+constexpr auto run_fixture_down = std::string_view{R"sql(
+ALTER TABLE impulsor_runs DROP COLUMN fixture;
+)sql"};
+
 constexpr auto outcome_names = std::array{std::pair{outcome::completed, std::string_view{"completed"}},
                                           std::pair{outcome::driver_error, std::string_view{"driver_error"}},
                                           std::pair{outcome::needs_session, std::string_view{"needs_session"}},
@@ -132,7 +142,8 @@ auto read_run(sqlite3_stmt* row) -> run_record {
                     .scenario_   = text_column(row, 2),
                     .started_at_ = from_milliseconds(sqlite3_column_int64(row, 3)),
                     .outcome_    = named ? parse_outcome(*named) : std::nullopt,
-                    .ended_at_   = optional_time(row, 5)};
+                    .ended_at_   = optional_time(row, 5),
+                    .fixture_    = text_column(row, 6)};
 }
 
 auto read_chat(sqlite3_stmt* row) -> chat_binding {
@@ -146,7 +157,7 @@ auto read_chat(sqlite3_stmt* row) -> chat_binding {
                       .released_at_  = optional_time(row, 7)};
 }
 
-constexpr auto run_columns  = std::string_view{"run_id, campaign, scenario, started_at, outcome, ended_at"};
+constexpr auto run_columns  = std::string_view{"run_id, campaign, scenario, started_at, outcome, ended_at, fixture"};
 constexpr auto chat_columns = std::string_view{"run_id, chat, workspace_id, pane_id, pid, thread_id, launched_at, released_at"};
 
 } // namespace
@@ -200,7 +211,9 @@ auto tables::open(std::filesystem::path const& path) -> std::expected<tables, er
     return std::unexpected(std::move(migrated.error()));
   }
   auto const files  = std::array{sql::migration_file{.name_ = "0001_prompter_core.up.sql", .sql_ = core_up},
-                                 sql::migration_file{.name_ = "0001_prompter_core.down.sql", .sql_ = core_down}};
+                                 sql::migration_file{.name_ = "0001_prompter_core.down.sql", .sql_ = core_down},
+                                 sql::migration_file{.name_ = "0002_run_fixture.up.sql", .sql_ = run_fixture_up},
+                                 sql::migration_file{.name_ = "0002_run_fixture.down.sql", .sql_ = run_fixture_down}};
   auto       series = engine::migrator::from_files(files, "planar-impulsor:migrations", std::string(migrations_table));
   if (!series) {
     return std::unexpected(std::move(series.error()));
@@ -214,13 +227,14 @@ auto tables::open(std::filesystem::path const& path) -> std::expected<tables, er
 auto tables::record_start(run_record const& record) -> std::expected<void, error> {
   auto*     connection = _database.native_handle();
   statement insert;
-  if (auto ready = insert.prepare(connection,
-                                  "INSERT INTO impulsor_runs (run_id, campaign, scenario, started_at) VALUES (?1, ?2, ?3, ?4)");
+  if (auto ready = insert.prepare(connection, "INSERT INTO impulsor_runs (run_id, campaign, scenario, started_at, fixture) "
+                                              "VALUES (?1, ?2, ?3, ?4, NULLIF(?5, ''))");
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
   if (auto bound =
-          bind_all(connection, insert, {record.run_id_, record.campaign_, record.scenario_, to_milliseconds(record.started_at_)});
+          bind_all(connection, insert,
+                   {record.run_id_, record.campaign_, record.scenario_, to_milliseconds(record.started_at_), record.fixture_});
       !bound) {
     return bound;
   }
@@ -393,6 +407,27 @@ auto tables::registered_chats() const -> std::expected<std::vector<chat_binding>
       return std::unexpected(sqlite_error(connection, "read the registered chats"));
     }
     result.push_back(read_chat(query.get()));
+  }
+}
+
+auto tables::fixtures() const -> std::expected<std::vector<std::string>, error> {
+  auto*     connection = _database.native_handle();
+  statement query;
+  if (auto ready = query.prepare(connection, "SELECT fixture FROM impulsor_runs WHERE fixture IS NOT NULL GROUP BY fixture "
+                                             "ORDER BY max(started_at) DESC, fixture");
+      !ready) {
+    return std::unexpected(std::move(ready.error()));
+  }
+  auto result = std::vector<std::string>{};
+  while (true) {
+    auto const status = sqlite3_step(query.get());
+    if (status == SQLITE_DONE) {
+      return result;
+    }
+    if (status != SQLITE_ROW) {
+      return std::unexpected(sqlite_error(connection, "read the runs' fixtures"));
+    }
+    result.push_back(text_column(query.get(), 0));
   }
 }
 

@@ -94,6 +94,29 @@ TEST_CASE("the tables open beside the engine's, and opening again applies nothin
           .has_value());
 }
 
+TEST_CASE("each run's fixture is kept after its campaign is released, most recently used first", "[store]") {
+  auto const file   = engine_file(3);
+  auto       tables = open(file);
+  REQUIRE(tables.fixtures()->empty());
+  REQUIRE(tables
+              .record_start(store::run_record{
+                  .run_id_ = file.run(0), .campaign_ = "c1", .scenario_ = "a", .started_at_ = at(0), .fixture_ = "/f1"})
+              .has_value());
+  REQUIRE(tables
+              .record_start(store::run_record{
+                  .run_id_ = file.run(1), .campaign_ = "c2", .scenario_ = "a", .started_at_ = at(1), .fixture_ = "/f2"})
+              .has_value());
+  // A run without a recorded fixture, as before migration 0002.
+  REQUIRE(
+      tables.record_start(store::run_record{.run_id_ = file.run(2), .campaign_ = "c1", .scenario_ = "b", .started_at_ = at(2)})
+          .has_value());
+  REQUIRE(tables.lock_fixture("/f1", "c1", at(0)).has_value());
+  REQUIRE(tables.release_campaign("c1", at(3)).has_value());
+  CHECK(tables.fixtures() == std::vector<std::string>{"/f2", "/f1"});
+  CHECK(tables.run(file.run(0))->value().fixture_ == "/f1");
+  CHECK(tables.run(file.run(2))->value().fixture_.empty());
+}
+
 TEST_CASE("the latest run of a scenario in a campaign decides a precondition, and a later failure revokes it (R22)", "[store]") {
   auto const file   = engine_file(4);
   auto       tables = open(file);

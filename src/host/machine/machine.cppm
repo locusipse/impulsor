@@ -36,6 +36,26 @@ export auto list_processes() -> std::expected<std::vector<process>, std::string>
 /// @return Whether it exists.
 export auto alive(std::int64_t pid) -> bool;
 
+/// Whether a process is an agent: `codex` or `claude` by the file name of its argv[0].
+/// @param entry The process.
+/// @return Whether it is one.
+export auto is_agent(process const& entry) -> bool;
+
+/// The processes working inside a folder, split in two.
+export struct occupants {
+  /// Agents working there, and processes descended from such an agent: a chat's own work.
+  std::vector<process> agents_{};
+  /// Everything else working there, such as the tool helpers the shared Codex app-server starts in a chat's folder,
+  /// which outlive the chat.
+  std::vector<process> helpers_{};
+};
+
+/// Finds the processes whose working directory is inside @p folder (design 3.13).
+/// @param table The process table.
+/// @param folder The folder, such as a fixture.
+/// @return Them, split into agents' work and helpers.
+export auto occupants_of(std::span<process const> table, std::filesystem::path const& folder) -> occupants;
+
 // ---- Codex: ~/.codex/config.toml -------------------------------------------------------------------------------
 
 /// Whether the config trusts @p project.
