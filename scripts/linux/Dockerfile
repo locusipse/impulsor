@@ -1,5 +1,5 @@
 # A Linux build and test image for planar-impulsor: LLVM 23 (clang, libc++ with its std module, clang-format,
-# clang-tidy) from apt.llvm.org, CMake from Kitware's release archive, Ninja and Doxygen.
+# clang-tidy) from apt.llvm.org, CMake from Kitware's release archive, Ninja, Doxygen and Graphviz.
 #
 # Use it through scripts/linux/run.sh, which mounts the checkout; see scripts/linux/README.md.
 FROM debian:trixie-slim
@@ -8,7 +8,7 @@ ARG LLVM_MAJOR=23
 ARG CMAKE_VERSION=4.5.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl gnupg make ninja-build doxygen git \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg make ninja-build doxygen graphviz git \
       python3 procps util-linux \
  && rm -rf /var/lib/apt/lists/*
 

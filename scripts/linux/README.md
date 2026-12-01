@@ -9,7 +9,8 @@ There is no hosted CI, so Linux is checked locally in Docker. The
   which `LLVM_ROOT` points the toolchain file at;
 - CMake 4.5.1 from Kitware's release archive, checked against its SHA-256
   list (Debian's CMake is older than the presets need);
-- Ninja, Make and Doxygen.
+- Ninja, Make, and Debian's Doxygen (1.9.8, which ignores `HIDE_UNDOC_NAMESPACES`)
+  with Graphviz: without `dot` it crashes.
 
 The image is Debian trixie, for the host's architecture (arm64 under Docker
 Desktop on Apple silicon).
