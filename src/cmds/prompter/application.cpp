@@ -28,6 +28,7 @@ import prompter.host.claude;
 import prompter.host.codex;
 import prompter.scenario;
 import prompter.store;
+import prompter.viewer;
 
 /// @cond internal
 namespace prompter::cmd::prompter {
@@ -378,6 +379,51 @@ auto export_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
+// ---- prompter view (design 3.10) ----------------------------------------------------------------------------------
+
+auto view_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = std::filesystem::path(*args.value(database_option));
+  // Each read opens the file afresh, so the viewer sees what running scenarios write meanwhile.
+  auto read_runs = [database]() -> std::expected<std::vector<viewer::run_row>, std::string> {
+    auto tables = store::tables::open(database);
+    auto host   = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = database}});
+    if (!tables || !host) {
+      return std::unexpected(std::format("cannot open {}", database.string()));
+    }
+    return viewer::load_runs(*tables, host->workflows(), 200);
+  };
+  auto read_run = [database](std::string_view run_id) -> std::expected<viewer::run_detail, std::string> {
+    auto tables = store::tables::open(database);
+    auto host   = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = database}});
+    if (!tables || !host) {
+      return std::unexpected(std::format("cannot open {}", database.string()));
+    }
+    return viewer::load_run(host->workflows(), host->activities(), *tables, run_id);
+  };
+  auto const run = args.value("run");
+  if (!args.flag("once")) {
+    return viewer::interactive(viewer::sources{.runs_ = read_runs, .run_ = read_run}, run);
+  }
+  auto const width  = std::stoi(args.value("width").value_or("120"));
+  auto const height = std::stoi(args.value("height").value_or("40"));
+  auto const now_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  if (run) {
+    auto const detail = read_run(*run);
+    if (!detail) {
+      return fail(io, store::outcome::driver_error, detail.error());
+    }
+    io.out_ << viewer::render_run(*detail, detail->steps_.size(), now_ms, width, height) << '\n';
+    return 0;
+  }
+  auto const rows = read_runs();
+  if (!rows) {
+    return fail(io, store::outcome::driver_error, rows.error());
+  }
+  io.out_ << viewer::render_overview(*rows, 0, width, height) << '\n';
+  return 0;
+}
+
 // ---- Claude Code hooks (design 3.4) ------------------------------------------------------------------------------
 
 // Run by Claude Code for each hooked event, with the event on stdin. It appends one spool line and prints nothing:
@@ -573,6 +619,13 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .options_ = {{.name_ = "spool", .help_ = "the run's spool file", .default_ = "spool.jsonl"},
                             {.name_ = "prompter", .help_ = "the prompter binary the hooks run", .default_ = "prompter"}},
                .handler_ = [](cli::arguments const& args, cli::streams& io) { return claude_settings_command(args, io); }}),
+           app.add(cli::command{.path_        = {"view"},
+                                .help_        = "show runs, or one run's lanes, live (q quits); --once prints one screen",
+                                .positionals_ = {{.name_ = "run", .help_ = "a run to open", .required_ = false}},
+                                .options_     = {{.name_ = "once", .help_ = "print one screen and exit", .flag_ = true},
+                                                 {.name_ = "width", .help_ = "columns, with --once", .default_ = "120"},
+                                                 {.name_ = "height", .help_ = "rows, with --once", .default_ = "40"}},
+                                .handler_ = [](cli::arguments const& args, cli::streams& io) { return view_command(args, io); }}),
            app.add(cli::command{.path_        = {"note"},
                                 .help_        = "add an operator's note to a run; notes never reach the run (R15)",
                                 .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},

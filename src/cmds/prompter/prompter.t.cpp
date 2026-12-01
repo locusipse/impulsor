@@ -461,3 +461,27 @@ TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on
   CHECK(field(field(stop, "hooks").get_array().front(), "command").get_string() ==
         R"('/opt/bin/prompter' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
 }
+
+TEST_CASE("prompter view --once draws the runs, and a run's lanes from its history (design 3.10)", "[prompter][view]") {
+  auto const space = workspace{};
+  space.ready_chat("p2");
+  auto const [code, out, err] = space.run("e2e/first.lua", "c1");
+  REQUIRE(code == 0);
+  auto const run_id = run_id_of(out);
+  REQUIRE(std::get<0>(run_app(space.environment(), {"--database", space.database(), "note", run_id, "looked fine"})) == 0);
+
+  auto const [listed, list_out, list_err] = run_app(space.environment(), {"--database", space.database(), "view", "--once"});
+  REQUIRE(listed == 0);
+  CHECK(list_out.contains("e2e/first"));
+  CHECK(list_out.contains(run_id));
+
+  auto const [shown, run_out, run_err] = run_app(
+      space.environment(), {"--database", space.database(), "view", run_id, "--once", "--width", "160", "--height", "30"});
+  INFO(run_out << run_err);
+  REQUIRE(shown == 0);
+  CHECK(run_out.contains("e2e/first"));
+  CHECK(run_out.contains("launched in p2"));
+  CHECK(run_out.contains("sent; turn t1"));
+  CHECK(run_out.contains("turn ended run-idle"));
+  CHECK(run_out.contains("note: looked fine"));
+}

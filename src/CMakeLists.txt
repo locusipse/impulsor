@@ -4,6 +4,7 @@
 
 add_subdirectory(store)
 add_subdirectory(evidence)
+add_subdirectory(viewer)
 add_subdirectory(backend)
 add_subdirectory(host/codex)
 add_subdirectory(host/claude)

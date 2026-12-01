@@ -14,6 +14,7 @@ herdr_prompter_add_executable(prompter
     herdr_prompter::host_codex
     herdr_prompter::scenario
     herdr_prompter::store
+    herdr_prompter::viewer
     glaze::glaze
     centurion_engine::async
     centurion_engine::cli
