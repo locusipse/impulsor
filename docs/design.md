@@ -521,6 +521,35 @@ built-in scenarios embedded. It's released as tarballs for macOS and Linux
 into `~/.local/bin`. The plugin adds a launch action and the viewer pane.
 GitHub releases also serve machines without herdr.
 
+**As built** (C8, local parts):
+- **`scripts/release.sh [tag]`** (`make release`) builds the `dist` preset
+  and writes `dist/herdr-prompter_<version>_<os>_<arch>.tar.gz` and its
+  line in `dist/checksums.txt`. The archive holds `bin/prompter`, the
+  licence and the README. It runs the archived binary before it writes the
+  archive.
+- **The C++ runtime.** On Linux the `dist` preset links libc++, libc++abi
+  and libunwind statically. On macOS that crashes: CoreFoundation loads
+  the system's libc++, and two copies free each other's objects. So the
+  macOS archive ships LLVM's three dylibs in `lib/`, reached through
+  `@executable_path/../lib`, re-signed ad hoc. The binary needs no LLVM
+  installed.
+- **`herdr-plugin.toml`** has two `[[build]]` steps: download and verify
+  the archive (`scripts/install-release.sh`, adapted from herdr-workflows),
+  then `bin/prompter setup`. It also has a `doctor` action and a `viewer`
+  pane (`prompter view`). `scripts/check-manifest-version.sh [tag]` is part
+  of `make test-all`.
+- **`prompter setup`** links `prompter` into `$XDG_BIN_HOME` or
+  `~/.local/bin` and creates the data folder. It never replaces a file or
+  link it didn't make. The default database is now `$PROMPTER_DATABASE`,
+  or else `prompter.db` in `$XDG_DATA_HOME/herdr-prompter` or
+  `~/.local/share/herdr-prompter`.
+- **Not done**, because each needs the owner:
+  - publishing releases;
+  - building Linux and amd64 archives, which need those machines (release
+    CI was removed with GitHub Actions);
+  - the `herdr-plugin` topic, and making the repository public;
+  - an install in a clean herdr.
+
 ### 3.13 Campaign setup and teardown
 
 A campaign has steps around its chats that change the machine rather than

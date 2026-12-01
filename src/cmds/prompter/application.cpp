@@ -7,6 +7,10 @@ module;
 
 #include <glaze/json.hpp>
 
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+
 #if !defined(PROMPTER_VERSION)
 #error "the build must define PROMPTER_VERSION"
 #endif
@@ -424,6 +428,80 @@ auto view_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
+// ---- prompter setup (design 3.12) ---------------------------------------------------------------------------------
+
+// The herdr plugin's second build step: link `prompter` onto PATH and create the data folder. It never replaces a
+// file it didn't make.
+auto setup_command(environment const& env, cli::streams& io) -> int {
+  auto const self = env.executable_ ? env.executable_() : std::nullopt;
+  if (!self) {
+    return fail(io, store::outcome::driver_error, "cannot tell where this prompter binary is");
+  }
+  auto error = std::error_code{};
+  std::filesystem::create_directories(env.data_dir_, error);
+  if (error) {
+    return fail(io, store::outcome::driver_error, std::format("cannot create {}: {}", env.data_dir_.string(), error.message()));
+  }
+  io.out_ << std::format("data: {}\n", env.data_dir_.string());
+  std::filesystem::create_directories(env.bin_dir_, error);
+  if (error) {
+    return fail(io, store::outcome::driver_error, std::format("cannot create {}: {}", env.bin_dir_.string(), error.message()));
+  }
+  auto const link   = env.bin_dir_ / "prompter";
+  auto const status = std::filesystem::symlink_status(link, error);
+  if (std::filesystem::is_symlink(status)) {
+    auto const target = std::filesystem::read_symlink(link, error);
+    if (target == *self) {
+      io.out_ << std::format("linked: {} -> {} (already)\n", link.string(), self->string());
+    } else {
+      // A link we made for another install of this plugin is ours to move; anything else isn't touched.
+      auto const ours = target.filename() == "prompter" && target.parent_path().filename() == "bin";
+      if (!ours) {
+        io.out_ << std::format("skipped: {} points to {}, not a prompter install\n", link.string(), target.string());
+      } else {
+        std::filesystem::remove(link, error);
+        std::filesystem::create_symlink(*self, link, error);
+        io.out_ << std::format("linked: {} -> {} (was {})\n", link.string(), self->string(), target.string());
+      }
+    }
+  } else if (std::filesystem::exists(status)) {
+    io.out_ << std::format("skipped: {} exists and isn't a link\n", link.string());
+  } else {
+    std::filesystem::create_symlink(*self, link, error);
+    if (error) {
+      return fail(io, store::outcome::driver_error, std::format("cannot link {}: {}", link.string(), error.message()));
+    }
+    io.out_ << std::format("linked: {} -> {}\n", link.string(), self->string());
+  }
+  auto const path    = env.variable_ ? env.variable_("PATH").value_or("") : std::string{};
+  auto const on_path = std::ranges::any_of(std::views::split(path, ':'), [&](auto const part) {
+    return std::filesystem::path(std::string_view(part.begin(), part.end())) == env.bin_dir_;
+  });
+  if (!on_path) {
+    io.out_ << std::format("note: {} isn't on PATH; add it to use `prompter` directly\n", env.bin_dir_.string());
+  }
+  return 0;
+}
+
+auto executable_path() -> std::optional<std::filesystem::path> {
+#if defined(__APPLE__)
+  auto size = std::uint32_t{0};
+  _NSGetExecutablePath(nullptr, &size);
+  auto buffer = std::string(size, '\0');
+  if (_NSGetExecutablePath(buffer.data(), &size) != 0) {
+    return std::nullopt;
+  }
+  buffer.resize(std::strlen(buffer.c_str()));
+  auto error     = std::error_code{};
+  auto canonical = std::filesystem::canonical(buffer, error);
+  return error ? std::nullopt : std::optional{canonical};
+#else
+  auto error     = std::error_code{};
+  auto canonical = std::filesystem::canonical("/proc/self/exe", error);
+  return error ? std::nullopt : std::optional{canonical};
+#endif
+}
+
 // ---- Claude Code hooks (design 3.4) ------------------------------------------------------------------------------
 
 // Run by Claude Code for each hooked event, with the event on stdin. It appends one spool line and prints nothing:
@@ -475,6 +553,17 @@ auto production_environment() -> environment {
   auto const codex_home = variable("CODEX_HOME")
                               .transform([](std::string const& home) { return std::filesystem::path(home); })
                               .value_or(std::filesystem::path(variable("HOME").value_or(".")) / ".codex");
+  auto const home       = std::filesystem::path(variable("HOME").value_or("."));
+  auto const data_dir   = variable("XDG_DATA_HOME")
+                              .transform([](std::string const& dir) { return std::filesystem::path(dir); })
+                              .value_or(home / ".local" / "share") /
+                          "herdr-prompter";
+  auto const database   = variable("PROMPTER_DATABASE")
+                              .transform([](std::string const& file) { return std::filesystem::path(file); })
+                              .value_or(data_dir / "prompter.db");
+  auto const bin_dir    = variable("XDG_BIN_HOME")
+                              .transform([](std::string const& dir) { return std::filesystem::path(dir); })
+                              .value_or(home / ".local" / "bin");
   return environment{
       .open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
         auto const path = backend::herdr::default_socket_path();
@@ -497,6 +586,10 @@ auto production_environment() -> environment {
       .sessions_         = codex_home / "sessions",
       .sessions_max_age_ = std::chrono::hours{48},
       .timing_           = {},
+      .database_         = database,
+      .data_dir_         = data_dir,
+      .bin_dir_          = bin_dir,
+      .executable_       = executable_path,
       .read_input_       = [] { return std::string{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()}; },
       .variable_         = variable,
   };
@@ -626,6 +719,10 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                                  {.name_ = "width", .help_ = "columns, with --once", .default_ = "120"},
                                                  {.name_ = "height", .help_ = "rows, with --once", .default_ = "40"}},
                                 .handler_ = [](cli::arguments const& args, cli::streams& io) { return view_command(args, io); }}),
+           app.add(cli::command{
+               .path_    = {"setup"},
+               .help_    = "link prompter onto PATH and create its data folder (the herdr plugin runs this)",
+               .handler_ = [shared](cli::arguments const&, cli::streams& io) { return setup_command(*shared, io); }}),
            app.add(cli::command{.path_        = {"note"},
                                 .help_        = "add an operator's note to a run; notes never reach the run (R15)",
                                 .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},

@@ -38,6 +38,21 @@ Doing this by hand is slow and error-prone. Doing it with a one-off script
 works, but every test needs its own script. herdr-prompter turns those rules
 into scenario files and one hardened runner.
 
+## Install
+
+As a herdr plugin, once releases are published:
+
+```sh
+herdr plugin install rdrsss/herdr-prompter
+```
+
+The plugin's build step downloads the release archive for your platform,
+checks it against the release's `checksums.txt`, and runs `prompter setup`.
+`setup` links `prompter` into `~/.local/bin` and creates its data folder.
+The plugin adds a `doctor` action and a viewer pane. To build from a
+checkout instead, run `make build`. To make a release archive for your
+platform, run `make release`.
+
 ## Planned features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.

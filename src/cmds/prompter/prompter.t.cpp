@@ -485,3 +485,40 @@ TEST_CASE("prompter view --once draws the runs, and a run's lanes from its histo
   CHECK(run_out.contains("turn ended run-idle"));
   CHECK(run_out.contains("note: looked fine"));
 }
+
+TEST_CASE("setup links prompter onto PATH and creates its data folder, never replacing what it didn't make",
+          "[prompter][setup]") {
+  auto const space   = workspace{};
+  auto const install = std::filesystem::path(space.path("plugin/bin/prompter"));
+  std::filesystem::create_directories(install.parent_path());
+  std::ofstream(install) << "binary";
+  auto env        = space.environment();
+  env.data_dir_   = space.path("data/herdr-prompter");
+  env.bin_dir_    = space.path("home-bin");
+  env.executable_ = [install] { return std::optional{install}; };
+  env.variable_   = [](std::string_view name) -> std::optional<std::string> {
+    return name == "PATH" ? std::optional<std::string>{"/usr/bin:/bin"} : std::nullopt;
+  };
+  auto const link = env.bin_dir_ / "prompter";
+
+  auto const [code, out, err] = run_app(env, {"setup"});
+  INFO(out << err);
+  CHECK(code == 0);
+  CHECK(std::filesystem::is_directory(env.data_dir_));
+  CHECK(std::filesystem::read_symlink(link) == install);
+  CHECK(out.contains("isn't on PATH"));
+  CHECK(std::get<1>(run_app(env, {"setup"})).contains("(already)"));
+
+  // An older install's link moves to this one; a foreign link or a file stays.
+  std::filesystem::remove(link);
+  std::filesystem::create_symlink(space.path("old-plugin/bin/prompter"), link);
+  CHECK(std::get<1>(run_app(env, {"setup"})).contains("(was "));
+  CHECK(std::filesystem::read_symlink(link) == install);
+  std::filesystem::remove(link);
+  std::filesystem::create_symlink("/usr/local/bin/something-else", link);
+  CHECK(std::get<1>(run_app(env, {"setup"})).contains("skipped"));
+  CHECK(std::filesystem::read_symlink(link) == "/usr/local/bin/something-else");
+  std::filesystem::remove(link);
+  std::ofstream(link) << "mine";
+  CHECK(std::get<1>(run_app(env, {"setup"})).contains("isn't a link"));
+}
