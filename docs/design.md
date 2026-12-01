@@ -177,6 +177,22 @@ directly: one JSON request line per connection on `$HERDR_SOCKET_PATH` or
 `pane.send_input` (the command line and Enter), the API form of
 `herdr pane run`. Event subscriptions aren't used yet.
 
+**Checked live** on 2026-12-01 (herdr 0.8.2, Codex 0.172.0), in a
+throwaway workspace that was closed afterwards. No prompt was sent and
+nothing was answered.
+- One request per connection works, and `prompter doctor` passes the
+  protocol check.
+- `pane.send_input` with `enter` runs a command in the pane.
+- `pane.process_info` reports each foreground process's cwd on macOS.
+- `pane.get` reports agent `codex`, status `idle`, once the TUI is up.
+  No trust dialog appeared for a new directory.
+- `agent.prompt` refuses a pane with no agent (`agent_not_found`). herdr's
+  help says targets accept "pane ids that currently host agents".
+- `/status` shows a `Server`, `Directory`, `Permissions` and `Session`
+  row. Codex wraps a long `Directory` value over several indented lines,
+  so the parser joins them before comparing paths. The other rows include
+  `Account` and `ChatGPT workspace`, which are never kept.
+
 ### 3.4 Host readers
 
 Normalised host events, tagged with run and chat: `session_bound`,

@@ -349,23 +349,64 @@ auto parse_status_screen(std::string_view text, std::string_view directory, std:
   if (start == std::string_view::npos) {
     return result;
   }
-  auto const block    = text.substr(start);
-  result.found_       = true;
-  result.server_      = block.contains(server);
-  result.directory_   = !directory.empty() && block.contains(directory);
-  result.permissions_ = block.contains(permissions);
-  for (auto const line : std::views::split(block, '\n')) {
-    auto const content = trimmed(std::string_view(line.begin(), line.end()));
-    for (auto const label : {"Server:", "Model:", "Directory:", "Permissions:", "Session:"}) {
-      if (content.starts_with(label)) {
-        result.lines_.emplace_back(content);
-        if (std::string_view(label) == "Session:") {
-          auto const value = trimmed(content.substr(std::string_view(label).size()));
-          if (value.size() >= 36U && uuid_v7_time(value.substr(0, 36))) {
-            result.session_ = std::string(value.substr(0, 36));
-          }
-        }
-      }
+  auto const block = text.substr(start);
+  result.found_    = true;
+
+  // `Label:   value` rows. Codex wraps a long value itself (a live check, 0.172.0): each further piece is on its own
+  // line, indented, with no label. The pieces join without spaces, since the wrap falls mid-path.
+  auto rows = std::vector<std::pair<std::string, std::string>>{};
+  for (auto const piece : std::views::split(block, '\n')) {
+    auto const line    = std::string_view(piece.begin(), piece.end());
+    auto const content = trimmed(line);
+    if (content.empty()) {
+      continue;
+    }
+    auto const colon    = content.find(':');
+    auto const labelled = colon != std::string_view::npos && colon > 0 && colon + 1 < content.size() &&
+                          (content[colon + 1] == ' ' || content[colon + 1] == '\t') &&
+                          std::ranges::all_of(content.substr(0, colon), [](char c) {
+                            return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == ' ' || c == '.' || c == '-';
+                          });
+    if (labelled) {
+      rows.emplace_back(std::string(content.substr(0, colon)), std::string(trimmed(content.substr(colon + 1))));
+    } else if (!rows.empty() && line.starts_with(' ')) {
+      rows.back().second += content;
+    }
+  }
+
+  // Codex may show a path under the home folder as `~/...`.
+  auto const home = [] {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): read on the activities' one thread.
+    auto const* value = std::getenv("HOME");
+    return value == nullptr ? std::string{} : std::string(value);
+  }();
+  auto const same_directory = [&](std::string_view shown) {
+    auto value = std::string(shown);
+    if (value.starts_with("~/") && !home.empty()) {
+      value = home + value.substr(1);
+    }
+    while (value.size() > 1U && value.ends_with('/')) {
+      value.pop_back();
+    }
+    auto wanted = std::string(directory);
+    while (wanted.size() > 1U && wanted.ends_with('/')) {
+      wanted.pop_back();
+    }
+    return !wanted.empty() && value == wanted;
+  };
+
+  for (auto const& [label, value] : rows) {
+    if (label == "Server" || label == "Model" || label == "Directory" || label == "Permissions" || label == "Session") {
+      result.lines_.push_back(std::format("{}: {}", label, value));
+    }
+    if (label == "Server") {
+      result.server_ = result.server_ || value.contains(server);
+    } else if (label == "Directory") {
+      result.directory_ = result.directory_ || same_directory(value);
+    } else if (label == "Permissions") {
+      result.permissions_ = result.permissions_ || value.contains(permissions);
+    } else if (label == "Session" && value.size() >= 36U && uuid_v7_time(std::string_view(value).substr(0, 36))) {
+      result.session_ = value.substr(0, 36);
     }
   }
   return result;
