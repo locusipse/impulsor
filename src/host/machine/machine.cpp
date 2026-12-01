@@ -159,7 +159,8 @@ auto list_processes() -> std::expected<std::vector<process>, std::string> {
     if (std::from_chars(name.data(), name.data() + name.size(), pid).ec != std::errc{}) {
       continue;
     }
-    auto found = process{.pid_ = pid};
+    auto found = process{};
+    found.pid_ = pid;
     if (auto const stat = read_text(entry.path() / "stat")) {
       // pid (comm) state ppid ...: the command may hold spaces and parentheses, so read after the last ')'.
       auto const close = stat->rfind(')');
