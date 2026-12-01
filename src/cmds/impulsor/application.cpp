@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Implements the `prompter` command tree.
- * @see prompter.cmd.prompter.application
+ * @brief Implements the `impulsor` command tree.
+ * @see impulsor.cmd.impulsor.application
  */
 module;
 
@@ -11,11 +11,11 @@ module;
 #include <mach-o/dyld.h>
 #endif
 
-#if !defined(PROMPTER_VERSION)
-#error "the build must define PROMPTER_VERSION"
+#if !defined(IMPULSOR_VERSION)
+#error "the build must define IMPULSOR_VERSION"
 #endif
 
-module prompter.cmd.prompter.application;
+module impulsor.cmd.impulsor.application;
 
 import std;
 import centurion.engine.async;
@@ -24,18 +24,18 @@ import centurion.engine.extension;
 import centurion.engine.runtime;
 import centurion.engine.store;
 import centurion.engine.version;
-import prompter.activities;
-import prompter.backend;
-import prompter.backend.herdr;
-import prompter.evidence;
-import prompter.host.claude;
-import prompter.host.codex;
-import prompter.scenario;
-import prompter.store;
-import prompter.viewer;
+import impulsor.activities;
+import impulsor.backend;
+import impulsor.backend.herdr;
+import impulsor.evidence;
+import impulsor.host.claude;
+import impulsor.host.codex;
+import impulsor.scenario;
+import impulsor.store;
+import impulsor.viewer;
 
 /// @cond internal
-namespace prompter::cmd::prompter {
+namespace impulsor::cmd::impulsor {
 namespace {
 
 namespace cli    = centurion::engine::cli;
@@ -130,11 +130,11 @@ auto load_configuration(std::filesystem::path const& path, std::string_view assi
 }
 
 auto fail(cli::streams& io, store::outcome how, std::string_view message) -> int {
-  io.err_ << std::format("prompter: {}: {}\n", store::to_string(how), message);
+  io.err_ << std::format("impulsor: {}: {}\n", store::to_string(how), message);
   return store::exit_code(how);
 }
 
-// ---- prompter run ------------------------------------------------------------------------------------------------
+// ---- impulsor run ------------------------------------------------------------------------------------------------
 
 auto run_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
   auto const scenario_path = std::filesystem::path(*args.value("scenario"));
@@ -164,7 +164,7 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
   }
   if (*held) {
     return fail(io, store::outcome::needs_session,
-                std::format("fixture {} is locked by campaign {}; release it with `prompter release {}`", config->fixture_,
+                std::format("fixture {} is locked by campaign {}; release it with `impulsor release {}`", config->fixture_,
                             **held, **held));
   }
 
@@ -264,14 +264,14 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
     }
   }
   if (auto recorded = tables->record_end(run_id, outcome.first, now()); !recorded) {
-    io.err_ << std::format("prompter: the outcome wasn't recorded: {}\n", recorded.error().message());
+    io.err_ << std::format("impulsor: the outcome wasn't recorded: {}\n", recorded.error().message());
   }
   io.out_ << std::format("{} {}{}{}\n", run_id, store::to_string(outcome.first), outcome.second.empty() ? "" : ": ",
                          outcome.second);
   return store::exit_code(outcome.first);
 }
 
-// ---- prompter doctor ---------------------------------------------------------------------------------------------
+// ---- impulsor doctor ---------------------------------------------------------------------------------------------
 
 auto doctor_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
   auto failures = 0;
@@ -291,7 +291,7 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
     }
   }
   auto tables = store::tables::open(database);
-  report(tables.has_value(), "prompter tables",
+  report(tables.has_value(), "impulsor tables",
          tables ? std::string(store::migrations_table) : std::string(tables.error().message()));
   if (tables) {
     auto const chats = tables->registered_chats();
@@ -311,7 +311,7 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
   return failures == 0 ? 0 : store::exit_code(store::outcome::driver_error);
 }
 
-// ---- prompter release --------------------------------------------------------------------------------------------
+// ---- impulsor release --------------------------------------------------------------------------------------------
 
 auto release_command(cli::arguments const& args, cli::streams& io) -> int {
   auto const database = std::filesystem::path(*args.value(database_option));
@@ -329,7 +329,7 @@ auto release_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
-// ---- prompter note and prompter export ---------------------------------------------------------------------------
+// ---- impulsor note and impulsor export ---------------------------------------------------------------------------
 
 auto note_command(cli::arguments const& args, cli::streams& io) -> int {
   auto tables = store::tables::open(std::filesystem::path(*args.value(database_option)));
@@ -339,7 +339,7 @@ auto note_command(cli::arguments const& args, cli::streams& io) -> int {
   auto const run_id = *args.value("run");
   auto const known  = tables->run(run_id);
   if (!known || !*known) {
-    return fail(io, store::outcome::driver_error, std::format("no prompter run {}", run_id));
+    return fail(io, store::outcome::driver_error, std::format("no impulsor run {}", run_id));
   }
   auto ref = std::optional<std::int64_t>{};
   if (auto const given = args.value("ref")) {
@@ -390,7 +390,7 @@ auto export_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
-// ---- prompter view (design 3.10) ----------------------------------------------------------------------------------
+// ---- impulsor view (design 3.10) ----------------------------------------------------------------------------------
 
 auto view_command(cli::arguments const& args, cli::streams& io) -> int {
   auto const database = std::filesystem::path(*args.value(database_option));
@@ -435,14 +435,14 @@ auto view_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
-// ---- prompter grade (R14) -----------------------------------------------------------------------------------------
+// ---- impulsor grade (R14) -----------------------------------------------------------------------------------------
 
 // Grades an export from the file alone. Exit 0: every check held and the history shows the recorded outcome; 1: a
 // check failed; 2: the file isn't an export.
 auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
   auto file = std::ifstream(*args.value("export"), std::ios::binary);
   if (!file) {
-    io.err_ << std::format("prompter grade: cannot read {}\n", *args.value("export"));
+    io.err_ << std::format("impulsor grade: cannot read {}\n", *args.value("export"));
     return 2;
   }
   auto lines = std::vector<std::string>{};
@@ -451,7 +451,7 @@ auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
   }
   auto const report = evidence::grade(lines);
   if (!report) {
-    io.err_ << std::format("prompter grade: {}\n", report.error());
+    io.err_ << std::format("impulsor grade: {}\n", report.error());
     return 2;
   }
   for (auto const& made : report->checks_) {
@@ -466,14 +466,14 @@ auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
   return report->agrees() ? 0 : 1;
 }
 
-// ---- prompter setup (design 3.12) ---------------------------------------------------------------------------------
+// ---- impulsor setup (design 3.12) ---------------------------------------------------------------------------------
 
-// The herdr plugin's second build step: link `prompter` onto PATH and create the data folder. It never replaces a
+// The herdr plugin's second build step: link `impulsor` onto PATH and create the data folder. It never replaces a
 // file it didn't make.
 auto setup_command(environment const& env, cli::streams& io) -> int {
   auto const self = env.executable_ ? env.executable_() : std::nullopt;
   if (!self) {
-    return fail(io, store::outcome::driver_error, "cannot tell where this prompter binary is");
+    return fail(io, store::outcome::driver_error, "cannot tell where this impulsor binary is");
   }
   auto error = std::error_code{};
   std::filesystem::create_directories(env.data_dir_, error);
@@ -485,7 +485,7 @@ auto setup_command(environment const& env, cli::streams& io) -> int {
   if (error) {
     return fail(io, store::outcome::driver_error, std::format("cannot create {}: {}", env.bin_dir_.string(), error.message()));
   }
-  auto const link   = env.bin_dir_ / "prompter";
+  auto const link   = env.bin_dir_ / "impulsor";
   auto const status = std::filesystem::symlink_status(link, error);
   if (std::filesystem::is_symlink(status)) {
     auto const target = std::filesystem::read_symlink(link, error);
@@ -493,9 +493,9 @@ auto setup_command(environment const& env, cli::streams& io) -> int {
       io.out_ << std::format("linked: {} -> {} (already)\n", link.string(), self->string());
     } else {
       // A link we made for another install of this plugin is ours to move; anything else isn't touched.
-      auto const ours = target.filename() == "prompter" && target.parent_path().filename() == "bin";
+      auto const ours = target.filename() == "impulsor" && target.parent_path().filename() == "bin";
       if (!ours) {
-        io.out_ << std::format("skipped: {} points to {}, not a prompter install\n", link.string(), target.string());
+        io.out_ << std::format("skipped: {} points to {}, not a impulsor install\n", link.string(), target.string());
       } else {
         std::filesystem::remove(link, error);
         std::filesystem::create_symlink(*self, link, error);
@@ -516,7 +516,7 @@ auto setup_command(environment const& env, cli::streams& io) -> int {
     return std::filesystem::path(std::string_view(part.begin(), part.end())) == env.bin_dir_;
   });
   if (!on_path) {
-    io.out_ << std::format("note: {} isn't on PATH; add it to use `prompter` directly\n", env.bin_dir_.string());
+    io.out_ << std::format("note: {} isn't on PATH; add it to use `impulsor` directly\n", env.bin_dir_.string());
   }
   return 0;
 }
@@ -549,14 +549,14 @@ auto claude_hook_command(environment const& env, cli::arguments const& args, cli
   auto const line =
       host::claude::spool_line(input, std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
   if (!line) {
-    io.err_ << std::format("prompter claude-hook: {}\n", line.error());
+    io.err_ << std::format("impulsor claude-hook: {}\n", line.error());
     return 0;
   }
   // One write in append mode, so lines from hooks that run at once don't interleave.
   auto out = std::ofstream(*args.value("spool"), std::ios::binary | std::ios::app);
   out << (*line + "\n");
   if (!out) {
-    io.err_ << std::format("prompter claude-hook: cannot append to {}\n", *args.value("spool"));
+    io.err_ << std::format("impulsor claude-hook: cannot append to {}\n", *args.value("spool"));
   }
   return 0;
 }
@@ -571,7 +571,7 @@ auto quote_argument(std::string_view text) -> std::string {
 
 auto claude_settings_command(cli::arguments const& args, cli::streams& io) -> int {
   auto const command =
-      std::format("{} claude-hook --spool {}", quote_argument(*args.value("prompter")), quote_argument(*args.value("spool")));
+      std::format("{} claude-hook --spool {}", quote_argument(*args.value("impulsor")), quote_argument(*args.value("spool")));
   io.out_ << host::claude::settings_json(command) << '\n';
   return 0;
 }
@@ -579,7 +579,7 @@ auto claude_settings_command(cli::arguments const& args, cli::streams& io) -> in
 } // namespace
 
 auto version() -> std::string_view {
-  return PROMPTER_VERSION;
+  return IMPULSOR_VERSION;
 }
 
 auto production_environment() -> environment {
@@ -595,10 +595,10 @@ auto production_environment() -> environment {
   auto const data_dir   = variable("XDG_DATA_HOME")
                               .transform([](std::string const& dir) { return std::filesystem::path(dir); })
                               .value_or(home / ".local" / "share") /
-                          "herdr-prompter";
-  auto const database   = variable("PROMPTER_DATABASE")
+                          "planar-impulsor";
+  auto const database   = variable("IMPULSOR_DATABASE")
                               .transform([](std::string const& file) { return std::filesystem::path(file); })
-                              .value_or(data_dir / "prompter.db");
+                              .value_or(data_dir / "impulsor.db");
   auto const bin_dir    = variable("XDG_BIN_HOME")
                               .transform([](std::string const& dir) { return std::filesystem::path(dir); })
                               .value_or(home / ".local" / "bin");
@@ -704,10 +704,10 @@ auto fill_placeholders(std::string_view text, std::map<std::string, std::string,
 }
 
 auto make_application(environment env) -> std::expected<cli::application, std::string> {
-  auto app    = cli::application("prompter", "Scripted live chats with coding agents through herdr");
+  auto app    = cli::application("impulsor", "Scripted, timed live chats with coding agents, recorded as evidence");
   auto shared = std::make_shared<environment>(std::move(env));
   if (auto added = app.add_global(
-          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = "prompter.db"});
+          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = "impulsor.db"});
       !added) {
     return std::unexpected(added.error());
   }
@@ -716,7 +716,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                 .help_ = "print the versions this binary was built from",
                                 .handler_ =
                                     [](cli::arguments const&, cli::streams& io) {
-                                      io.out_ << std::format("prompter {}\n", version());
+                                      io.out_ << std::format("impulsor {}\n", version());
                                       io.out_ << std::format("centurion-engine {}\n", centurion::engine::version::to_string(
                                                                                           centurion::engine::version::current));
                                       io.out_ << std::format("scenarios {}\n", scenario_engine_version);
@@ -736,7 +736,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return run_command(*shared, args, io); }}),
            app.add(cli::command{
                .path_    = {"doctor"},
-               .help_    = "check the engine, prompter's tables, the terminal backend and the host's sessions",
+               .help_    = "check the engine, impulsor's tables, the terminal backend and the host's sessions",
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
            app.add(
                cli::command{.path_    = {"claude-hook"},
@@ -748,7 +748,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .path_    = {"claude-settings"},
                .help_    = "print a test-only Claude Code settings file whose hooks append to a spool",
                .options_ = {{.name_ = "spool", .help_ = "the run's spool file", .default_ = "spool.jsonl"},
-                            {.name_ = "prompter", .help_ = "the prompter binary the hooks run", .default_ = "prompter"}},
+                            {.name_ = "impulsor", .help_ = "the impulsor binary the hooks run", .default_ = "impulsor"}},
                .handler_ = [](cli::arguments const& args, cli::streams& io) { return claude_settings_command(args, io); }}),
            app.add(cli::command{.path_        = {"view"},
                                 .help_        = "show runs, or one run's lanes, live (q quits); --once prints one screen",
@@ -759,7 +759,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                 .handler_ = [](cli::arguments const& args, cli::streams& io) { return view_command(args, io); }}),
            app.add(cli::command{
                .path_    = {"setup"},
-               .help_    = "link prompter onto PATH and create its data folder (the herdr plugin runs this)",
+               .help_    = "link impulsor onto PATH and create its data folder (the herdr plugin runs this)",
                .handler_ = [shared](cli::arguments const&, cli::streams& io) { return setup_command(*shared, io); }}),
            app.add(
                cli::command{.path_        = {"grade"},
@@ -792,5 +792,5 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
   return app;
 }
 
-} // namespace prompter::cmd::prompter
+} // namespace impulsor::cmd::impulsor
 /// @endcond

@@ -1,19 +1,19 @@
 /**
  * @file
  * @brief Implements `.jsonl.zst` decompression over the vendored zstd (cmake/dependencies.cmake).
- * @see prompter.host.codex
+ * @see impulsor.host.codex
  */
 module;
 
 #include <zstd.h>
 
-module prompter.host.codex;
+module impulsor.host.codex;
 
 import :zstd;
 import std;
 
 /// @cond internal
-namespace prompter::host::codex::zstd {
+namespace impulsor::host::codex::zstd {
 namespace {
 
 struct context_deleter {
@@ -91,5 +91,5 @@ auto first_line(std::filesystem::path const& path) -> std::optional<std::string>
   return std::move(*text);
 }
 
-} // namespace prompter::host::codex::zstd
+} // namespace impulsor::host::codex::zstd
 /// @endcond

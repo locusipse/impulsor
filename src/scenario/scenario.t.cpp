@@ -1,5 +1,5 @@
 // The scenario library and the T-071 scenarios, run through the engine's runtime on scripted stand-ins for the
-// prompter activities ("fake activities", handoff C4). `decide` and `stop` are the real activities. Each case names
+// impulsor activities ("fake activities", handoff C4). `decide` and `stop` are the real activities. Each case names
 // the requirement it guards; every run is replayed against its frozen source (R17).
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
@@ -10,20 +10,20 @@ import centurion.engine.extension;
 import centurion.engine.runtime;
 import centurion.engine.store;
 import centurion.engine.workflow;
-import prompter.activities;
-import prompter.scenario;
+import impulsor.activities;
+import impulsor.scenario;
 import std;
 
 namespace {
 
-namespace activities = prompter::activities;
-namespace scenario   = prompter::scenario;
+namespace activities = impulsor::activities;
+namespace scenario   = impulsor::scenario;
 namespace engine     = centurion::engine;
 namespace rt         = engine::runtime;
 
 using node = glz::generic;
 
-auto const scenarios = std::filesystem::path{PROMPTER_SCENARIOS};
+auto const scenarios = std::filesystem::path{IMPULSOR_SCENARIOS};
 
 auto read_text(std::filesystem::path const& path) -> std::string {
   auto file = std::ifstream(path, std::ios::binary);
@@ -97,17 +97,17 @@ public:
       return ok(std::format(R"({{"outcome":"{}","reason":"scripted"}})", forced->second));
     }
     auto const input = parse(input_json);
-    if (type == "prompter.launch@1") {
+    if (type == "impulsor.launch@1") {
       auto const label = text(input, "label");
       return ok(std::format(R"({{"outcome":"ok","pane_id":"p-{}","thread_id":"thread-{}","pid":100}})", label, label));
     }
-    if (type == "prompter.send@1") {
+    if (type == "impulsor.send@1") {
       _clock           = std::max(_clock, number(input, "not_before_ms")) + 1000;
       auto const first = member(input, "first") != nullptr;
       return ok(std::format(R"({{"outcome":"ok","sent_at_ms":{},"turn_id":"{}-turn","host_started_at_ms":{}{}}})", _clock, key,
                             _clock + 100, first ? R"(,"identity":{"source":"vscode","mismatched":[]})" : ""));
     }
-    if (type == "prompter.await_turn@1") {
+    if (type == "impulsor.await_turn@1") {
       auto const started = _clock + 100;
       _clock += 60'000;
       auto const kind   = kinds.contains(key) ? kinds.at(key) : std::string{"run-idle"};
@@ -117,10 +117,10 @@ public:
                             R"("kind":"{}","reply":{},"descendants":{},"watch":{{"statuses":["working","done"]}}}})",
                             text(input, "turn_id"), started, _clock, kind, glz::write_json(reply).value_or("\"\""), listed));
     }
-    if (type == "prompter.await_quiet@1") {
+    if (type == "impulsor.await_quiet@1") {
       return ok(R"({"outcome":"ok"})");
     }
-    if (type == "prompter.precondition@1") {
+    if (type == "impulsor.precondition@1") {
       return ok(std::format(R"({{"outcome":"{}","reason":"the latest run didn't pass"}})", precondition_outcome));
     }
     return ok(R"({"outcome":"driver_error","reason":"unscripted activity"})");
@@ -202,7 +202,7 @@ public:
 
 auto extra_descriptor(std::string name) -> engine::extension::activity_descriptor {
   return engine::extension::activity_descriptor{
-      .namespace_               = "prompter",
+      .namespace_               = "impulsor",
       .name_                    = std::move(name),
       .contract_version_        = 1,
       .input_schema_digest_     = std::string(64, '0'),
@@ -358,7 +358,7 @@ TEST_CASE("a bundle carries the library and the scenario, and the engine install
   CHECK(manifest->engine_version_ == scenario::engine_version);
 
   auto const root    = std::filesystem::temp_directory_path() /
-                       std::format("prompter-bundles-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+                       std::format("impulsor-bundles-{}", std::chrono::steady_clock::now().time_since_epoch().count());
   auto const written = scenario::write(built, root);
   REQUIRE(written.has_value());
   CHECK(written->filename() == "t071-probe");

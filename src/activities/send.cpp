@@ -1,24 +1,24 @@
 /**
  * @file
- * @brief Implements `prompter.send`: wait for the window to open and the chat to be idle, send, and confirm the new
+ * @brief Implements `impulsor.send`: wait for the window to open and the chat to be idle, send, and confirm the new
  * turn in the host log (R10, R11); on the first send, check host identity and the opening context (R12, R20, R21).
- * @see prompter.activities
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
-import prompter.backend;
-import prompter.host.claude;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.claude;
+import impulsor.host.codex;
 import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace prompter::activities {
+namespace impulsor::activities {
 
 struct host_require {
   std::optional<std::string> source_;
@@ -89,32 +89,32 @@ struct send_result {
   std::optional<std::string>         capture_;
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::host_require> : prompter::activities::underscore_keys<prompter::activities::host_require> {
+struct glz::meta<impulsor::activities::host_require> : impulsor::activities::underscore_keys<impulsor::activities::host_require> {
 };
 template <>
-struct glz::meta<prompter::activities::isolation_rules>
-    : prompter::activities::underscore_keys<prompter::activities::isolation_rules> {};
+struct glz::meta<impulsor::activities::isolation_rules>
+    : impulsor::activities::underscore_keys<impulsor::activities::isolation_rules> {};
 template <>
-struct glz::meta<prompter::activities::send_input> : prompter::activities::underscore_keys<prompter::activities::send_input> {};
+struct glz::meta<impulsor::activities::send_input> : impulsor::activities::underscore_keys<impulsor::activities::send_input> {};
 template <>
-struct glz::meta<prompter::activities::window_record>
-    : prompter::activities::underscore_keys<prompter::activities::window_record> {};
+struct glz::meta<impulsor::activities::window_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::window_record> {};
 template <>
-struct glz::meta<prompter::activities::disagreement_record>
-    : prompter::activities::underscore_keys<prompter::activities::disagreement_record> {};
+struct glz::meta<impulsor::activities::disagreement_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::disagreement_record> {};
 template <>
-struct glz::meta<prompter::activities::identity_record>
-    : prompter::activities::underscore_keys<prompter::activities::identity_record> {};
+struct glz::meta<impulsor::activities::identity_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::identity_record> {};
 template <>
-struct glz::meta<prompter::activities::opening_record>
-    : prompter::activities::underscore_keys<prompter::activities::opening_record> {};
+struct glz::meta<impulsor::activities::opening_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::opening_record> {};
 template <>
-struct glz::meta<prompter::activities::send_result> : prompter::activities::underscore_keys<prompter::activities::send_result> {};
+struct glz::meta<impulsor::activities::send_result> : impulsor::activities::underscore_keys<impulsor::activities::send_result> {};
 
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 namespace codex = host::codex;
@@ -378,7 +378,7 @@ public:
       _result.window_ = window_record{.not_before_ms_ = epoch_ms(_not_before), .deadline_ms_ = epoch_ms(_deadline)};
       _started        = true;
       if (_deadline < _not_before) {
-        return step{.done_ = invalid_input("prompter.send input: the deadline is before not_before"), .wait_ = {}};
+        return step{.done_ = invalid_input("impulsor.send input: the deadline is before not_before"), .wait_ = {}};
       }
     }
     switch (_phase) {
@@ -592,7 +592,7 @@ public:
       _result.window_ = window_record{.not_before_ms_ = epoch_ms(_not_before), .deadline_ms_ = epoch_ms(_deadline)};
       _started        = true;
       if (_deadline < _not_before) {
-        return step{.done_ = invalid_input("prompter.send input: the deadline is before not_before"), .wait_ = {}};
+        return step{.done_ = invalid_input("impulsor.send input: the deadline is before not_before"), .wait_ = {}};
       }
       if (_input.isolation_ && !_input.isolation_->absent_.empty()) {
         return finish(outcome::driver_error, "isolation checks of the opening context aren't built for Claude Code yet");
@@ -615,10 +615,10 @@ public:
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation> {
   auto input = read_input<send_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.send input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.send input: {}", input.error()));
   }
   if (input->pane_id_.empty() || input->thread_id_.empty() || input->text_.empty()) {
-    return std::make_unique<refused>("prompter.send input: pane_id, thread_id and text are required");
+    return std::make_unique<refused>("impulsor.send input: pane_id, thread_id and text are required");
   }
   if (input->claude_) {
     return std::make_unique<claude_send_operation>(std::move(*input), with, std::move(hooks));
@@ -626,5 +626,5 @@ auto start_send(request call, services& with, evidence_hooks hooks) -> std::uniq
   return std::make_unique<send_operation>(std::move(*input), with, std::move(hooks));
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

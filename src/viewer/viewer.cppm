@@ -2,21 +2,21 @@
 /// @brief The run viewer (design 3.10): runs at a glance, and one run as lanes per chat, with the window of the step
 /// it waits on and the operator's notes, live or replayed step by step.
 ///
-/// It only reads: prompter's tables and the engine's history, through the same export a grader reads
-/// (`prompter.evidence`), so the viewer never shows what the export wouldn't. FTXUI draws it; the drawing functions
-/// here return text at a fixed size, for `prompter view --once` and the tests, and `interactive` runs the full-screen
+/// It only reads: impulsor's tables and the engine's history, through the same export a grader reads
+/// (`impulsor.evidence`), so the viewer never shows what the export wouldn't. FTXUI draws it; the drawing functions
+/// here return text at a fixed size, for `impulsor view --once` and the tests, and `interactive` runs the full-screen
 /// loop.
-export module prompter.viewer;
+export module impulsor.viewer;
 
 import centurion.engine.store;
-import prompter.store;
+import impulsor.store;
 import std;
 
-namespace prompter::viewer {
+namespace impulsor::viewer {
 
 /// One run in the overview.
 export struct run_row {
-  store::run_record record_; ///< Prompter's record of it.
+  store::run_record record_; ///< Impulsor's record of it.
   std::string       status_; ///< The engine's status: `waiting_activity`, `completed`, `failed`, ...
 };
 
@@ -35,7 +35,7 @@ export struct step_row {
 /// The step a run waits on, and its window.
 export struct pending_step {
   std::string                 step_;            ///< The step ID.
-  std::string                 activity_;        ///< Such as `prompter.send@1`.
+  std::string                 activity_;        ///< Such as `impulsor.send@1`.
   std::optional<std::string>  chat_{};          ///< Its chat.
   std::optional<std::int64_t> not_before_ms_{}; ///< The window opens.
   std::optional<std::int64_t> deadline_ms_{};   ///< The window closes.
@@ -54,7 +54,7 @@ export struct run_detail {
 };
 
 /// Reads the latest runs, newest first.
-/// @param tables Prompter's tables.
+/// @param tables Impulsor's tables.
 /// @param workflows The engine's runs.
 /// @param limit How many.
 /// @return The rows, or why they can't be read.
@@ -64,7 +64,7 @@ export auto load_runs(store::tables const& tables, centurion::engine::store::wor
 /// Reads one run.
 /// @param workflows The engine's runs and history.
 /// @param activities The engine's activities.
-/// @param tables Prompter's tables.
+/// @param tables Impulsor's tables.
 /// @param run_id The run.
 /// @return The run, or why it can't be read.
 export auto load_run(centurion::engine::store::workflow_repository const& workflows,
@@ -103,4 +103,4 @@ export struct sources {
 /// @return The exit code.
 export auto interactive(sources const& from, std::optional<std::string> run) -> int;
 
-} // namespace prompter::viewer
+} // namespace impulsor::viewer

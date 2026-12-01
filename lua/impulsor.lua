@@ -1,4 +1,4 @@
--- The prompter scenario library (docs/scenario-api.md). The bundle builder puts it in front of every scenario, so the
+-- The impulsor scenario library (docs/scenario-api.md). The bundle builder puts it in front of every scenario, so the
 -- frozen source holds everything a run executes. It needs the engine's `lua-5.5-v5` surface (string, table, math,
 -- json, regex).
 --
@@ -11,14 +11,14 @@
 
 -- ---- Configuration ------------------------------------------------------------------------------------------------
 
-local prompter_config
+local impulsor_config
 
 -- The run input, decoded once: the scenario's configuration (docs/scenario-api.md, "Configuration").
 local function config()
-  if prompter_config == nil then
-    prompter_config = json.decode(workflow.input())
+  if impulsor_config == nil then
+    impulsor_config = json.decode(workflow.input())
   end
-  return prompter_config
+  return impulsor_config
 end
 
 -- Whether a decoded JSON value is present: neither missing nor `null`.
@@ -51,14 +51,14 @@ local send_window = dur("30s")
 -- ---- Activities and stops -----------------------------------------------------------------------------------------
 
 local function call(key, name, input)
-  return json.decode(workflow.activity(key, "prompter." .. name .. "@1", json.encode(input)))
+  return json.decode(workflow.activity(key, "impulsor." .. name .. "@1", json.encode(input)))
 end
 
 -- Ends the run with a structured failure: `{"outcome": ..., "reason": ...}`. `outcome` is `needs_session`,
 -- `blocked` or `driver_error`. A run has one stop, so its key is `stop`.
 local function stop(outcome, reason, detail)
-  workflow.activity("stop", "prompter.stop@1", json.encode({ outcome = outcome, reason = reason, detail = detail }))
-  error("prompter.stop returned, which it never does", 0)
+  workflow.activity("stop", "impulsor.stop@1", json.encode({ outcome = outcome, reason = reason, detail = detail }))
+  error("impulsor.stop returned, which it never does", 0)
 end
 
 -- The run outcome an activity's outcome stops with (design 3.5).
@@ -341,4 +341,4 @@ local function continue_while_running(c, text, opts)
   return ended
 end
 
--- ---- End of the prompter library; the scenario follows. ----------------------------------------------------------
+-- ---- End of the impulsor library; the scenario follows. ----------------------------------------------------------

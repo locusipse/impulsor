@@ -1,26 +1,26 @@
 /// @file
-/// @brief Assembles the `prompter` command tree: `version`, `run`, `doctor` and `release` (design 3.11).
+/// @brief Assembles the `impulsor` command tree: `version`, `run`, `doctor` and `release` (design 3.11).
 ///
-/// `run` builds a scenario's bundle source from the embedded library, starts it as an engine run with the prompter
-/// activities registered over the terminal backend, waits for it, records it in prompter's tables, and exits with
+/// `run` builds a scenario's bundle source from the embedded library, starts it as an engine run with the impulsor
+/// activities registered over the terminal backend, waits for it, records it in impulsor's tables, and exits with
 /// its outcome's code (design 3.5). What the commands act on comes from an `environment`, so the tests drive them over
 /// the fake backend.
-export module prompter.cmd.prompter.application;
+export module impulsor.cmd.impulsor.application;
 
 import std;
 import centurion.engine.cli;
 import centurion.engine.store;
-import prompter.activities;
-import prompter.backend;
-import prompter.store;
+import impulsor.activities;
+import impulsor.backend;
+import impulsor.store;
 
-namespace prompter::cmd::prompter {
+namespace impulsor::cmd::impulsor {
 
 /// The Lua host surface scenarios are written against: the engine's safe standard library, `json` and `regex`
 /// (engine gap G1, ADR-0007 and ADR-0008).
 export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 
-/// Returns herdr-prompter's release version.
+/// Returns planar-impulsor's release version.
 /// @return `major.minor.patch`, from the top-level `project(VERSION)`.
 export auto version() -> std::string_view;
 
@@ -34,11 +34,11 @@ export struct environment {
   std::optional<std::chrono::seconds> sessions_max_age_{std::chrono::hours{48}};
   /// The activities' delays and bounds.
   activities::timing timing_{};
-  /// The default database: `$PROMPTER_DATABASE`, else `prompter.db` in the data folder. Empty: `prompter.db` here.
+  /// The default database: `$IMPULSOR_DATABASE`, else `impulsor.db` in the data folder. Empty: `impulsor.db` here.
   std::filesystem::path database_{};
-  /// The data folder `setup` creates: `$XDG_DATA_HOME/herdr-prompter` or `~/.local/share/herdr-prompter`.
+  /// The data folder `setup` creates: `$XDG_DATA_HOME/planar-impulsor` or `~/.local/share/planar-impulsor`.
   std::filesystem::path data_dir_{};
-  /// Where `setup` links `prompter`: `$XDG_BIN_HOME` or `~/.local/bin`.
+  /// Where `setup` links `impulsor`: `$XDG_BIN_HOME` or `~/.local/bin`.
   std::filesystem::path bin_dir_{};
   /// This binary's own path, for `setup`.
   std::function<std::optional<std::filesystem::path>()> executable_{};
@@ -73,4 +73,4 @@ export auto fill_placeholders(std::string_view text, std::map<std::string, std::
 export auto make_application(environment env = production_environment())
     -> std::expected<centurion::engine::cli::application, std::string>;
 
-} // namespace prompter::cmd::prompter
+} // namespace impulsor::cmd::impulsor

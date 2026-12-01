@@ -1,14 +1,14 @@
 /**
  * @file
  * @brief Implements turn kinds, send outcomes and host question records (R1, R3, R18, R19).
- * @see prompter.host.codex
+ * @see impulsor.host.codex
  */
-module prompter.host.codex;
+module impulsor.host.codex;
 
 import std;
 
 /// @cond internal
-namespace prompter::host::codex {
+namespace impulsor::host::codex {
 namespace {
 
 auto at_or_after(record const& entry, std::optional<timestamp> since) -> bool {
@@ -140,5 +140,5 @@ auto classify_turn(session_index& index, std::string_view thread_id, turn const&
   return {kind, std::move(children)};
 }
 
-} // namespace prompter::host::codex
+} // namespace impulsor::host::codex
 /// @endcond

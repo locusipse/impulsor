@@ -1,9 +1,9 @@
 /// @file
-/// @brief The prompter activities: launch a chat, send to it, wait for a turn, and capture it (design 3.2).
+/// @brief The impulsor activities: launch a chat, send to it, wait for a turn, and capture it (design 3.2).
 ///
-/// Each activity is registered with the engine's extension registry under the `prompter` namespace, with a frozen
+/// Each activity is registered with the engine's extension registry under the `impulsor` namespace, with a frozen
 /// contract: an effect class, input and result schema digests and the capabilities it needs. A scenario calls one as
-/// `workflow.activity(step, "prompter.send@1", input)`.
+/// `workflow.activity(step, "impulsor.send@1", input)`.
 ///
 /// An activity is an `operation`: a state machine whose `advance` does one short round of backend and host reads,
 /// then either finishes or asks to be called again after a delay. The engine adapter sleeps between rounds on its
@@ -14,29 +14,29 @@
 /// activity with outcome `blocked` before anything more is sent. Expected stops (`blocked`, `missed_window`,
 /// `steered`, `driver_error`, `needs_session`) are successful results carrying the evidence; the scenario library
 /// turns them into the run's outcome. Only malformed input fails the activity itself.
-export module prompter.activities;
+export module impulsor.activities;
 
 import centurion.engine.activity;
 import centurion.engine.async;
 import centurion.engine.extension;
 import centurion.engine.store;
-import prompter.backend;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.codex;
 import std;
 
-namespace prompter::activities {
+namespace impulsor::activities {
 
-/// The namespace every prompter activity is registered under.
-export inline constexpr std::string_view activity_namespace = "prompter";
+/// The namespace every impulsor activity is registered under.
+export inline constexpr std::string_view activity_namespace = "impulsor";
 
 /// The contract version of every activity in this build.
 export inline constexpr std::uint32_t contract_version = 1;
 
 /// The capability to drive the terminal: open tabs, type into panes, read screens.
-export inline constexpr std::string_view terminal_capability = "prompter.terminal";
+export inline constexpr std::string_view terminal_capability = "impulsor.terminal";
 
 /// The capability to read the host's session files (Codex rollouts).
-export inline constexpr std::string_view host_capability = "prompter.host.codex";
+export inline constexpr std::string_view host_capability = "impulsor.host.codex";
 
 /// The activities.
 export enum class kind : std::uint8_t {
@@ -59,9 +59,9 @@ export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::awa
 /// @return Its name.
 export auto to_string(kind which) noexcept -> std::string_view;
 
-/// Returns the name a scenario calls an activity by, such as `prompter.send@1`.
+/// Returns the name a scenario calls an activity by, such as `impulsor.send@1`.
 /// @param which The activity.
-/// @return `prompter.<name>@<contract_version>`.
+/// @return `impulsor.<name>@<contract_version>`.
 export auto qualified_name(kind which) -> std::string;
 
 /// Returns the JSON Schema of an activity's input; its digest is part of the frozen contract.
@@ -143,9 +143,9 @@ export struct services {
       latest_run_{};
   /// Claude Code chats (design 3.4): where each chat's hook settings file and spool are written.
   std::filesystem::path claude_dir_{};
-  /// The command a Claude hook runs, up to `--spool`, such as `'/path/prompter' claude-hook`.
+  /// The command a Claude hook runs, up to `--spool`, such as `'/path/impulsor' claude-hook`.
   std::string claude_hook_command_{};
-  /// Each run's workspace, created at its first launch. Held in memory until the prompter tables arrive (G6).
+  /// Each run's workspace, created at its first launch. Held in memory until the impulsor tables arrive (G6).
   std::map<std::string, std::string, std::less<>> workspaces_{};
   /// Where a send records its intent and outcome as effect evidence; none in unit tests.
   centurion::engine::store::activity_repository* evidence_{};
@@ -296,4 +296,4 @@ public:
 };
 /// @endcond
 
-} // namespace prompter::activities
+} // namespace impulsor::activities

@@ -1,21 +1,21 @@
 /**
  * @file
- * @brief Implements `prompter.capture`: a chat's screen, agent status and processes, read once.
- * @see prompter.activities
+ * @brief Implements `impulsor.capture`: a chat's screen, agent status and processes, read once.
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
-import prompter.backend;
+import impulsor.backend;
 import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace prompter::activities {
+namespace impulsor::activities {
 
 struct capture_input {
   std::string                  pane_id_;
@@ -42,19 +42,19 @@ struct capture_result {
   std::vector<process_entry>   foreground_;
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::capture_input>
-    : prompter::activities::underscore_keys<prompter::activities::capture_input> {};
+struct glz::meta<impulsor::activities::capture_input>
+    : impulsor::activities::underscore_keys<impulsor::activities::capture_input> {};
 template <>
-struct glz::meta<prompter::activities::process_entry>
-    : prompter::activities::underscore_keys<prompter::activities::process_entry> {};
+struct glz::meta<impulsor::activities::process_entry>
+    : impulsor::activities::underscore_keys<impulsor::activities::process_entry> {};
 template <>
-struct glz::meta<prompter::activities::capture_result>
-    : prompter::activities::underscore_keys<prompter::activities::capture_result> {};
+struct glz::meta<impulsor::activities::capture_result>
+    : impulsor::activities::underscore_keys<impulsor::activities::capture_result> {};
 
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 class capture_operation final : public operation {
@@ -116,13 +116,13 @@ public:
 auto start_capture(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<capture_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.capture input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.capture input: {}", input.error()));
   }
   if (input->pane_id_.empty()) {
-    return std::make_unique<refused>("prompter.capture input: pane_id is required");
+    return std::make_unique<refused>("impulsor.capture input: pane_id is required");
   }
   return std::make_unique<capture_operation>(std::move(*input), with);
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

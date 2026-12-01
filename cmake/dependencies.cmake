@@ -57,19 +57,19 @@ if(zstd_ADDED)
       common/zstd_common.c decompress/huf_decompress.c decompress/zstd_ddict.c decompress/zstd_decompress.c
       decompress/zstd_decompress_block.c)
   list(TRANSFORM _hp_zstd_sources PREPEND "${zstd_SOURCE_DIR}/lib/")
-  add_library(herdr_prompter_zstd STATIC ${_hp_zstd_sources})
-  set_target_properties(herdr_prompter_zstd PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
-  target_compile_definitions(herdr_prompter_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 XXH_NAMESPACE=ZSTD_)
+  add_library(planar_impulsor_zstd STATIC ${_hp_zstd_sources})
+  set_target_properties(planar_impulsor_zstd PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+  target_compile_definitions(planar_impulsor_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 XXH_NAMESPACE=ZSTD_)
   # Third-party code: its warnings are upstream's to fix.
-  target_compile_options(herdr_prompter_zstd PRIVATE -w)
-  target_include_directories(herdr_prompter_zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
-  add_library(zstd::zstd ALIAS herdr_prompter_zstd)
+  target_compile_options(planar_impulsor_zstd PRIVATE -w)
+  target_include_directories(planar_impulsor_zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
+  add_library(zstd::zstd ALIAS planar_impulsor_zstd)
 endif()
 if(NOT TARGET zstd::zstd)
   message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
 endif()
 
-# FTXUI: the terminal UI of `prompter view` (design 3.10; the owner chose FTXUI over a Rust viewer).
+# FTXUI: the terminal UI of `impulsor view` (design 3.10; the owner chose FTXUI over a Rust viewer).
 CPMAddPackage(
   NAME ftxui
   VERSION 7.0.3

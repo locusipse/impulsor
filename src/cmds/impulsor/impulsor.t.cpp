@@ -1,29 +1,29 @@
-// The prompter binary's commands. `run` is exercised end to end: real activities over the fake backend, a synthetic
-// Codex rollout, the engine runtime and prompter's tables, with outcomes as exit codes (design 3.5, R8, R13, R22).
+// The impulsor binary's commands. `run` is exercised end to end: real activities over the fake backend, a synthetic
+// Codex rollout, the engine runtime and impulsor's tables, with outcomes as exit codes (design 3.5, R8, R13, R22).
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
 import centurion.engine.runtime;
 import centurion.engine.store;
 import centurion.engine.workflow;
-import prompter.backend;
-import prompter.host.claude;
-import prompter.cmd.prompter.application;
-import prompter.store;
+import impulsor.backend;
+import impulsor.host.claude;
+import impulsor.cmd.impulsor.application;
+import impulsor.store;
 import std;
 
 namespace {
 
-namespace app     = prompter::cmd::prompter;
+namespace app     = impulsor::cmd::impulsor;
 namespace rt      = centurion::engine::runtime;
-namespace backend = prompter::backend;
-namespace store   = prompter::store;
+namespace backend = impulsor::backend;
+namespace store   = impulsor::store;
 namespace engine  = centurion::engine::store;
 
 auto run_app(app::environment env, std::vector<std::string> words) -> std::tuple<int, std::string, std::string> {
   auto application = app::make_application(std::move(env));
   REQUIRE(application.has_value());
-  auto argv = std::vector<char const*>{"prompter"};
+  auto argv = std::vector<char const*>{"impulsor"};
   for (auto const& word : words) {
     argv.push_back(word.c_str());
   }
@@ -53,7 +53,7 @@ public:
 
   workspace()
       : _root(std::filesystem::temp_directory_path() /
-              std::format("prompter-app-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
+              std::format("impulsor-app-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
     std::filesystem::create_directories(_root / "e2e");
     std::filesystem::create_directories(_root / "sessions" / "2026" / "11" / "29");
     write("e2e/config.json",
@@ -92,7 +92,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
     return (_root / relative).string();
   }
   [[nodiscard]] auto database() const -> std::string {
-    return path("prompter.db");
+    return path("impulsor.db");
   }
 
   [[nodiscard]] auto environment() const -> app::environment {
@@ -161,15 +161,15 @@ auto failed_with(std::string error_json) -> engine::workflow_run {
 
 } // namespace
 
-TEST_CASE("prompter version names this build and the engine it links", "[prompter][version]") {
+TEST_CASE("impulsor version names this build and the engine it links", "[impulsor][version]") {
   auto const [code, out, err] = run_app(app::environment{}, {"version"});
   CHECK(code == 0);
-  CHECK(out.starts_with(std::format("prompter {}\n", app::version())));
+  CHECK(out.starts_with(std::format("impulsor {}\n", app::version())));
   CHECK(out.contains("\ncenturion-engine "));
   CHECK(out.contains(std::format("\nscenarios {}\n", app::scenario_engine_version)));
 }
 
-TEST_CASE("the linked engine serves the scenario surface, with json and regex", "[prompter][engine]") {
+TEST_CASE("the linked engine serves the scenario surface, with json and regex", "[impulsor][engine]") {
   auto host = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = ":memory:"}});
   REQUIRE(host.has_value());
   auto const checked = rt::check_script(*host,
@@ -181,7 +181,7 @@ workflow.complete(json.encode({found = regex.find(input.text, "b+") ~= nil, keys
   CHECK(checked->result_json_ == R"({"found":true,"keys":[2,1]})");
 }
 
-TEST_CASE("a run's outcome comes from its engine record (design 3.5)", "[prompter][outcome]") {
+TEST_CASE("a run's outcome comes from its engine record (design 3.5)", "[impulsor][outcome]") {
   auto completed         = engine::workflow_run{};
   completed.status_      = engine::run_status::completed;
   completed.result_json_ = R"({"outcome":"completed"})";
@@ -202,7 +202,7 @@ TEST_CASE("a run's outcome comes from its engine record (design 3.5)", "[prompte
   CHECK(app::run_outcome(diverged).first == store::outcome::nondeterministic);
 }
 
-TEST_CASE("configuration placeholders come from --set, then the environment, escaped for JSON", "[prompter][config]") {
+TEST_CASE("configuration placeholders come from --set, then the environment, escaped for JSON", "[impulsor][config]") {
   auto const env = [](std::string_view name) -> std::optional<std::string> {
     return name == "HOME_DIR" ? std::optional<std::string>{"/home/x"} : std::nullopt;
   };
@@ -214,7 +214,7 @@ TEST_CASE("configuration placeholders come from --set, then the environment, esc
   CHECK(missing.error() == "NOPE");
 }
 
-TEST_CASE("prompter run drives a scenario on the fake backend, records it, and exits with its outcome", "[prompter][run]") {
+TEST_CASE("impulsor run drives a scenario on the fake backend, records it, and exits with its outcome", "[impulsor][run]") {
   auto const space = workspace{};
   // Run 1 opens workspace w1 and the chat's tab, pane p2.
   space.ready_chat("p2");
@@ -255,7 +255,7 @@ TEST_CASE("prompter run drives a scenario on the fake backend, records it, and e
   CHECK(revoked_out.contains("needs_session: pre.e2e/first: needs_session: the latest run of e2e/first"));
 }
 
-TEST_CASE("a fixture held by another campaign isn't run until that campaign is released (R13)", "[prompter][run]") {
+TEST_CASE("a fixture held by another campaign isn't run until that campaign is released (R13)", "[impulsor][run]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   REQUIRE(std::get<0>(space.run("e2e/first.lua", "c1")) == 0);
@@ -274,7 +274,7 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
   CHECK(after_out.contains("no run of e2e/first in campaign c2"));
 }
 
-TEST_CASE("prompter run refuses a configuration with a placeholder it can't fill", "[prompter][run]") {
+TEST_CASE("impulsor run refuses a configuration with a placeholder it can't fill", "[impulsor][run]") {
   auto const space = workspace{};
   auto const [code, out, err] =
       run_app(space.environment(), {"--database", space.database(), "run", space.path("e2e/first.lua")});
@@ -282,7 +282,7 @@ TEST_CASE("prompter run refuses a configuration with a placeholder it can't fill
   CHECK(err.contains("needs CAMPAIGN"));
 }
 
-TEST_CASE("prompter doctor checks the engine, the tables, the backend and the sessions folder", "[prompter][doctor]") {
+TEST_CASE("impulsor doctor checks the engine, the tables, the backend and the sessions folder", "[impulsor][doctor]") {
   auto const space            = workspace{};
   auto const [code, out, err] = run_app(space.environment(), {"--database", space.database(), "doctor"});
   INFO(out);
@@ -333,7 +333,7 @@ auto run_id_of(std::string const& out) -> std::string {
 
 } // namespace
 
-TEST_CASE("prompter export gives a grader the header and every step in the envelope, with notes (R14)", "[prompter][export]") {
+TEST_CASE("impulsor export gives a grader the header and every step in the envelope, with notes (R14)", "[impulsor][export]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -394,7 +394,7 @@ TEST_CASE("prompter export gives a grader the header and every step in the envel
   CHECK(field(note, "refs").get_array().front().get_number() == 3.0);
 }
 
-TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[prompter][export]") {
+TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[impulsor][export]") {
   auto const space            = workspace{};
   auto const thread           = space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
@@ -415,7 +415,7 @@ TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6
   CHECK(field(*sent, "excluded").get_boolean());
 }
 
-TEST_CASE("exporting a run that doesn't exist is a driver error", "[prompter][export]") {
+TEST_CASE("exporting a run that doesn't exist is a driver error", "[impulsor][export]") {
   auto const space = workspace{};
   auto const [code, out, err] =
       run_app(space.environment(), {"--database", space.database(), "export", "01a22800-0000-7000-8000-000000000000"});
@@ -424,7 +424,7 @@ TEST_CASE("exporting a run that doesn't exist is a driver error", "[prompter][ex
 }
 
 TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0 (design 3.4)",
-          "[prompter][claude]") {
+          "[impulsor][claude]") {
   auto const space  = workspace{};
   auto       env    = space.environment();
   auto       inputs = std::deque<std::string>{
@@ -452,18 +452,18 @@ TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and 
   CHECK(field(lines[1], "received_at").get_string().ends_with("Z"));
 }
 
-TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on the run's spool", "[prompter][claude]") {
+TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on the run's spool", "[impulsor][claude]") {
   auto const [code, out, err] = run_app(
-      app::environment{}, {"claude-settings", "--spool", "/runs/it's here/spool.jsonl", "--prompter", "/opt/bin/prompter"});
+      app::environment{}, {"claude-settings", "--spool", "/runs/it's here/spool.jsonl", "--impulsor", "/opt/bin/impulsor"});
   REQUIRE(code == 0);
   auto settings = glz::generic{};
   REQUIRE_FALSE(glz::read_json(settings, out));
   auto const& stop = field(field(settings, "hooks"), "Stop").get_array().front();
   CHECK(field(field(stop, "hooks").get_array().front(), "command").get_string() ==
-        R"('/opt/bin/prompter' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
+        R"('/opt/bin/impulsor' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
 }
 
-TEST_CASE("prompter view --once draws the runs, and a run's lanes from its history (design 3.10)", "[prompter][view]") {
+TEST_CASE("impulsor view --once draws the runs, and a run's lanes from its history (design 3.10)", "[impulsor][view]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -490,20 +490,20 @@ TEST_CASE("prompter view --once draws the runs, and a run's lanes from its histo
   CHECK_FALSE(run_out.contains("[completed]"));
 }
 
-TEST_CASE("setup links prompter onto PATH and creates its data folder, never replacing what it didn't make",
-          "[prompter][setup]") {
+TEST_CASE("setup links impulsor onto PATH and creates its data folder, never replacing what it didn't make",
+          "[impulsor][setup]") {
   auto const space   = workspace{};
-  auto const install = std::filesystem::path(space.path("plugin/bin/prompter"));
+  auto const install = std::filesystem::path(space.path("plugin/bin/impulsor"));
   std::filesystem::create_directories(install.parent_path());
   std::ofstream(install) << "binary";
   auto env        = space.environment();
-  env.data_dir_   = space.path("data/herdr-prompter");
+  env.data_dir_   = space.path("data/planar-impulsor");
   env.bin_dir_    = space.path("home-bin");
   env.executable_ = [install] { return std::optional{install}; };
   env.variable_   = [](std::string_view name) -> std::optional<std::string> {
     return name == "PATH" ? std::optional<std::string>{"/usr/bin:/bin"} : std::nullopt;
   };
-  auto const link = env.bin_dir_ / "prompter";
+  auto const link = env.bin_dir_ / "impulsor";
 
   auto const [code, out, err] = run_app(env, {"setup"});
   INFO(out << err);
@@ -515,7 +515,7 @@ TEST_CASE("setup links prompter onto PATH and creates its data folder, never rep
 
   // An older install's link moves to this one; a foreign link or a file stays.
   std::filesystem::remove(link);
-  std::filesystem::create_symlink(space.path("old-plugin/bin/prompter"), link);
+  std::filesystem::create_symlink(space.path("old-plugin/bin/impulsor"), link);
   CHECK(std::get<1>(run_app(env, {"setup"})).contains("(was "));
   CHECK(std::filesystem::read_symlink(link) == install);
   std::filesystem::remove(link);
@@ -527,7 +527,7 @@ TEST_CASE("setup links prompter onto PATH and creates its data folder, never rep
   CHECK(std::get<1>(run_app(env, {"setup"})).contains("isn't a link"));
 }
 
-TEST_CASE("prompter grade reproduces a real run's export, and refuses a tampered one (R14)", "[prompter][grade]") {
+TEST_CASE("impulsor grade reproduces a real run's export, and refuses a tampered one (R14)", "[impulsor][grade]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -568,7 +568,7 @@ class simulated_claude final : public backend::terminal {
   std::size_t           _prompts{};
 
   auto hook(std::string_view body) -> void {
-    auto const line = prompter::host::claude::spool_line(
+    auto const line = impulsor::host::claude::spool_line(
         body, std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
     std::ofstream(_spool, std::ios::binary | std::ios::app) << line.value_or("") << '\n';
   }
@@ -636,7 +636,7 @@ public:
 
 } // namespace
 
-TEST_CASE("prompter run drives a Claude Code chat through its hooks, and the export grades (design 3.4)", "[prompter][claude]") {
+TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the export grades (design 3.4)", "[impulsor][claude]") {
   auto const space = workspace{};
   std::filesystem::create_directories(space.path("claude-e2e"));
   space.write("claude-e2e/config.json",
@@ -658,7 +658,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
       .foreground_ = {backend::process{.pid_ = 7, .name_ = "claude", .argv_ = {"claude"}, .cwd_ = "/FIXTURE"}}});
   auto env           = space.environment();
   env.open_terminal_ = [sim]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return sim; };
-  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/prompter"}; };
+  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/impulsor"}; };
 
   auto const [code, out, err] = run_app(env, {"--database", space.database(), "run", space.path("claude-e2e/hello.lua")});
   INFO(out << err);

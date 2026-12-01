@@ -1,18 +1,18 @@
 /// @file
 /// @brief The terminal backend: workspaces, tabs and panes, prompts, screens, agent status and processes (design 3.3).
 ///
-/// Activities reach the terminal only through `terminal`. `herdr` (prompter.backend.herdr) is the real one; `fake`
+/// Activities reach the terminal only through `terminal`. `herdr` (impulsor.backend.herdr) is the real one; `fake`
 /// here is scripted for tests. `owned` wraps either and refuses to touch anything the run didn't create (handoff
 /// section 9: never touch tabs or workspaces the tool didn't create). Every failure is a value: a backend that
 /// can't be reached or answers wrongly is a `driver_error`, never an exception.
 ///
 /// Nothing here answers anything. A backend sends what an activity asks it to send; deciding never to answer an
 /// approval is the activities' rule, and herdr's `blocked` status is reported here as it is.
-export module prompter.backend;
+export module impulsor.backend;
 
 import std;
 
-namespace prompter::backend {
+namespace impulsor::backend {
 
 /// An agent's status as herdr reports it. Advisory: it lagged the host once, and it reports `done`, not `idle`,
 /// after a turn (design 3.4); the host wins for timing.
@@ -327,4 +327,4 @@ public:
   auto process_info(std::string_view pane_id) -> result<processes> override;
 };
 
-} // namespace prompter::backend
+} // namespace impulsor::backend

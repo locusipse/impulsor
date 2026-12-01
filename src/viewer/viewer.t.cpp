@@ -1,16 +1,16 @@
 // The run viewer's drawing (design 3.10) at a fixed size: the overview, one run's lanes, the countdown of the step it
-// waits on, and replay. Loading from a real run is covered through `prompter view --once` in the command's tests.
+// waits on, and replay. Loading from a real run is covered through `impulsor view --once` in the command's tests.
 #include <catch2/catch_test_macros.hpp>
 
 import centurion.engine.store;
-import prompter.store;
-import prompter.viewer;
+import impulsor.store;
+import impulsor.viewer;
 import std;
 
 namespace {
 
-namespace viewer = prompter::viewer;
-namespace store  = prompter::store;
+namespace viewer = impulsor::viewer;
+namespace store  = impulsor::store;
 
 // The screen without styles: FTXUI's text carries escape sequences around styled cells.
 auto plain(std::string text) -> std::string {
@@ -58,7 +58,7 @@ auto a_run() -> viewer::run_detail {
                       step("C", "C1.turn", "turn_ended", "turn ended pre-yield, 4 tool calls"),
                       step("D", "D1", "sent", "sent; turn td1")};
   detail.pending_  = viewer::pending_step{.step_          = "D1.turn",
-                                          .activity_      = "prompter.await_turn@1",
+                                          .activity_      = "impulsor.await_turn@1",
                                           .chat_          = "D",
                                           .not_before_ms_ = std::nullopt,
                                           .deadline_ms_   = 1'000'042'000};
@@ -84,7 +84,7 @@ TEST_CASE("the overview lists runs with their scenario, campaign and outcome, ne
                                   row("run-1", "t071/probe", store::outcome::completed, "completed"),
                                   row("run-3", "t071/b", std::nullopt, "waiting_activity")};
   auto const screen = plain(viewer::render_overview(rows, 1, 100, 10));
-  CHECK(screen.contains("prompter runs"));
+  CHECK(screen.contains("impulsor runs"));
   CHECK(line_with(screen, "run-2").contains("blocked"));
   CHECK(line_with(screen, "run-1").contains("t071/probe"));
   CHECK(line_with(screen, "run-3").contains("waiting_activity")); // still running: the engine's status
@@ -95,7 +95,7 @@ TEST_CASE("a run is drawn as a lane per chat, with the window of the step it wai
   auto const screen = plain(viewer::render_run(detail, detail.steps_.size(), 1'000'030'000, 120, 16));
   CHECK(screen.contains("t071/cd"));
   CHECK(screen.contains("live"));
-  CHECK(screen.contains("waiting on D1.turn (prompter.await_turn@1, chat D), window closes in 12s"));
+  CHECK(screen.contains("waiting on D1.turn (impulsor.await_turn@1, chat D), window closes in 12s"));
   auto const heads = line_with(screen, " run ");
   CHECK(heads.find(" run ") < heads.find(" C "));
   CHECK(heads.find(" C ") < heads.find(" D "));

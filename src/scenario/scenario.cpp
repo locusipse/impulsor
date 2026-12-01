@@ -1,26 +1,26 @@
 /**
  * @file
  * @brief Implements the embedded library, composition and bundle writing.
- * @see prompter.scenario
+ * @see impulsor.scenario
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.scenario;
+module impulsor.scenario;
 
 import centurion.engine.crypto;
 import std;
 
 /// @cond internal
-namespace prompter::scenario {
+namespace impulsor::scenario {
 namespace {
 
 // #embed is standard C++26; this clang still calls it an extension under -Wpedantic.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc23-extensions"
 constexpr char embedded_library[] = {
-#embed "../../lua/prompter.lua"
+#embed "../../lua/impulsor.lua"
 };
 #pragma clang diagnostic pop
 
@@ -88,5 +88,5 @@ auto write(bundle const& built, std::filesystem::path const& root) -> std::expec
   return directory;
 }
 
-} // namespace prompter::scenario
+} // namespace impulsor::scenario
 /// @endcond

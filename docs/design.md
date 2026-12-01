@@ -1,6 +1,6 @@
 # Design
 
-Status: draft v1. herdr-prompter is built on
+Status: draft v1. planar-impulsor is built on
 [centurion-engine](https://github.com/rdrsss/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine is being
@@ -11,7 +11,7 @@ Sources: the T-071 prototype driver (`herdr_driver.py`), the design
 discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
 design against the finished T-071 run 1, gate reviews 10 to 14 and the
 operator brief through addendum 17 (the report is kept privately with the
-Planar project as `scratch/herdr-prompter-validation.md`; its findings are
+Planar project as `scratch/planar-impulsor-validation.md`; its findings are
 folded into this document and [requirements](requirements.md)).
 
 ## 1. Goals and non-goals
@@ -27,7 +27,8 @@ Goals:
 - **Replayable, gradeable runs.** A run's history is enough to grade it and to
   replay it.
 - **Several runs in parallel** without interference.
-- Usable from scripts and CI, and as a herdr plugin.
+- Usable from scripts and CI. herdr is the terminal backend for now, behind an
+  interface another backend can implement.
 
 Non-goals:
 
@@ -38,23 +39,23 @@ Non-goals:
 
 ## 2. How it fits on the engine
 
-| Concept | In herdr-prompter | In centurion-engine |
+| Concept | In planar-impulsor | In centurion-engine |
 |---|---|---|
-| Scenario | a Lua script using the prompter library | a workflow bundle (frozen source) |
+| Scenario | a Lua script using the impulsor library | a workflow bundle (frozen source) |
 | One scenario execution | a run (one per chat group, e.g. T-071's A, B, CD) | a workflow run |
-| Launch a chat, send a prompt, wait for a turn | prompter activities | activities registered through `extension::registry` |
+| Launch a chat, send a prompt, wait for a turn | impulsor activities | activities registered through `extension::registry` |
 | Timing windows | absolute deadlines computed in Lua from recorded timestamps | plain activity inputs (no engine timers needed, G4) |
 | Stop with an outcome | `stop(outcome, reason)` in the library | a run failure with a structured payload (G7) |
-| Evidence | the run's history, plus prompter observations | `workflow_events`, activity rows and results, `activity_effect_records` |
+| Evidence | the run's history, plus impulsor observations | `workflow_events`, activity rows and results, `activity_effect_records` |
 | Replay, recovery, pause, cancel | provided | provided |
-| CLI | `prompter` = the engine CLI plus prompter commands | `centurion_engine::cli` |
+| CLI | `impulsor` = the engine CLI plus impulsor commands | `centurion_engine::cli` |
 
 ```
  scenario.lua ─(bundle build: library + scenario)─► bundle ─► centurion-workflow run
                                                                  │
-                       workflow.activity("A1", "prompter.send", {...})
+                       workflow.activity("A1", "impulsor.send", {...})
                                                                  ▼
-                                      prompter activity handlers (C++)
+                                      impulsor activity handlers (C++)
                                         │                     │
                                herdr backend           host readers
                           (tabs, prompts, screen)   (Codex rollouts; Claude hooks + transcripts)
@@ -66,7 +67,7 @@ Non-goals:
 
 ### 3.1 Scenarios (Lua)
 
-A scenario is a Lua script that uses the prompter library ([API](scenario-api.md)).
+A scenario is a Lua script that uses the impulsor library ([API](scenario-api.md)).
 At build time the library and the scenario are concatenated into one bundle
 entry (gap G2, option a), so the frozen source contains everything that runs.
 
@@ -82,8 +83,8 @@ The engine's replay rules apply as they are:
 Scenarios need the safe standard-library subset and JSON from engine gap
 **G1** (a new engine version). They target that version.
 
-**As built** (`prompter.scenario`): the library is
-[`lua/prompter.lua`](../lua/prompter.lua), compiled into the binary with
+**As built** (`impulsor.scenario`): the library is
+[`lua/impulsor.lua`](../lua/impulsor.lua), compiled into the binary with
 `#embed`. `compose` puts it in front of a scenario with a separator naming
 the library's SHA-256. `build` and `write` produce the engine's bundle
 directory (`bundle.json` and `main.lua`) on `lua-5.5-v5`, with an input
@@ -94,7 +95,7 @@ A run needs a larger resource budget than the engine's compiled default of
 16 activity attempts and a 30-minute deadline: T-071's B needs 18 attempts
 before any repeat, and real runs wait on agents for longer. Since engine
 ADR-0012, whoever starts a run can set its budget (`runtime::run_budget`,
-up to 65,536 attempts and 24 hours). `prompter run` (C5) will set one for
+up to 65,536 attempts and 24 hours). `impulsor run` (C5) will set one for
 each scenario run. A run that exhausts its budget fails with
 `resource_exhausted` or `run_deadline_exceeded`.
 
@@ -106,19 +107,19 @@ Command keys are the scenario's step IDs.
 
 | Activity | Input | Does | Result | Effect class |
 |---|---|---|---|---|
-| `prompter.precondition` | campaign, scenario, outcome | finds the latest run of that scenario in the campaign | the run found, its outcome, pass or fail | observation |
-| `prompter.launch` | chat label, fixture, launch command, prechecks, host-config checks | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks (with a bounded retry for the `/status` read), and binds the chat to its host thread | pane, pid, argv, thread, the statuses seen while waiting, precheck record (the `/status` lines and booleans, the process set and a snapshot of the registry), host and herdr versions | not idempotent |
-| `prompter.send` | chat, text, `not_before`, `deadline`, host requirements and isolation (first send only) | waits until `not_before`, then for the chat to be idle (`idle` or `done`; see R11), watching for `blocked`; sends if still before `deadline`; confirms a **new turn** by its `turn_id` in the host log. On the first send it also checks host identity and waits for the opening context to check isolation | `sent_at`, `turn_id`, `host_started_at`, the statuses seen before sending, the deadline and margin; on the first send, the host identity and the opening-context check; or `missed_window` / `blocked` / `steered` | not idempotent |
-| `prompter.await_turn` | chat, `turn_id`, classification scope, isolation, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `started_at`, `ended_at`, `turn_id`, `end_type`, `kind`, tool calls, subagents (running, last started), descendants at any depth with their opening-context checks, the full reply and its SHA-256, the statuses seen and the status at the end, the number of screen checks and the last screen hash, unsolicited turns seen | observation (repeatable) |
-| `prompter.await_quiet` | chat, scope, timeout | waits until no subagent in scope is running | when it went quiet, or the ones still running | observation |
-| `prompter.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
-| `prompter.release` | chat | ends a chat's registration after the session has finished with it (the pane is not closed by default) | released at | not idempotent |
+| `impulsor.precondition` | campaign, scenario, outcome | finds the latest run of that scenario in the campaign | the run found, its outcome, pass or fail | observation |
+| `impulsor.launch` | chat label, fixture, launch command, prechecks, host-config checks | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks (with a bounded retry for the `/status` read), and binds the chat to its host thread | pane, pid, argv, thread, the statuses seen while waiting, precheck record (the `/status` lines and booleans, the process set and a snapshot of the registry), host and herdr versions | not idempotent |
+| `impulsor.send` | chat, text, `not_before`, `deadline`, host requirements and isolation (first send only) | waits until `not_before`, then for the chat to be idle (`idle` or `done`; see R11), watching for `blocked`; sends if still before `deadline`; confirms a **new turn** by its `turn_id` in the host log. On the first send it also checks host identity and waits for the opening context to check isolation | `sent_at`, `turn_id`, `host_started_at`, the statuses seen before sending, the deadline and margin; on the first send, the host identity and the opening-context check; or `missed_window` / `blocked` / `steered` | not idempotent |
+| `impulsor.await_turn` | chat, `turn_id`, classification scope, isolation, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `started_at`, `ended_at`, `turn_id`, `end_type`, `kind`, tool calls, subagents (running, last started), descendants at any depth with their opening-context checks, the full reply and its SHA-256, the statuses seen and the status at the end, the number of screen checks and the last screen hash, unsolicited turns seen | observation (repeatable) |
+| `impulsor.await_quiet` | chat, scope, timeout | waits until no subagent in scope is running | when it went quiet, or the ones still running | observation |
+| `impulsor.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
+| `impulsor.release` | chat | ends a chat's registration after the session has finished with it (the pane is not closed by default) | released at | not idempotent |
 
 The effect-class names above are descriptive. Map them to Centurion's
 actual classes during implementation.
 
 **Safety invariant.** While a run is waiting, it is always waiting on a
-prompter activity, and every such activity watches its chat (and, for
+impulsor activity, and every such activity watches its chat (and, for
 `await_turn`, the orchestrator scope) for `blocked`. The only gaps are Lua
 evaluations, which take milliseconds. So nothing goes unwatched, and no
 activity ever sends to a blocked chat (R7).
@@ -129,14 +130,14 @@ so the evidence can show that no overlay was present during a wait.
 
 **Crash safety for sends.** The engine records intent before an effect and
 classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
-`prompter.send` reconciler settles that by checking the host log: did a turn
+`impulsor.send` reconciler settles that by checking the host log: did a turn
 open after the recorded intent? If so, the send happened.
 
-**As built** (`prompter.activities`, contract version 1): `launch`, `send`,
+**As built** (`impulsor.activities`, contract version 1): `launch`, `send`,
 `await_turn` and `capture`, plus two that touch nothing outside the engine:
 `decide`, which records a reply-driven decision (R5), and `stop`
 (section 3.5). The first four are authorized with the capabilities
-`prompter.terminal` (all four) and `prompter.host.codex` (send and
+`impulsor.terminal` (all four) and `impulsor.host.codex` (send and
 await_turn). Effect classes: `launch` is `at_most_once`, `send` is
 `reconcilable`, `await_turn` and `capture` are `pure`. Each activity is a
 state machine that the engine adapter advances on a timer-capable executor,
@@ -155,7 +156,7 @@ under a live fence (engine gap G9).
 
 Not built yet: `precondition`, `await_quiet` and `release`; the precheck's
 process-set and registry checks (R13) and host-configuration checks (R21,
-`codex plugin list`), which need the prompter tables (C5). Until then each
+`codex plugin list`), which need the impulsor tables (C5). Until then each
 run's workspace is held in memory, so a restarted process can't drive the
 panes an earlier one opened.
 
@@ -168,9 +169,9 @@ gets its own **herdr workspace**. Pin and check a minimum herdr version (its
 protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
 later alternatives behind the same interface.
 
-Built as `prompter.backend` (the `terminal` interface, the `owned` guard that
+Built as `impulsor.backend` (the `terminal` interface, the `owned` guard that
 refuses any workspace, tab or pane the run didn't create, and a scripted
-`fake`) and `prompter.backend.herdr`, which speaks herdr's socket API
+`fake`) and `impulsor.backend.herdr`, which speaks herdr's socket API
 directly: one JSON request line per connection on `$HERDR_SOCKET_PATH` or
 `~/.config/herdr/herdr.sock`. It is checked against herdr 0.8.2's schema
 (protocol 20) and refuses another protocol. A chat is launched with
@@ -180,7 +181,7 @@ directly: one JSON request line per connection on `$HERDR_SOCKET_PATH` or
 **Checked live** on 2026-12-01 (herdr 0.8.2, Codex 0.172.0), in a
 throwaway workspace that was closed afterwards. No prompt was sent and
 nothing was answered.
-- One request per connection works, and `prompter doctor` passes the
+- One request per connection works, and `impulsor doctor` passes the
   protocol check.
 - `pane.send_input` with `enter` runs a command in the pane.
 - `pane.process_info` reports each foreground process's cwd on macOS.
@@ -193,7 +194,7 @@ nothing was answered.
   so the parser joins them before comparing paths. The other rows include
   `Account` and `ChatGPT workspace`, which are never kept.
 
-**First live run** (2026-12-01): T-071's probe, run by `prompter run`
+**First live run** (2026-12-01): T-071's probe, run by `impulsor run`
 against a rebuilt fixture, completed in 30 s. The evidence is archived in
 Planar's `scratch-t071-live/after-probe-shakedown-20261201/`, with the
 setup and teardown recorded in its `cleanup.md`. The run showed:
@@ -268,9 +269,9 @@ appending to a per-run spool, optionally reporting to herdr through
 `pane.report_agent`, with the transcript JSONL for anything the hooks don't
 carry. Not verified yet.
 
-**As built** (`prompter.host.claude`, C6):
-- **Hooking a run.** `prompter claude-settings --spool F` prints the
-  test-only settings file. It registers `prompter claude-hook --spool F`
+**As built** (`impulsor.host.claude`, C6):
+- **Hooking a run.** `impulsor claude-settings --spool F` prints the
+  test-only settings file. It registers `impulsor claude-hook --spool F`
   for `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStop`,
   `PermissionRequest`, `Notification` and `SessionEnd`. `claude-hook`
   appends each event, stamped with its arrival time, as one spool line. It
@@ -300,19 +301,19 @@ carry. Not verified yet.
   `.claude/settings.json`.
 - **Claude chats in the activities.** A scenario whose `host.kind` is
   `claude` drives Claude Code chats:
-  - **`prompter.launch`** writes the chat's own hook settings file and
+  - **`impulsor.launch`** writes the chat's own hook settings file and
     spool. They live in a `claude/` folder beside the database, never in
     the fixture. It starts the launch command with `--settings <file>`, and
     waits for herdr to report agent `claude` ready. It then binds the
     session from the `SessionStart` hook, which must report the fixture as
     its cwd. There is no `/status` step.
-  - **`prompter.send`** keeps the Codex window and idle rules; the host is
+  - **`impulsor.send`** keeps the Codex window and idle rules; the host is
     idle once the session's last hook was a `Stop`. A `PermissionRequest`,
     or a `permission_prompt` notification, stops the send as `blocked` with
     host evidence before anything is typed. The send is confirmed by the
     `UserPromptSubmit` carrying the sent text's digest. The turn ID is
     Claude's `prompt_id`, or else the session and the submit time.
-  - **`prompter.await_turn`** ends at the `Stop` after that submit, taking
+  - **`impulsor.await_turn`** ends at the `Stop` after that submit, taking
     the reply from `last_assistant_message`. The turn is `pre-yield` when
     background tasks are still running at the `Stop`, `run-idle`
     otherwise. Tool calls come from the transcript's turn, and subagents
@@ -365,7 +366,7 @@ the scenario's `isolation` rules once it is present.
 ### 3.5 Stops and outcomes
 
 The library's `stop(outcome, reason)` fails the run with a structured
-payload (G7). It calls the `prompter.stop` activity, which always fails with
+payload (G7). It calls the `impulsor.stop` activity, which always fails with
 `{"code": "stopped", "outcome", "reason", "detail"}`, and the engine fails
 the run with that error. A Lua `error()` can't do this: the engine replaces
 its message with a generic one. The stop is in the history like any other
@@ -387,7 +388,7 @@ Stops leave chats running (R8). A stop belongs to one run (R9).
 The engine's history is the record: definition and frozen source, every
 command with its input, every activity result (which carry the host
 observations above), effect-evidence records, and the terminal payload.
-`prompter export <run>` turns it into one JSONL file for graders, with this
+`impulsor export <run>` turns it into one JSONL file for graders, with this
 envelope:
 
 ```json
@@ -412,7 +413,7 @@ envelope:
 - Account fields (`creator_account_id`, `creator_user_id`, the account lines
   of `/status`) are never recorded.
 
-**As built** (`prompter.evidence`, C5b): `prompter export <run> [--out F]`
+**As built** (`impulsor.evidence`, C5b): `impulsor export <run> [--out F]`
 writes the JSONL. The header (`"kind": "header"`, format 1) names:
 - the scenario, campaign, outcome and engine failure;
 - the definition's name, version, source SHA-256 and engine version;
@@ -424,7 +425,7 @@ writes the JSONL. The header (`"kind": "header"`, format 1) names:
 - the excluded threads: those of chats launched with `grade = false`, and
   their subagents and descendants as their turns saw them.
 
-Every engine event follows in the envelope. A prompter activity's
+Every engine event follows in the envelope. A impulsor activity's
 completion or failure becomes one line:
 
 | Activity | `kind` | `author` |
@@ -444,7 +445,7 @@ payload. Lines of an ungraded chat carry `"excluded": true`. Notes come
 last, with `seq: null`. Turn starts and ends aren't split out of the send
 and await results yet.
 
-**Reference grader** (R14): `prompter grade <export.jsonl> [--verbose]` reads
+**Reference grader** (R14): `impulsor grade <export.jsonl> [--verbose]` reads
 the export file and nothing else. It checks:
 - every send: inside its window, and confirmed by a turn the host started
   no earlier than the send;
@@ -462,26 +463,26 @@ exports agreed (80 checks).
 
 ### 3.7 Operator notes
 
-`prompter note --run <id> [--ref <seq>] "text"` writes to a prompter-owned
+`impulsor note --run <id> [--ref <seq>] "text"` writes to a impulsor-owned
 table (G6) that the engine never reads, so notes can't affect control flow
 (R15). Writing a note needs the run token, which the operator holds and the
 driven panes never see. A `self-report` author is reserved for agents that
 narrate themselves later.
 
-**As built:** `prompter note <run> <text> [--ref SEQ] [--author operator|human]`
-writes to `prompter_notes`. The run token isn't built yet: anyone who can
+**As built:** `impulsor note <run> <text> [--ref SEQ] [--author operator|human]`
+writes to `impulsor_notes`. The run token isn't built yet: anyone who can
 write the database file can add a note.
 
 ### 3.8 Parallel runs
 
 - The engine runs several runs at once (bounded concurrency in its supervisor).
-- Prompter tables (G6): chat bindings (run, chat, pane, pid, thread), fixture
+- Impulsor tables (G6): chat bindings (run, chat, pane, pid, thread), fixture
   locks, and the herdr workspace per run.
 - **Process rule** (replaces the prototype's allow-list): every running host
   process belongs to a registered run, and this run's chats are exactly the
   ones it launched (R13). Chats stay registered after their run ends,
   including after `completed`, until they are released
-  (`prompter.release` or `prompter release <run>`), because later runs of the
+  (`impulsor.release` or `impulsor release <run>`), because later runs of the
   same campaign expect earlier chats to keep running.
 - **Preconditions across runs** (R22): a scenario can require that the
   latest run of another scenario in the same campaign ended with a given
@@ -507,17 +508,16 @@ write the database file can add a note.
 
 ### 3.10 Viewer
 
-Reads the engine schema and the prompter tables, never drives a run. It has
+Reads the engine schema and the impulsor tables, never drives a run. It has
 an overview tab of all runs and one tab per run, with a lane per chat, open
 windows with countdowns, repeat counters and notes. It replays finished runs
-from the same data. It ships first as `prompter view`, then as a herdr
-plugin pane. It can be built in C++ (FTXUI, as Centurion's CLI is) or as a
+from the same data. It ships as `impulsor view`. It can be built in C++ (FTXUI, as Centurion's CLI is) or as a
 separate Rust (ratatui) binary, since its only contract is the schema and
 its version.
 
-**As built** (`prompter.viewer`, C7). The owner chose FTXUI in C++ (handoff
+**As built** (`impulsor.viewer`, C7). The owner chose FTXUI in C++ (handoff
 open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
-- **`prompter view`** opens the overview of runs, newest first, with
+- **`impulsor view`** opens the overview of runs, newest first, with
   scenario, campaign, and outcome or engine status. Enter opens a run.
 - **A run view** has one lane for the run and one per chat. Each step and
   note sits in its lane, summarized from the same export a grader reads.
@@ -526,7 +526,7 @@ open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
 - **Replay:** Left and Right step through the history, and End returns to
   live. The screen redraws every second and rereads the database, so
   other processes' runs show as they happen.
-- **`prompter view [run] --once [--width W] [--height H]`** prints one
+- **`impulsor view [run] --once [--width W] [--height H]`** prints one
   screen, for scripts and tests.
 - **Not built yet:**
   - the herdr viewer pane (C8);
@@ -535,87 +535,78 @@ open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
 
 ### 3.11 CLI
 
-`prompter` is the engine CLI with prompter's activities, bundles and
+`impulsor` is the engine CLI with impulsor's activities, bundles and
 commands added:
 
 | Command | Purpose |
 |---|---|
 | everything in `centurion-workflow` (the engine's CLI) | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
-| `prompter doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
-| `prompter run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
-| `prompter note` | add an operator note |
-| `prompter export <run>` | the grader JSONL |
-| `prompter view [run]` | live view or replay |
+| `impulsor doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
+| `impulsor run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
+| `impulsor note` | add an operator note |
+| `impulsor export <run>` | the grader JSONL |
+| `impulsor view [run]` | live view or replay |
 
 **As built** (C5a):
-- **`prompter run <scenario.lua> [--config F] [--set NAME=VALUE,...]
+- **`impulsor run <scenario.lua> [--config F] [--set NAME=VALUE,...]
   [--name N] [--attempts 1000] [--deadline-minutes 360]`** runs a
   scenario. It reads `config.json` beside the scenario unless `--config`
   names another, and fills `${NAME}` from `--set`, then the environment.
   It locks the fixture for the campaign (R13): a fixture held by another
   campaign exits 3. It then starts the composed source as a script run
   with that budget (engine ADR-0012), with the activities over herdr and
-  Codex's sessions. It records the run in prompter's tables, waits for it,
+  Codex's sessions. It records the run in impulsor's tables, waits for it,
   and exits with its outcome's code. It doesn't follow the run live yet,
   and it doesn't install a bundle: the run's frozen source is the composed
   script.
-- **`prompter doctor`** checks:
+- **`impulsor doctor`** checks:
   - that the engine's database opens and serves `lua-5.5-v5`;
-  - prompter's tables and the chats still registered;
+  - impulsor's tables and the chats still registered;
   - herdr's version and protocol;
   - that Codex's sessions folder exists.
 
   Claude and the toolchain aren't checked yet.
-- **`prompter release <campaign>`** unregisters the campaign's chats and
+- **`impulsor release <campaign>`** unregisters the campaign's chats and
   unlocks its fixtures. It closes no panes (R8).
-- **Prompter's tables** (`prompter.store`) are their own migration series
-  in the engine's file (`_prompter_migrations`, engine ADR-0005). They
+- **Impulsor's tables** (`impulsor.store`) are their own migration series
+  in the engine's file (`_impulsor_migrations`, engine ADR-0005). They
   hold runs by campaign and scenario with their outcomes, which
-  `prompter.precondition` reads (R22). They also hold chat bindings, which
-  `prompter.launch` writes, and fixture locks and notes.
-- **`prompter note`** and **`prompter export`** (C5b): sections 3.6 and
+  `impulsor.precondition` reads (R22). They also hold chat bindings, which
+  `impulsor.launch` writes, and fixture locks and notes.
+- **`impulsor note`** and **`impulsor export`** (C5b): sections 3.6 and
   3.7.
 - **Not built yet:** `view`, and the engine's own commands under
-  `prompter`.
+  `impulsor`.
 
 ### 3.12 Packaging
 
-One binary with the engine, the prompter activities, the Lua library and the
-built-in scenarios embedded. It's released as tarballs for macOS and Linux
-(`amd64`/`arm64`) with `checksums.txt`. The herdr plugin manifest's
-`[[build]]` step downloads and verifies the archive for the user's platform
-(the same approach as herdr-workflows), and a `setup` step links `prompter`
-into `~/.local/bin`. The plugin adds a launch action and the viewer pane.
-GitHub releases also serve machines without herdr.
+One binary, `impulsor`, with the engine, the activities and the Lua library
+embedded. It isn't a herdr plugin: herdr is only the terminal backend in
+use today (owner decision, 2026-12-01). It's released as tarballs for macOS
+and Linux (`amd64`/`arm64`) with `checksums.txt`.
 
-**As built** (C8, local parts):
 - **`scripts/release.sh [tag]`** (`make release`) builds the `dist` preset
-  and writes `dist/herdr-prompter_<version>_<os>_<arch>.tar.gz` and its
-  line in `dist/checksums.txt`. The archive holds `bin/prompter`, the
-  licence and the README. It runs the archived binary before it writes the
-  archive.
+  and writes `dist/planar-impulsor_<version>_<os>_<arch>.tar.gz` and its
+  line in `dist/checksums.txt`. The version comes from `project(VERSION)`
+  in CMakeLists.txt, and a given tag must be `v<version>`. The archive
+  holds `bin/impulsor`, the licence and the README. The script runs the
+  archived binary before it writes the archive.
 - **The C++ runtime.** On Linux the `dist` preset links libc++, libc++abi
   and libunwind statically. On macOS that crashes: CoreFoundation loads
   the system's libc++, and two copies free each other's objects. So the
   macOS archive ships LLVM's three dylibs in `lib/`, reached through
   `@executable_path/../lib`, re-signed ad hoc. The binary needs no LLVM
   installed.
-- **`herdr-plugin.toml`** has two `[[build]]` steps: download and verify
-  the archive (`scripts/install-release.sh`, adapted from herdr-workflows),
-  then `bin/prompter setup`. It also has a `doctor` action and a `viewer`
-  pane (`prompter view`). `scripts/check-manifest-version.sh [tag]` is part
-  of `make test-all`.
-- **`prompter setup`** links `prompter` into `$XDG_BIN_HOME` or
-  `~/.local/bin` and creates the data folder. It never replaces a file or
-  link it didn't make. The default database is now `$PROMPTER_DATABASE`,
-  or else `prompter.db` in `$XDG_DATA_HOME/herdr-prompter` or
-  `~/.local/share/herdr-prompter`.
-- **Not done**, because each needs the owner:
+- **`impulsor setup`** links `impulsor` into `$XDG_BIN_HOME` or
+  `~/.local/bin`, and creates the data folder. It never replaces a file or
+  link it didn't make. The default database is `$IMPULSOR_DATABASE`, or
+  else `impulsor.db` in `$XDG_DATA_HOME/planar-impulsor` or
+  `~/.local/share/planar-impulsor`.
+- **Not done, because each needs the owner:**
   - publishing releases;
   - building Linux and amd64 archives, which need those machines (release
     CI was removed with GitHub Actions);
-  - the `herdr-plugin` topic, and making the repository public;
-  - an install in a clean herdr.
+  - making the repository public.
 
 ### 3.13 Campaign setup and teardown
 
@@ -643,12 +634,12 @@ remove one host-config entry, quit a chat and confirm the process is gone),
 not a general shell command, so a scenario's reach stays reviewable.
 
 A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign
-and needs the same isolation check; whether herdr-prompter drives it is
+and needs the same isolation check; whether planar-impulsor drives it is
 open (see [requirements](requirements.md)).
 
 ## 4. Risks
 
-- **The engine extraction comes first.** herdr-prompter needs engine phases
+- **The engine extraction comes first.** planar-impulsor needs engine phases
   P0 to P4 and gap G1 at least. Activities and host readers can be built and
   tested against fakes before then.
 - **herdr churn:** pin a minimum version and keep the backend thin.

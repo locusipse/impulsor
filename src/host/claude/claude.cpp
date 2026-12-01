@@ -2,19 +2,19 @@
  * @file
  * @brief Implements the Claude Code reader: the line tail, hook events and the spool, the settings file, and turns
  * from the transcript.
- * @see prompter.host.claude
+ * @see impulsor.host.claude
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.host.claude;
+module impulsor.host.claude;
 
 import centurion.engine.crypto;
 import std;
 
 /// @cond internal
-namespace prompter::host::claude {
+namespace impulsor::host::claude {
 namespace {
 
 using node = glz::generic;
@@ -314,5 +314,5 @@ auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>
   return turns;
 }
 
-} // namespace prompter::host::claude
+} // namespace impulsor::host::claude
 /// @endcond

@@ -2,18 +2,18 @@
  * @file
  * @brief Implements the reference grader (R14): it reads an export's lines and nothing else, and checks each step's
  * verdict against what the lines themselves record.
- * @see prompter.evidence
+ * @see impulsor.evidence
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.evidence;
+module impulsor.evidence;
 
 import std;
 
 /// @cond internal
-namespace prompter::evidence {
+namespace impulsor::evidence {
 namespace {
 
 using node = glz::generic;
@@ -252,5 +252,5 @@ auto grade(std::span<std::string const> raw) -> std::expected<grade_report, std:
   return report;
 }
 
-} // namespace prompter::evidence
+} // namespace impulsor::evidence
 /// @endcond

@@ -1,4 +1,4 @@
-# herdr-prompter
+# planar-impulsor
 
 Scripted live chats with coding agents (the Codex TUI first) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/rdrsss/centurion-engine).
@@ -14,12 +14,12 @@ like centurion-engine.
 | Requirements R1–R21 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
-| Packaging: the plugin manifest, release archives, install and setup | [herdr-plugin.toml](herdr-plugin.toml), [scripts/release.sh](scripts/release.sh), [design 3.12](docs/design.md#312-packaging) |
-| The run viewer (`prompter view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [design 3.10](docs/design.md#310-viewer) |
+| Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [design 3.12](docs/design.md#312-packaging) |
+| The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [design 3.10](docs/design.md#310-viewer) |
 | The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [design 3.4](docs/design.md#34-host-readers) |
 | The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
-| The scenario library and bundle builder; writing scenarios | [lua/prompter.lua](lua/prompter.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
-| The `prompter` commands (run, doctor, release, note, export, grade), prompter's own tables, the grader export and the reference grader | [src/cmds/prompter/application.cppm](src/cmds/prompter/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [design 3.6](docs/design.md#36-evidence) and [3.11](docs/design.md#311-cli) |
+| The scenario library and bundle builder; writing scenarios | [lua/impulsor.lua](lua/impulsor.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
+| The `impulsor` commands (run, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [design 3.6](docs/design.md#36-evidence) and [3.11](docs/design.md#311-cli) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
@@ -27,14 +27,14 @@ like centurion-engine.
 
 ## Rules
 
-- Named modules and `import std;`. Modules are `prompter.<domain>[.<name>]`,
-  namespaces `prompter::<domain>[::<name>]`.
+- Named modules and `import std;`. Modules are `impulsor.<domain>[.<name>]`,
+  namespaces `impulsor::<domain>[::<name>]`.
 - `snake_case` everywhere; private and protected members take a leading
   underscore; data members of plain structs a trailing one.
 - Every `.cppm` starts with `@file`/`@brief`, and every exported declaration
   has a `///` contract. `make doc-lint` must pass.
-- Create targets only through `herdr_prompter_add_module()` /
-  `herdr_prompter_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
+- Create targets only through `planar_impulsor_add_module()` /
+  `planar_impulsor_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,

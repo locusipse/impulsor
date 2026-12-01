@@ -4,12 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
-import prompter.host.claude;
+import impulsor.host.claude;
 import std;
 
 namespace {
 
-namespace claude = prompter::host::claude;
+namespace claude = impulsor::host::claude;
 
 auto at(std::string_view text) -> claude::timestamp {
   auto const parsed = claude::parse_time(text);
@@ -24,7 +24,7 @@ class temp_file {
 public:
   temp_file()
       : _path(std::filesystem::temp_directory_path() /
-              std::format("prompter-claude-{}.jsonl", std::chrono::steady_clock::now().time_since_epoch().count())) {
+              std::format("impulsor-claude-{}.jsonl", std::chrono::steady_clock::now().time_since_epoch().count())) {
   }
   ~temp_file() {
     auto error = std::error_code{};
@@ -120,7 +120,7 @@ TEST_CASE("a spool line keeps a hook's fields, and only the digest of a prompt",
 }
 
 TEST_CASE("the test settings file registers the hook command for every event the driver reads", "[claude][settings]") {
-  auto const text     = claude::settings_json(R"(/opt/prompter claude-hook --spool "/runs/r 1/spool.jsonl")");
+  auto const text     = claude::settings_json(R"(/opt/impulsor claude-hook --spool "/runs/r 1/spool.jsonl")");
   auto       settings = glz::generic{};
   REQUIRE_FALSE(glz::read_json(settings, text));
   auto const& hooks = settings.get_object().at("hooks").get_object();
@@ -131,7 +131,7 @@ TEST_CASE("the test settings file registers the hook command for every event the
     auto const& handler =
         hooks.at(std::string(name)).get_array().front().get_object().at("hooks").get_array().front().get_object();
     CHECK(handler.at("type").get_string() == "command");
-    CHECK(handler.at("command").get_string() == R"(/opt/prompter claude-hook --spool "/runs/r 1/spool.jsonl")");
+    CHECK(handler.at("command").get_string() == R"(/opt/impulsor claude-hook --spool "/runs/r 1/spool.jsonl")");
   }
 }
 

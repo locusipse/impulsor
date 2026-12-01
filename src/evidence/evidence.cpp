@@ -1,21 +1,21 @@
 /**
  * @file
  * @brief Implements the grader's export: the header, then each engine event and note in the design 3.6 envelope.
- * @see prompter.evidence
+ * @see impulsor.evidence
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.evidence;
+module impulsor.evidence;
 
 import centurion.engine.store;
 import centurion.engine.version;
-import prompter.store;
+import impulsor.store;
 import std;
 
 /// @cond internal
-namespace prompter::evidence {
+namespace impulsor::evidence {
 namespace {
 
 namespace engine = centurion::engine::store;
@@ -54,7 +54,7 @@ auto text_of(glz::generic const& value, std::string_view name) -> std::optional<
   return found != nullptr && found->is_string() ? std::optional{found->get_string()} : std::nullopt;
 }
 
-// Each prompter activity's author and kind in the export (design 3.6): who observed what.
+// Each impulsor activity's author and kind in the export (design 3.6): who observed what.
 struct shape {
   std::string_view author_;
   std::string_view kind_;
@@ -62,14 +62,14 @@ struct shape {
 
 auto shape_of(std::string_view type) -> std::optional<shape> {
   static constexpr auto shapes = std::array{
-      std::pair{std::string_view{"prompter.launch@1"}, shape{"backend:herdr", "chat_launched"}},
-      std::pair{std::string_view{"prompter.send@1"}, shape{"backend:herdr", "sent"}},
-      std::pair{std::string_view{"prompter.await_turn@1"}, shape{"host:codex", "turn_ended"}},
-      std::pair{std::string_view{"prompter.await_quiet@1"}, shape{"host:codex", "quiet"}},
-      std::pair{std::string_view{"prompter.capture@1"}, shape{"backend:herdr", "captured"}},
-      std::pair{std::string_view{"prompter.precondition@1"}, shape{"scenario", "precondition"}},
-      std::pair{std::string_view{"prompter.decide@1"}, shape{"scenario", "decision"}},
-      std::pair{std::string_view{"prompter.stop@1"}, shape{"scenario", "stop"}},
+      std::pair{std::string_view{"impulsor.launch@1"}, shape{"backend:herdr", "chat_launched"}},
+      std::pair{std::string_view{"impulsor.send@1"}, shape{"backend:herdr", "sent"}},
+      std::pair{std::string_view{"impulsor.await_turn@1"}, shape{"host:codex", "turn_ended"}},
+      std::pair{std::string_view{"impulsor.await_quiet@1"}, shape{"host:codex", "quiet"}},
+      std::pair{std::string_view{"impulsor.capture@1"}, shape{"backend:herdr", "captured"}},
+      std::pair{std::string_view{"impulsor.precondition@1"}, shape{"scenario", "precondition"}},
+      std::pair{std::string_view{"impulsor.decide@1"}, shape{"scenario", "decision"}},
+      std::pair{std::string_view{"impulsor.stop@1"}, shape{"scenario", "stop"}},
   };
   for (auto const& [name, known] : shapes) {
     if (name == type) {
@@ -102,7 +102,7 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
       continue;
     }
     auto const result = parse(*activity.result_json_);
-    if (activity.activity_type_ == "prompter.launch@1") {
+    if (activity.activity_type_ == "impulsor.launch@1") {
       auto const label = text_of(result, "label").value_or("");
       if (auto const pane = text_of(result, "pane_id")) {
         found.pane_to_chat.insert_or_assign(*pane, label);
@@ -117,13 +117,13 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
       if (!found.backend_json) {
         found.backend_json = json_of(member(result, "backend"));
       }
-    } else if (activity.activity_type_ == "prompter.send@1" && !found.identity_json) {
+    } else if (activity.activity_type_ == "impulsor.send@1" && !found.identity_json) {
       found.identity_json = json_of(member(result, "identity"));
     }
   }
   // A probe's descendants, as its turns saw them, are excluded with it.
   for (auto const& activity : run_activities) {
-    if (activity.activity_type_ != "prompter.await_turn@1" || !activity.result_json_) {
+    if (activity.activity_type_ != "impulsor.await_turn@1" || !activity.result_json_) {
       continue;
     }
     auto const input = parse(activity.input_json_);
@@ -186,7 +186,7 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
   auto const record = tables.run(run_id);
   auto const notes  = tables.notes(run_id);
   if (!record || !notes) {
-    return std::unexpected(std::string{"cannot read prompter's records of the run"});
+    return std::unexpected(std::string{"cannot read impulsor's records of the run"});
   }
 
   // Every activity the history names, once.
@@ -276,5 +276,5 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
   return lines;
 }
 
-} // namespace prompter::evidence
+} // namespace impulsor::evidence
 /// @endcond

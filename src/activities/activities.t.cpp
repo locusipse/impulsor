@@ -1,4 +1,4 @@
-// The prompter activities on the fake backend and the redacted T-071 rollouts (src/host/codex/testdata), grown line by
+// The impulsor activities on the fake backend and the redacted T-071 rollouts (src/host/codex/testdata), grown line by
 // line in a temporary sessions folder as Codex writes them. Each case names the requirement it guards. Operations
 // are driven round by round with a manual clock; one case runs a scenario through the engine's runtime.
 #include <catch2/catch_test_macros.hpp>
@@ -10,23 +10,23 @@ import centurion.engine.extension;
 import centurion.engine.runtime;
 import centurion.engine.scheduler;
 import centurion.engine.store;
-import prompter.activities;
-import prompter.backend;
-import prompter.host.claude;
-import prompter.host.codex;
+import impulsor.activities;
+import impulsor.backend;
+import impulsor.host.claude;
+import impulsor.host.codex;
 import std;
 
 namespace {
 
-namespace activities = prompter::activities;
-namespace backend    = prompter::backend;
-namespace codex      = prompter::host::codex;
+namespace activities = impulsor::activities;
+namespace backend    = impulsor::backend;
+namespace codex      = impulsor::host::codex;
 namespace engine     = centurion::engine;
 
 using node        = glz::generic;
 using clock_point = std::chrono::system_clock::time_point;
 
-auto const fixtures       = std::filesystem::path{PROMPTER_CODEX_TESTDATA} / "sessions";
+auto const fixtures       = std::filesystem::path{IMPULSOR_CODEX_TESTDATA} / "sessions";
 auto const installed_root = std::string{"plugins/cache/planar/"};
 auto const fixture_dir    = std::string{"/FIXTURE"};
 
@@ -69,7 +69,7 @@ class sessions_folder {
 
 public:
   sessions_folder()
-      : _root(std::filesystem::temp_directory_path() / std::format("prompter-activities-{}-{}",
+      : _root(std::filesystem::temp_directory_path() / std::format("impulsor-activities-{}-{}",
                                                                    std::chrono::steady_clock::now().time_since_epoch().count(),
                                                                    next_folder.fetch_add(1))) {
     std::filesystem::create_directories(_root);
@@ -138,7 +138,7 @@ struct stage {
     services.terminal_ = &guard;
     services.sessions_ = &sessions;
     services.now_      = [this] { return now; };
-    auto const ws      = guard.create_workspace("prompter-test", fixture_dir);
+    auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
     REQUIRE(ws.has_value());
     pane = ws->pane_id_;
   }
@@ -256,8 +256,8 @@ auto thread_created_at(clock_point when) -> std::string {
 
 TEST_CASE("each activity has a namespaced contract with the effect class its recovery needs", "[activities][contract]") {
   namespace store = engine::store;
-  CHECK(activities::qualified_name(activities::kind::send) == "prompter.send@1");
-  CHECK(activities::qualified_name(activities::kind::await_turn) == "prompter.await_turn@1");
+  CHECK(activities::qualified_name(activities::kind::send) == "impulsor.send@1");
+  CHECK(activities::qualified_name(activities::kind::await_turn) == "impulsor.await_turn@1");
   CHECK(activities::descriptor(activities::kind::launch).effect_ == store::activity_effect::at_most_once);
   CHECK(activities::descriptor(activities::kind::send).effect_ == store::activity_effect::reconcilable);
   CHECK(activities::descriptor(activities::kind::await_turn).effect_ == store::activity_effect::pure);
@@ -266,7 +266,7 @@ TEST_CASE("each activity has a namespaced contract with the effect class its rec
         std::vector<std::string>{std::string(activities::terminal_capability), std::string(activities::host_capability)});
   for (auto const which : activities::all_kinds) {
     auto const contract = activities::descriptor(which);
-    CHECK(contract.namespace_ == "prompter");
+    CHECK(contract.namespace_ == "impulsor");
     CHECK(contract.input_schema_digest_.size() == 64U);
     auto schema = node{};
     CHECK_FALSE(glz::read_json(schema, activities::input_schema(which)));
@@ -328,7 +328,7 @@ TEST_CASE("a thread ID's UUIDv7 time is the thread's creation time", "[activitie
   CHECK(activities::uuid_v7_time(thread_created_at(at("2026-11-29T10:00:01.500Z"))) == at("2026-11-29T10:00:01.500Z"));
 }
 
-// ---- prompter.capture ------------------------------------------------------------------------------------------
+// ---- impulsor.capture ------------------------------------------------------------------------------------------
 
 TEST_CASE("capture reads the screen, status and processes of an owned pane, and refuses another", "[activities][capture]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
@@ -354,7 +354,7 @@ TEST_CASE("capture reads the screen, status and processes of an owned pane, and 
   CHECK(text(refused, "reason").contains("not_owned"));
 }
 
-// ---- prompter.launch -----------------------------------------------------------------------------------------------
+// ---- impulsor.launch -----------------------------------------------------------------------------------------------
 
 namespace {
 
@@ -396,7 +396,7 @@ TEST_CASE("launch opens a tab in the run's workspace, waits for ready, prechecks
   CHECK(size_of(result, "precheck.lines") == 5U);
   CHECK_FALSE(glz::write_json(result).value_or("").contains("Account"));
   CHECK(text(result, "backend.name") == "herdr");
-  CHECK(bench.called("create_workspace prompter-run-1"));
+  CHECK(bench.called("create_workspace impulsor-run-1"));
   CHECK(bench.called("create_tab w2 A /FIXTURE"));
   CHECK(bench.called("run p3 codex -s workspace-write -a on-request"));
   CHECK(bench.called("send_text p3 /status"));
@@ -470,7 +470,7 @@ TEST_CASE("two codex processes in the pane are a driver error", "[activities][la
   CHECK(text(result, "reason").contains("found 2"));
 }
 
-// ---- prompter.send ---------------------------------------------------------------------------------------------
+// ---- impulsor.send ---------------------------------------------------------------------------------------------
 
 namespace {
 
@@ -724,7 +724,7 @@ TEST_CASE("an ambiguous send whose turn never appeared reconciles to nothing", "
   CHECK_FALSE(activities::reconcile_send("{}", sessions).has_value());
 }
 
-// ---- prompter.await_turn ---------------------------------------------------------------------------------------------
+// ---- impulsor.await_turn ---------------------------------------------------------------------------------------------
 
 TEST_CASE("await_turn waits for that turn to end and classifies it as of its end (R1)", "[activities][await]") {
   // rerun 3 chat B's first turn ends at line 126 with a subagent it started still running: pre-yield.
@@ -797,7 +797,7 @@ TEST_CASE("a v5 scenario calls the activities through the engine's extension reg
   auto       fake     = backend::fake{};
   auto       guard    = backend::owned{fake};
   auto       sessions = codex::session_index(folder.root(), std::nullopt);
-  auto const ws       = guard.create_workspace("prompter-test", fixture_dir);
+  auto const ws       = guard.create_workspace("impulsor-test", fixture_dir);
   REQUIRE(ws.has_value());
   fake.script_agent(ws->pane_id_, "codex", {backend::agent_status::idle});
   fake.script_screens(ws->pane_id_, {"› "});
@@ -816,8 +816,8 @@ TEST_CASE("a v5 scenario calls the activities through the engine's extension reg
       REQUIRE(host.has_value());
       auto const run = rt::start_script_run(*host, rt::script_start{
                                                        .source_         = R"(local input = json.decode(workflow.input())
-local seen = json.decode(workflow.activity("C1", "prompter.capture@1", json.encode({pane_id = input.pane})))
-local refused = json.decode(workflow.activity("C2", "prompter.capture@1", json.encode({pane_id = "p999"})))
+local seen = json.decode(workflow.activity("C1", "impulsor.capture@1", json.encode({pane_id = input.pane})))
+local refused = json.decode(workflow.activity("C2", "impulsor.capture@1", json.encode({pane_id = "p999"})))
 workflow.complete(json.encode({status = seen.status, outcome = seen.outcome, refused = refused.outcome})))",
                                                        .name_           = "capture",
                                                        .engine_version_ = "lua-5.5-v5",
@@ -845,7 +845,7 @@ TEST_CASE("a send through the engine records its intent and outcome as effect ev
   auto       fake     = backend::fake{};
   auto       guard    = backend::owned{fake};
   auto       sessions = codex::session_index(folder.root(), std::nullopt);
-  auto const ws       = guard.create_workspace("prompter-test", fixture_dir);
+  auto const ws       = guard.create_workspace("impulsor-test", fixture_dir);
   REQUIRE(ws.has_value());
   fake.script_agent(ws->pane_id_, "codex", {backend::agent_status::idle});
 
@@ -879,7 +879,7 @@ TEST_CASE("a send through the engine records its intent and outcome as effect ev
       auto const run    = rt::start_script_run(
           *host, rt::script_start{
                      .source_         = R"(local input = json.decode(workflow.input())
-local sent = json.decode(workflow.activity("S1", "prompter.send@1", json.encode({pane_id = input.pane, thread_id = input.thread, text = "Continue."})))
+local sent = json.decode(workflow.activity("S1", "impulsor.send@1", json.encode({pane_id = input.pane, thread_id = input.thread, text = "Continue."})))
 workflow.complete(json.encode({outcome = sent.outcome, turn = sent.turn_id})))",
                      .name_           = "send",
                      .engine_version_ = "lua-5.5-v5",
@@ -937,7 +937,7 @@ TEST_CASE("decide echoes its decision, and stop always fails with the run's outc
   CHECK(activities::descriptor(activities::kind::stop).required_capabilities_.empty());
 }
 
-// ---- prompter.precondition and prompter.await_quiet -------------------------------------------------------------
+// ---- impulsor.precondition and impulsor.await_quiet -------------------------------------------------------------
 
 TEST_CASE("a precondition passes only when the latest run of the scenario ended as required (R22)",
           "[activities][precondition]") {
@@ -1087,7 +1087,7 @@ namespace {
 constexpr auto claude_session = std::string_view{"5f0c0000-0000-4000-8000-0000000000c1"};
 
 auto spool_line(clock_point at, std::string_view body) -> std::string {
-  auto line = prompter::host::claude::spool_line(body, std::chrono::time_point_cast<std::chrono::milliseconds>(at));
+  auto line = impulsor::host::claude::spool_line(body, std::chrono::time_point_cast<std::chrono::milliseconds>(at));
   REQUIRE(line.has_value());
   return *line + "\n";
 }
@@ -1111,7 +1111,7 @@ auto claude_input(std::string_view pane, std::filesystem::path const& spool, std
 TEST_CASE("a Claude Code launch starts with test hooks and binds the session from SessionStart", "[activities][claude]") {
   auto bench                          = stage(at("2026-12-01T10:00:00.000Z"));
   bench.services.claude_dir_          = bench.folder.root() / "claude";
-  bench.services.claude_hook_command_ = "'/opt/prompter' claude-hook";
+  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
   bench.fake.script_agent("p3", "claude", {backend::agent_status::unknown, backend::agent_status::idle});
   bench.fake.script_processes(
       backend::processes{.pane_id_    = "p3",
@@ -1138,7 +1138,7 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   CHECK(bench.called(std::format("run p3 claude --settings '{}'", settings.string())));
   auto       file    = std::ifstream(settings);
   auto const written = std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  CHECK(written.contains(std::format(R"('/opt/prompter' claude-hook --spool '{}')", spool.string())));
+  CHECK(written.contains(std::format(R"('/opt/impulsor' claude-hook --spool '{}')", spool.string())));
 
   // No SessionStart: the launch says where to look.
   bench.fake.script_agent("p4", "claude", {backend::agent_status::idle});
