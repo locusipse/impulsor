@@ -193,6 +193,18 @@ nothing was answered.
   so the parser joins them before comparing paths. The other rows include
   `Account` and `ChatGPT workspace`, which are never kept.
 
+**First live run** (2026-12-01): T-071's probe, run by `prompter run`
+against a rebuilt fixture, completed in 30 s. The evidence is archived in
+Planar's `scratch-t071-live/after-probe-shakedown-20261201/`, with the
+setup and teardown recorded in its `cleanup.md`. The run showed:
+- every launch precheck passing, with the Codex chat ready in 4 s;
+- host identity `vscode` / `codex-tui` / `0.172.0`;
+- the installed plugin root absent from the chat's and its subagent's
+  opening context;
+- the probe's two threads excluded in the export;
+- R11's host-wins path. herdr still said `working` after P1's turn ended,
+  and P2 was sent at once from the rollout's turn end.
+
 ### 3.4 Host readers
 
 Normalised host events, tagged with run and chat: `session_bound`,

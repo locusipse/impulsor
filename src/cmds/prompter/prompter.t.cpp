@@ -484,6 +484,9 @@ TEST_CASE("prompter view --once draws the runs, and a run's lanes from its histo
   CHECK(run_out.contains("sent; turn t1"));
   CHECK(run_out.contains("turn ended run-idle"));
   CHECK(run_out.contains("note: looked fine"));
+  // An engine event whose payload names an outcome is not a failed step (seen in the first live run).
+  CHECK(run_out.contains("workflow.completed"));
+  CHECK_FALSE(run_out.contains("[completed]"));
 }
 
 TEST_CASE("setup links prompter onto PATH and creates its data folder, never replacing what it didn't make",

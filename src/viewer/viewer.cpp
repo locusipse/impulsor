@@ -101,7 +101,9 @@ auto summarize(node const& line, std::string_view kind) -> std::string {
   auto const  result = data != nullptr ? member(*data, "result") : nullptr;
   auto const  input  = data != nullptr ? member(*data, "input") : nullptr;
   auto        prefix = std::string{};
-  if (result != nullptr) {
+  // Only a prompter step (it carries its input) reports an activity outcome; an engine event's payload may carry the
+  // run's own result, such as {"outcome": "completed"}.
+  if (result != nullptr && input != nullptr) {
     if (auto const outcome = text_at(*result, {"outcome"}); outcome && *outcome != "ok") {
       prefix = std::format("[{}] {} ", *outcome, text_at(*result, {"reason"}).value_or(""));
     }
