@@ -12,6 +12,7 @@ module prompter.activities;
 
 import :support;
 import prompter.backend;
+import prompter.host.claude;
 import prompter.host.codex;
 import std;
 
@@ -39,6 +40,7 @@ struct send_input {
   std::optional<host_require>    host_;
   std::optional<isolation_rules> isolation_;
   std::optional<std::int64_t>    confirm_timeout_ms_;
+  std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
 };
 
 struct window_record {
@@ -393,6 +395,221 @@ public:
   }
 };
 
+// A send to a Claude Code chat (design 3.4): the same window and idle rules as Codex's, with the hooks as the host's
+// record. A PermissionRequest (or a permission_prompt notification) is the host's own approval signal; a
+// UserPromptSubmit carrying this text's digest confirms the turn the send opened.
+class claude_send_operation final : public operation {
+  enum class phase : std::uint8_t { open_wait, idle_wait, confirm };
+
+  send_input                          _input;
+  services*                           _services;
+  evidence_hooks                      _hooks;
+  phase                               _phase{phase::open_wait};
+  bool                                _started{};
+  clock_point                         _began;
+  clock_point                         _not_before;
+  clock_point                         _deadline;
+  clock_point                         _sent_at;
+  send_result                         _result;
+  watcher                             _watcher;
+  host::claude::spool                 _spool;
+  std::string                         _text_sha256;
+  std::optional<backend::agent_state> _status;
+
+  [[nodiscard]] auto now() const -> clock_point {
+    return _services->now_();
+  }
+
+  static auto at_ms(clock_point at) -> host::claude::timestamp {
+    return std::chrono::time_point_cast<std::chrono::milliseconds>(at);
+  }
+
+  auto finish(outcome how, std::optional<std::string> reason = std::nullopt) -> step {
+    _result.outcome_ = std::string(to_string(how));
+    _result.reason_  = std::move(reason);
+    _result.watch_   = _watcher.record();
+    if (how != outcome::ok) {
+      _result.capture_ = _watcher.last_screen();
+    }
+    auto json = write_result(_result);
+    if (_result.sent_at_ms_ && _hooks.outcome_) {
+      if (auto const recorded = _hooks.outcome_(json); !recorded) {
+        _result.reason_ = std::format("{}{}cannot record the outcome: {}", _result.reason_.value_or(""),
+                                      _result.reason_ ? "; " : "", recorded.error());
+        json            = write_result(_result);
+      }
+    }
+    return step{.done_ = succeed(std::move(json)), .wait_ = {}};
+  }
+
+  auto wait(milliseconds delay) -> step {
+    return step{.done_ = std::nullopt, .wait_ = std::max(delay, milliseconds{0})};
+  }
+
+  // The host's approval signal, then the screen's, before anything is typed (R3, R7).
+  auto blocked(clock_point since) -> std::optional<step> {
+    _spool.poll();
+    auto const state = host::claude::observe_hooks(_spool.events(), _input.thread_id_, at_ms(since));
+    if (state.approval_pending_) {
+      auto const& pending = *state.approval_pending_;
+      _result.blocked_ =
+          blocked_info{.pane_id_  = _input.pane_id_,
+                       .evidence_ = "host",
+                       .signal_   = pending.event_ == "PermissionRequest" ? "permission_request" : "permission_prompt",
+                       .matched_  = pending.tool_name_.value_or(pending.event_),
+                       .screen_   = std::nullopt};
+      return finish(outcome::blocked, "Claude is waiting for a permission; nothing was sent after it");
+    }
+    auto const found = _watcher.check();
+    if (found.error_) {
+      return finish(outcome::driver_error, std::format("cannot watch the chat: {}", describe(*found.error_)));
+    }
+    if (found.blocked_) {
+      _result.blocked_ = found.blocked_;
+      return finish(outcome::blocked, "an approval or question is showing; nothing was sent after it");
+    }
+    _status = found.state_;
+    return std::nullopt;
+  }
+
+  // The session's last submit or stop: idle when it was a stop.
+  [[nodiscard]] auto host_idle() const -> bool {
+    auto idle = false;
+    for (auto const& event : _spool.events()) {
+      if (event.session_id_ != _input.thread_id_) {
+        continue;
+      }
+      if (event.event_ == "Stop") {
+        idle = true;
+      } else if (event.event_ == "UserPromptSubmit") {
+        idle = false;
+      }
+    }
+    return idle;
+  }
+
+  auto advance_open() -> step {
+    auto const at = now();
+    if (at >= _not_before) {
+      _phase = phase::idle_wait;
+      return advance_idle();
+    }
+    if (auto stop = blocked(_began)) {
+      return std::move(*stop);
+    }
+    return wait(std::min(_services->timing_.poll_, std::chrono::ceil<milliseconds>(_not_before - at)));
+  }
+
+  auto advance_idle() -> step {
+    if (auto stop = blocked(_began)) {
+      return std::move(*stop);
+    }
+    auto const backend_ready = _status && backend::ready(_status->status_);
+    auto const ready         = backend_ready || host_idle();
+    auto const at            = now();
+    if (at > _deadline) {
+      return finish(outcome::missed_window,
+                    std::format("the chat was {} when the window closed",
+                                _status ? backend::to_string(_status->status_) : std::string_view{"unknown"}));
+    }
+    if (!ready) {
+      return wait(std::min(_services->timing_.poll_, std::chrono::ceil<milliseconds>(_deadline - at) + milliseconds{1}));
+    }
+    if (!backend_ready && _status) {
+      _result.disagreement_ =
+          disagreement_record{.backend_ = std::string(backend::to_string(_status->status_)), .host_ = "turn ended"};
+    }
+    if (_hooks.intent_) {
+      if (auto const recorded =
+              _hooks.intent_(intent_json(_input.pane_id_, _input.thread_id_, _input.text_, at, _input.deadline_ms_));
+          !recorded) {
+        return finish(outcome::driver_error, std::format("cannot record the intent, so nothing was sent: {}", recorded.error()));
+      }
+    }
+    _sent_at            = at;
+    _result.sent_at_ms_ = epoch_ms(at);
+    _result.margin_ms_  = epoch_ms(_deadline) - epoch_ms(at);
+    if (auto const sent = _services->terminal_->prompt(_input.pane_id_, _input.text_); !sent) {
+      if (sent.error().kind_ != backend::error_kind::unreachable) {
+        return finish(outcome::driver_error, std::format("the backend refused the prompt: {}", describe(sent.error())));
+      }
+      _result.prompt_error_ = describe(sent.error());
+    }
+    _phase = phase::confirm;
+    return wait(_services->timing_.poll_);
+  }
+
+  // R10: the send counts once Claude's UserPromptSubmit carries this text.
+  auto advance_confirm() -> step {
+    _spool.poll();
+    auto const state = host::claude::observe_hooks(_spool.events(), _input.thread_id_, at_ms(_sent_at));
+    if (state.prompt_submitted_) {
+      auto const& submit = *state.prompt_submitted_;
+      if (submit.prompt_sha256_ && *submit.prompt_sha256_ != _text_sha256) {
+        return finish(outcome::driver_error, "Claude received a different prompt than the one sent");
+      }
+      _result.turn_id_ = claude_turn_id(submit);
+      _result.host_started_at_ms_ =
+          std::chrono::duration_cast<std::chrono::milliseconds>(submit.received_at_.time_since_epoch()).count();
+      _result.host_started_at_ = std::format("{:%Y-%m-%dT%H:%M:%S}Z", submit.received_at_);
+      if (_input.first_) {
+        _result.identity_ = identity_record{.source_      = "claude",
+                                            .originator_  = std::nullopt,
+                                            .cli_version_ = std::nullopt,
+                                            .cwd_         = submit.cwd_,
+                                            .created_     = std::nullopt,
+                                            .mismatched_  = {}};
+      }
+      return finish(outcome::ok);
+    }
+    if (auto stop = blocked(_sent_at)) {
+      return std::move(*stop);
+    }
+    auto const timeout =
+        _input.confirm_timeout_ms_ ? milliseconds{*_input.confirm_timeout_ms_} : _services->timing_.confirm_timeout_;
+    if (now() - _sent_at >= timeout) {
+      return finish(outcome::driver_error, std::format("no UserPromptSubmit {} s after sending",
+                                                       std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
+    }
+    return wait(_services->timing_.poll_);
+  }
+
+public:
+  claude_send_operation(send_input input, services& with, evidence_hooks hooks)
+      : _input(std::move(input)), _services(&with), _hooks(std::move(hooks)), _watcher(*with.terminal_, _input.pane_id_),
+        _spool(_input.claude_->spool_), _text_sha256(sha256(_input.text_)) {
+    _result.pane_id_   = _input.pane_id_;
+    _result.thread_id_ = _input.thread_id_;
+  }
+
+  auto advance() -> step override {
+    if (!_started) {
+      auto const at = now();
+      _began        = at;
+      _not_before   = _input.not_before_ms_ ? from_epoch_ms(*_input.not_before_ms_) : at;
+      _deadline =
+          _input.deadline_ms_ ? from_epoch_ms(*_input.deadline_ms_) : std::max(at, _not_before) + _services->timing_.idle_window_;
+      _result.window_ = window_record{.not_before_ms_ = epoch_ms(_not_before), .deadline_ms_ = epoch_ms(_deadline)};
+      _started        = true;
+      if (_deadline < _not_before) {
+        return step{.done_ = invalid_input("prompter.send input: the deadline is before not_before"), .wait_ = {}};
+      }
+      if (_input.isolation_ && !_input.isolation_->absent_.empty()) {
+        return finish(outcome::driver_error, "isolation checks of the opening context aren't built for Claude Code yet");
+      }
+    }
+    switch (_phase) {
+    case phase::open_wait:
+      return advance_open();
+    case phase::idle_wait:
+      return advance_idle();
+    case phase::confirm:
+      return advance_confirm();
+    }
+    return finish(outcome::driver_error, "unreachable send phase");
+  }
+};
+
 } // namespace
 
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation> {
@@ -402,6 +619,9 @@ auto start_send(request call, services& with, evidence_hooks hooks) -> std::uniq
   }
   if (input->pane_id_.empty() || input->thread_id_.empty() || input->text_.empty()) {
     return std::make_unique<refused>("prompter.send input: pane_id, thread_id and text are required");
+  }
+  if (input->claude_) {
+    return std::make_unique<claude_send_operation>(std::move(*input), with, std::move(hooks));
   }
   return std::make_unique<send_operation>(std::move(*input), with, std::move(hooks));
 }

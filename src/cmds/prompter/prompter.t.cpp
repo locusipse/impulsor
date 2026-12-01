@@ -7,6 +7,7 @@ import centurion.engine.runtime;
 import centurion.engine.store;
 import centurion.engine.workflow;
 import prompter.backend;
+import prompter.host.claude;
 import prompter.cmd.prompter.application;
 import prompter.store;
 import std;
@@ -555,4 +556,128 @@ TEST_CASE("prompter grade reproduces a real run's export, and refuses a tampered
   CHECK(tampered == 1);
   CHECK(tampered_out.contains("FAIL run"));
   CHECK(std::get<0>(run_app(space.environment(), {"grade", space.path("missing.jsonl")})) == 2);
+}
+
+namespace {
+
+// A herdr whose panes run a simulated Claude Code: it reads the --settings file the launch passes, and writes the
+// hook events Claude would to the spool beside it: SessionStart at launch, UserPromptSubmit and Stop for a prompt.
+class simulated_claude final : public backend::terminal {
+  backend::fake         _fake;
+  std::filesystem::path _spool;
+  std::size_t           _prompts{};
+
+  auto hook(std::string_view body) -> void {
+    auto const line = prompter::host::claude::spool_line(
+        body, std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+    std::ofstream(_spool, std::ios::binary | std::ios::app) << line.value_or("") << '\n';
+  }
+
+public:
+  [[nodiscard]] auto fake() -> backend::fake& {
+    return _fake;
+  }
+  auto ping() -> backend::result<backend::server_info> override {
+    return _fake.ping();
+  }
+  auto create_workspace(std::string_view label, std::filesystem::path const& cwd)
+      -> backend::result<backend::workspace> override {
+    return _fake.create_workspace(label, cwd);
+  }
+  auto create_tab(std::string_view ws, std::string_view label, std::filesystem::path const& cwd)
+      -> backend::result<backend::tab> override {
+    return _fake.create_tab(ws, label, cwd);
+  }
+  auto close_tab(std::string_view tab) -> backend::result<void> override {
+    return _fake.close_tab(tab);
+  }
+  auto close_workspace(std::string_view ws) -> backend::result<void> override {
+    return _fake.close_workspace(ws);
+  }
+  auto run(std::string_view pane, std::string_view command) -> backend::result<void> override {
+    auto const mark = command.find("--settings '");
+    if (mark != std::string_view::npos) {
+      auto settings = std::string(command.substr(mark + 12));
+      settings.pop_back(); // the closing quote
+      _spool =
+          std::filesystem::path(settings.substr(0, settings.size() - std::string_view(".settings.json").size()) + ".spool.jsonl");
+      hook(
+          R"({"session_id":"claude-session-1","cwd":"/FIXTURE","hook_event_name":"SessionStart","source":"startup","model":"claude-opus-5-5"})");
+    }
+    return _fake.run(pane, command);
+  }
+  auto send_text(std::string_view pane, std::string_view text) -> backend::result<void> override {
+    return _fake.send_text(pane, text);
+  }
+  auto send_keys(std::string_view pane, std::span<std::string const> keys) -> backend::result<void> override {
+    return _fake.send_keys(pane, keys);
+  }
+  auto prompt(std::string_view pane, std::string_view text) -> backend::result<void> override {
+    ++_prompts;
+    auto const quoted = std::format("\"{}\"", text);
+    hook(std::format(
+        R"({{"session_id":"claude-session-1","cwd":"/FIXTURE","hook_event_name":"UserPromptSubmit","prompt":{},"prompt_id":"pr-{}"}})",
+        quoted, _prompts));
+    hook(
+        R"({"session_id":"claude-session-1","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[]})");
+    return _fake.prompt(pane, text);
+  }
+  auto read(std::string_view pane, backend::read_source source, std::optional<std::uint32_t> lines)
+      -> backend::result<backend::screen> override {
+    return _fake.read(pane, source, lines);
+  }
+  auto agent(std::string_view pane) -> backend::result<backend::agent_state> override {
+    return _fake.agent(pane);
+  }
+  auto process_info(std::string_view pane) -> backend::result<backend::processes> override {
+    return _fake.process_info(pane);
+  }
+};
+
+} // namespace
+
+TEST_CASE("prompter run drives a Claude Code chat through its hooks, and the export grades (design 3.4)", "[prompter][claude]") {
+  auto const space = workspace{};
+  std::filesystem::create_directories(space.path("claude-e2e"));
+  space.write("claude-e2e/config.json",
+              R"json({"campaign":"c1","fixture":{"dir":"/FIXTURE","launch":"claude"},"host":{"kind":"claude","require":{}},)json"
+              R"json("precheck":{},"isolation":{"opening_context_excludes":[]},"vars":{},"resume":null})json");
+  space.write("claude-e2e/hello.lua", R"(local A = chat("A")
+A:launch()
+local t = A:turn(A:send("Hello, Claude.", { step = "A1" }))
+expect_kind(t, "run-idle")
+expect(t.reply == "Done.", "the reply is Claude's last message")
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  auto sim = std::make_shared<simulated_claude>();
+  sim->fake().script_agent("p2", "claude", {backend::agent_status::working, backend::agent_status::idle});
+  sim->fake().script_screens("p2", backend::read_source::visible, {"> "});
+  sim->fake().script_processes(backend::processes{
+      .pane_id_    = "p2",
+      .shell_pid_  = 100,
+      .foreground_ = {backend::process{.pid_ = 7, .name_ = "claude", .argv_ = {"claude"}, .cwd_ = "/FIXTURE"}}});
+  auto env           = space.environment();
+  env.open_terminal_ = [sim]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return sim; };
+  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/prompter"}; };
+
+  auto const [code, out, err] = run_app(env, {"--database", space.database(), "run", space.path("claude-e2e/hello.lua")});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  CHECK(
+      std::ranges::any_of(sim->fake().calls(), [](auto const& call) { return call.starts_with("run p2 claude --settings '"); }));
+  CHECK(std::ranges::none_of(sim->fake().calls(), [](auto const& call) { return call.contains("/status"); }));
+
+  auto const exported = space.path("claude-export.jsonl");
+  REQUIRE(std::get<0>(run_app(env, {"--database", space.database(), "export", run_id_of(out), "--out", exported})) == 0);
+  auto const [graded, graded_out, graded_err] = run_app(env, {"grade", exported});
+  INFO(graded_out);
+  CHECK(graded == 0);
+  auto       file   = std::ifstream(exported, std::ios::binary);
+  auto       lines  = json_lines(std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()});
+  auto const launch = std::ranges::find_if(lines, [](auto const& line) {
+    return line.get_object().contains("kind") && field(line, "kind").get_string() == "chat_launched";
+  });
+  REQUIRE(launch != lines.end());
+  CHECK(field(field(field(*launch, "data"), "result"), "thread_id").get_string() == "claude-session-1");
+  CHECK(field(field(field(*launch, "data"), "result"), "host").get_string() == "claude");
 }

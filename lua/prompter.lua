@@ -190,6 +190,13 @@ function chat_methods:launch()
   end
   local launched = checked(key, call(key, "launch", input))
   self.pane, self.thread, self.pid = launched.pane_id, launched.thread_id, launched.pid
+  if launched.host == "claude" then
+    -- A Claude Code chat: its hooks' spool and its transcript carry what Codex's rollout does (design 3.4).
+    self.claude = { spool = launched.spool }
+    if present(launched.transcript) then
+      self.claude.transcript = launched.transcript
+    end
+  end
   return launched
 end
 
@@ -210,6 +217,9 @@ function chat_methods:send(text, opts)
   end
   local cfg = config()
   local input = { pane_id = self.pane, thread_id = self.thread, text = text }
+  if self.claude then
+    input.claude = self.claude
+  end
   if opts.within then
     input.not_before_ms = opts.within.from
     input.deadline_ms = opts.within.from + opts.within.d
@@ -224,7 +234,8 @@ function chat_methods:send(text, opts)
       input.host = cfg.host.require
     end
     local isolation = cfg.isolation
-    if present(isolation) and present(isolation.opening_context_excludes) and #isolation.opening_context_excludes > 0 then
+    if not self.claude and present(isolation) and present(isolation.opening_context_excludes)
+        and #isolation.opening_context_excludes > 0 then
       input.isolation = { absent = isolation.opening_context_excludes }
     end
   end
@@ -244,12 +255,15 @@ function chat_methods:turn(s, opts)
   local key = s.step .. ".turn"
   local cfg = config()
   local input = { pane_id = self.pane, thread_id = self.thread, turn_id = s.turn_id }
+  if self.claude then
+    input.claude = self.claude
+  end
   if self.orchestrator then
     input.scope = { self.orchestrator.thread }
     input.watch_panes = { self.orchestrator.pane }
   end
   local isolation = cfg.isolation
-  if present(isolation) and isolation.scope == "descendants" and present(isolation.opening_context_excludes)
+  if not self.claude and present(isolation) and isolation.scope == "descendants" and present(isolation.opening_context_excludes)
       and #isolation.opening_context_excludes > 0 then
     input.isolation = { absent = isolation.opening_context_excludes }
   end
@@ -295,6 +309,9 @@ end
 -- Waits until no subagent in this chat's scope is running (R23).
 function chat_methods:quiesce(opts)
   self:require_launched("quiesce")
+  if self.claude then
+    stop("driver_error", opts.step .. ": waiting for quiet isn't built for Claude Code chats yet")
+  end
   local input = { pane_id = self.pane, thread_id = self.thread }
   if self.orchestrator then
     input.scope = { self.orchestrator.thread }

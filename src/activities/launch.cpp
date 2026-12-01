@@ -12,6 +12,7 @@ module prompter.activities;
 
 import :support;
 import prompter.backend;
+import prompter.host.claude;
 import std;
 
 /// @cond internal
@@ -63,6 +64,10 @@ struct launch_result {
   std::vector<std::string>      argv_;
   std::optional<std::string>    process_cwd_;
   std::optional<std::string>    thread_id_;
+  std::optional<std::string>    host_;       ///< `claude` for a Claude Code chat; absent for Codex.
+  std::optional<std::string>    spool_;      ///< A Claude chat's hook spool.
+  std::optional<std::string>    transcript_; ///< A Claude chat's transcript.
+  std::optional<std::string>    model_;      ///< A Claude chat's model, from SessionStart.
   std::optional<std::int64_t>   thread_created_at_ms_;
   precheck_record               precheck_;
   std::optional<backend_record> backend_;
@@ -92,7 +97,7 @@ namespace {
 using std::chrono::milliseconds;
 
 class launch_operation final : public operation {
-  enum class phase : std::uint8_t { open, wait_ready, settle, status_text, status_enter, status_read };
+  enum class phase : std::uint8_t { open, wait_ready, settle, status_text, status_enter, status_read, claude_bind };
 
   launch_input                          _input;
   request                               _call;
@@ -102,6 +107,34 @@ class launch_operation final : public operation {
   std::optional<watcher>                _watcher;
   std::chrono::system_clock::time_point _launched_at;
   std::chrono::system_clock::time_point _ready_at;
+  std::optional<host::claude::spool>    _spool;
+
+  [[nodiscard]] auto claude() const -> bool {
+    return _input.agent_ == "claude";
+  }
+
+  // A Claude chat gets its own hook settings file and spool, outside the fixture, and starts with --settings.
+  auto claude_command() -> std::expected<std::string, std::string> {
+    if (_services->claude_dir_.empty() || _services->claude_hook_command_.empty()) {
+      return std::unexpected(std::string{"this process has no folder or hook command for Claude chats"});
+    }
+    auto error = std::error_code{};
+    std::filesystem::create_directories(_services->claude_dir_, error);
+    if (error) {
+      return std::unexpected(std::format("cannot create {}: {}", _services->claude_dir_.string(), error.message()));
+    }
+    auto const stem     = std::format("{}-{}", _call.run_id_, _input.label_);
+    auto const spool    = _services->claude_dir_ / (stem + ".spool.jsonl");
+    auto const settings = _services->claude_dir_ / (stem + ".settings.json");
+    auto       out      = std::ofstream(settings, std::ios::binary | std::ios::trunc);
+    out << host::claude::settings_json(std::format("{} --spool '{}'", _services->claude_hook_command_, spool.string()));
+    if (!out) {
+      return std::unexpected(std::format("cannot write {}", settings.string()));
+    }
+    _result.spool_ = spool.string();
+    _spool.emplace(spool);
+    return std::format("{} --settings '{}'", _input.command_, settings.string());
+  }
 
   [[nodiscard]] auto now() const -> std::chrono::system_clock::time_point {
     return _services->now_();
@@ -163,7 +196,16 @@ class launch_operation final : public operation {
     _result.pane_id_      = tab->pane_id_;
     _watcher.emplace(terminal, tab->pane_id_);
 
-    if (auto const ran = terminal.run(tab->pane_id_, _input.command_); !ran) {
+    auto command = _input.command_;
+    if (claude()) {
+      _result.host_ = "claude";
+      auto built    = claude_command();
+      if (!built) {
+        return finish(outcome::driver_error, built.error());
+      }
+      command = std::move(*built);
+    }
+    if (auto const ran = terminal.run(tab->pane_id_, command); !ran) {
       return finish(outcome::driver_error, std::format("cannot start the agent: {}", describe(ran.error())));
     }
     _launched_at            = now();
@@ -213,8 +255,45 @@ class launch_operation final : public operation {
     _result.process_cwd_   = agent.cwd_;
     _result.precheck_.cwd_ = agent.cwd_.has_value() && std::filesystem::path(*agent.cwd_).lexically_normal() ==
                                                            std::filesystem::path(_input.cwd_).lexically_normal();
-    _phase                 = phase::settle;
+    if (claude()) {
+      _phase = phase::claude_bind;
+      return claude_bind();
+    }
+    _phase = phase::settle;
     return wait(_services->timing_.status_settle_);
+  }
+
+  // A Claude chat is bound by its SessionStart hook: an event received after launch, in the fixture.
+  auto claude_bind() -> step {
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    _spool->poll();
+    auto const since = std::chrono::time_point_cast<std::chrono::milliseconds>(_launched_at - _services->timing_.bind_tolerance_);
+    for (auto const& event : _spool->events()) {
+      if (event.event_ != "SessionStart" || event.received_at_ < since) {
+        continue;
+      }
+      _result.thread_id_  = event.session_id_;
+      _result.transcript_ = event.transcript_path_;
+      _result.model_      = event.model_;
+      _result.thread_created_at_ms_ =
+          std::chrono::duration_cast<std::chrono::milliseconds>(event.received_at_.time_since_epoch()).count();
+      _result.precheck_.thread_time_ = true;
+      _result.precheck_.directory_   = event.cwd_ && std::filesystem::path(*event.cwd_).lexically_normal() ==
+                                                         std::filesystem::path(_input.cwd_).lexically_normal();
+      // Codex's /status rows have no Claude equivalent: the hook's own fields stand in for them.
+      _result.precheck_.server_        = true;
+      _result.precheck_.permissions_   = true;
+      _result.precheck_.status_screen_ = false;
+      return bind();
+    }
+    if (now() - _ready_at >= _services->timing_.ready_timeout_) {
+      return finish(outcome::driver_error,
+                    std::format("chat {}: no SessionStart hook in {}; check that Claude Code runs hooks from --settings",
+                                _input.label_, _result.spool_.value_or("?")));
+    }
+    return wait(_services->timing_.poll_);
   }
 
   auto status_text() -> step {
@@ -270,7 +349,7 @@ class launch_operation final : public operation {
 
   // Binds strictly (R2): the thread's creation time, which its UUIDv7 carries, falls between launch and ready.
   auto bind() -> step {
-    auto const created = uuid_v7_time(*_result.thread_id_);
+    auto const created = claude() ? std::nullopt : uuid_v7_time(*_result.thread_id_);
     auto const slack   = _services->timing_.bind_tolerance_;
     if (created) {
       _result.thread_created_at_ms_  = epoch_ms(*created);
@@ -333,6 +412,8 @@ public:
       return status_enter();
     case phase::status_read:
       return status_read();
+    case phase::claude_bind:
+      return claude_bind();
     }
     return finish(outcome::driver_error, "unreachable launch phase");
   }

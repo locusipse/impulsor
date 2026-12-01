@@ -10,11 +10,28 @@ module prompter.activities:support;
 
 import centurion.engine.activity;
 import prompter.backend;
+import prompter.host.claude;
 import prompter.host.codex;
 import std;
 
 /// @cond internal
 namespace prompter::activities {
+
+/// A Claude Code turn's ID, from the UserPromptSubmit that opened it: Claude's prompt ID when the hook carries one,
+/// else the session and the submit's time.
+inline auto claude_turn_id(host::claude::hook_event const& submit) -> std::string {
+  if (submit.prompt_id_) {
+    return *submit.prompt_id_;
+  }
+  return std::format("{}@{}", submit.session_id_,
+                     std::chrono::duration_cast<std::chrono::milliseconds>(submit.received_at_.time_since_epoch()).count());
+}
+
+/// A Claude chat's files, as its launch recorded them.
+struct claude_files {
+  std::string                spool_;        ///< The hook spool.
+  std::optional<std::string> transcript_{}; ///< The transcript.
+};
 
 /// Maps a struct's members to JSON keys without their trailing underscore (`pane_id_` is `pane_id`).
 template <class T> struct underscore_keys {
@@ -154,6 +171,9 @@ struct glz::meta<prompter::activities::blocked_info> : prompter::activities::und
 template <>
 struct glz::meta<prompter::activities::intent_content>
     : prompter::activities::underscore_keys<prompter::activities::intent_content> {};
+template <>
+struct glz::meta<prompter::activities::claude_files> : prompter::activities::underscore_keys<prompter::activities::claude_files> {
+};
 template <>
 struct glz::meta<prompter::activities::watch_record> : prompter::activities::underscore_keys<prompter::activities::watch_record> {
 };
