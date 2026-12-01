@@ -1,0 +1,23 @@
+{
+  "campaign": "${CLAUDE_PROBE_CAMPAIGN}",
+  "fixture": {
+    "dir": "${CLAUDE_PROBE_FIXTURE}",
+    "snapshot": "${CLAUDE_PROBE_SNAPSHOT}",
+    "listing": "${CLAUDE_PROBE_LISTING}",
+    "archive": "${CLAUDE_PROBE_ARCHIVE}",
+    "launch": "claude"
+  },
+  "host": {
+    "kind": "claude",
+    "require": { "cli_version": "${CLAUDE_PROBE_VERSION}", "entrypoint": "cli" }
+  },
+  "precheck": {
+    "process": { "only_registered": true }
+  },
+  "isolation": {
+    "opening_context_excludes": ["impulsor-probe-canary"],
+    "scope": "descendants"
+  },
+  "vars": {},
+  "resume": null
+}

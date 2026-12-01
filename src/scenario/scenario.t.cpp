@@ -302,6 +302,26 @@ auto run_t071(world& answers, std::string_view file) -> finished_run {
                       t071_config());
 }
 
+// The Claude probe's configuration with its placeholders filled in.
+auto claude_probe_config() -> std::string {
+  auto text = read_text(scenarios / "claude-probe" / "config.json");
+  for (auto const& [from, to] :
+       {std::pair{"${CLAUDE_PROBE_CAMPAIGN}", "claude-probe-test"}, std::pair{"${CLAUDE_PROBE_FIXTURE}", "/FIXTURE"},
+        std::pair{"${CLAUDE_PROBE_SNAPSHOT}", "/SNAPSHOT"}, std::pair{"${CLAUDE_PROBE_LISTING}", "/SNAPSHOT.listing"},
+        std::pair{"${CLAUDE_PROBE_ARCHIVE}", "/ARCHIVE"}, std::pair{"${CLAUDE_PROBE_VERSION}", "2.1.334"}}) {
+    text = replace_all(text, from, to);
+  }
+  auto value = node{};
+  REQUIRE_FALSE(glz::read_json(value, text));
+  return glz::write_json(value).value_or("{}");
+}
+
+auto run_claude_probe(world& answers, std::string_view file) -> finished_run {
+  auto const name = std::format("claude-probe/{}", file);
+  return run_scenario(answers, name, scenario::compose(name, read_text(scenarios / "claude-probe" / std::format("{}.lua", file))),
+                      claude_probe_config());
+}
+
 auto completed(finished_run const& run) -> bool {
   return run.status_ == engine::store::run_status::completed && run.result_json_ == R"({"outcome":"completed"})";
 }
@@ -643,4 +663,65 @@ TEST_CASE("a resume isn't supported yet and stops before launching", "[scenario]
   auto const failure = stopped(run_scenario(answers, "t071/b", source, input));
   CHECK(text(failure, "outcome") == "driver_error");
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071/probe", "pre.t071/a", "stop"});
+}
+
+// ---- The Claude probe ---------------------------------------------------------------------------------------------
+
+TEST_CASE("the Claude probe's campaign is setup then the probe, and its teardown exists", "[scenario][claude-probe]") {
+  auto const plan = parse(read_text(scenarios / "claude-probe" / "campaign.json"));
+  REQUIRE(member(plan, "runs") != nullptr);
+  auto names = std::vector<std::string>{};
+  for (auto const& run : member(plan, "runs")->get_array()) {
+    names.push_back(run.get_string());
+    CHECK(std::filesystem::exists(scenarios / "claude-probe" / std::format("{}.lua", run.get_string())));
+  }
+  CHECK(names == std::vector<std::string>{"setup", "probe"});
+  CHECK(std::filesystem::exists(scenarios / "claude-probe" / std::format("{}.lua", text(plan, "teardown"))));
+}
+
+TEST_CASE("the Claude probe's setup restores the fixture and trusts it in Claude Code; teardown undoes it",
+          "[scenario][claude-probe]") {
+  auto       setup = world{};
+  auto const set   = run_claude_probe(setup, "setup");
+  INFO(set.error_json_.value_or(""));
+  CHECK(completed(set));
+  CHECK(setup.keys() == std::vector<std::string>{"fixture.restore", "trust.claude.on"});
+  CHECK(text(setup.input("trust.claude.on"), "host") == "claude");
+
+  auto       teardown = world{};
+  auto const down     = run_claude_probe(teardown, "teardown");
+  INFO(down.error_json_.value_or(""));
+  CHECK(completed(down));
+  CHECK(teardown.keys() == std::vector<std::string>{"release", "restore.claude", "fixture.archive"});
+}
+
+TEST_CASE("the Claude probe checks identity, the subagent's opening context and quiet", "[scenario][claude-probe]") {
+  auto answers         = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/C.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  answers.replies      = {{"C1.turn", "ready"}, {"C2.turn", "sub-ok"}};
+  answers.descendants  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":true,)"
+                                      R"("found":{"impulsor-probe-canary":false}}])"}};
+  auto const run       = run_claude_probe(answers, "probe");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(run.replayed_);
+  CHECK(answers.keys() == std::vector<std::string>{"pre.claude-probe/setup", "C.launch", "C1", "C1.turn", "decide.C1.ready", "C2",
+                                                   "C2.turn", "C3.quiet"});
+  auto const send = answers.input("C1");
+  CHECK(text(*member(send, "host"), "cli_version") == "2.1.334");
+  CHECK(text(*member(send, "host"), "entrypoint") == "cli");
+  CHECK(member(*member(send, "isolation"), "absent")->get_array().front().get_string() == "impulsor-probe-canary");
+  CHECK(text(*member(answers.input("C2.turn"), "claude"), "transcript") == "/HOME/t.jsonl");
+  CHECK(text(*member(answers.input("C3.quiet"), "claude"), "spool") == "/DATA/C.spool.jsonl");
+
+  // No subagent seen, or one whose opening context never appeared, fails the probe.
+  auto none         = world{};
+  none.launch_extra = answers.launch_extra;
+  none.replies      = answers.replies;
+  CHECK(stopped(run_claude_probe(none, "probe")).get_object().contains("reason"));
+  auto unready         = world{};
+  unready.launch_extra = answers.launch_extra;
+  unready.replies      = answers.replies;
+  unready.descendants  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":false}])"}};
+  CHECK(stopped(run_claude_probe(unready, "probe")).get_object().contains("reason"));
 }
