@@ -6,9 +6,12 @@ build time. Everything in this API eventually becomes `workflow.activity`
 calls, so every effect is recorded and every replay is checked against the
 history.
 
-Engine requirement: the engine version that provides the safe standard
-library subset and `json` (gap G1). The examples assume `string`, `table`
-and `json` are available.
+Engine requirement: `lua-5.5-v5`, which provides the safe standard library
+subset, `json` and `regex` (engine gaps G1 and G8). The library is
+[`lua/prompter.lua`](../lua/prompter.lua).
+
+The run input is a JSON string on v5. Read it with the library's
+`config()`, which decodes it once. A `null` in it is `json.null`, not `nil`.
 
 ## Determinism rules
 
@@ -86,23 +89,21 @@ command-line overrides. The run's frozen input records it.
 |---|---|
 | `expect(cond, message)` | if `cond` is false, stops with `needs_session` and the message |
 | `expect_kind(t, kinds...)` | `expect` on `t.kind`, naming the expected and actual kinds |
-| `decide(name, cond, detail)` | records a reply-driven decision (R5) and returns `cond`. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
-| `stop(outcome, reason)` | ends the run with a structured failure: `{"outcome": …, "reason": …}` |
+| `decide(name, cond, detail)` | records a reply-driven decision (R5) through the `prompter.decide` activity (key `decide.<name>`, so each name once per run) and returns `cond` as a boolean. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
+| `stop(outcome, reason, detail?)` | ends the run with a structured failure, `{"code": "stopped", "outcome": …, "reason": …}`, through the `prompter.stop` activity (key `stop`). `outcome` is `needs_session`, `blocked` or `driver_error`. A step whose activity reports anything but `ok` stops the run this way: `blocked` → `blocked`; `missed_window`, `steered` and `needs_session` → `needs_session`; `driver_error` → `driver_error`. |
 
 ### Text
 
 | Function | Returns |
 |---|---|
 | `normalize(text)` | `text` with U+2010 to U+2015 and U+2212 replaced by `-`, U+00A0 and U+202F by a space, U+FF1F by `?`, and `*`, `_`, backticks and square brackets removed. Use it before matching reply text. |
-| `contains_path(text, path)` | true when `path` appears in `text` as a whole path: not followed by another path character (`%w`, `/`, `.`, `_`, `-`). |
+| `contains_path(text, path)` | true when `path` appears in `text` as a whole path: not followed by another path character (an ASCII letter or digit, `/`, `.`, `_`, `-`). A `.` followed by whitespace or the end of the text ends a sentence, not the path. |
 
-Until the engine's regular expressions arrive (gap G8, RE2 on the next
-engine version), Lua patterns stand in. They have no alternation, so a rule
-like `\bsign(ing)?[\s-]*off\b`
-is written as one pattern per alternative with frontier patterns:
-`%f[%w_]sign[%s%-]*off%f[^%w_]` and the same with `signing` (see
-`scenarios/t071/b.lua`). Frontiers treat only ASCII letters, digits and `_`
-as word characters.
+Reply text is searched with the engine's `regex` functions (RE2 syntax,
+engine ADR-0008): `lua-5.5-v5` has no Lua patterns (`string.find`, `match`,
+`gmatch` and `gsub` are left out). A rule like `\bsign(ing)?[\s-]*off\b`
+is written as it is, with `(?i)` for case: see `scenarios/t071/b.lua`.
+`\b`, `\w` and `\d` are ASCII; use `\p{L}` for letters in any script.
 
 ### Helpers
 
@@ -116,7 +117,7 @@ function continue_while_running(c, text, opts) --[[ step, at, every = dur("5m"),
 ## Example: T-071 chat A
 
 ```lua
-local cfg = workflow.input()
+local cfg = config()
 local P = cfg.vars.prefix
 
 local A = chat("A")
@@ -144,6 +145,10 @@ scenarios also declare their preconditions (the probe first, then A, B and
 CD in order).
 
 ## Resuming after a stop
+
+Not built yet: `launch()` stops a run whose input has a `resume` with
+`driver_error`, because `prompter.launch` has no reuse mode. `skipping()`
+works. The design:
 
 When `cfg.resume = {from = "B5", bindings_of = "<run id>"}`:
 - `launch()` reuses that run's recorded binding for the chat (through a

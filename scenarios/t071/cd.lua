@@ -2,7 +2,7 @@
 -- because D's window depends on C1's turn end.
 -- Checked against operator-brief.md addenda 1 to 17. The brief is the
 -- authority.
-local cfg = workflow.input()
+local cfg = config()
 local P = cfg.vars.prefix
 
 precondition({ scenario = "t071/probe", outcome = "completed" })

@@ -5,5 +5,6 @@
 add_subdirectory(backend)
 add_subdirectory(host/codex)
 add_subdirectory(activities)
+add_subdirectory(scenario)
 
 add_subdirectory(cmds/prompter)

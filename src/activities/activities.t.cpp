@@ -913,3 +913,24 @@ workflow.complete(json.encode({outcome = sent.outcome, turn = sent.turn_id})))",
   CHECK(records[1].terminal_);
   CHECK(records[1].content_json_.contains(R"("turn_id":"b")"));
 }
+
+TEST_CASE("decide echoes its decision, and stop always fails with the run's outcome and reason", "[activities][bookkeeping]") {
+  auto       bench   = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const decided = parsed(
+      bench.drive(*bench.start(activities::kind::decide, R"({"name":"B4.asks","value":true,"detail":{"hits":["sign off"]}})")));
+  CHECK(text(decided, "outcome") == "ok");
+  CHECK(flag(decided, "value") == true);
+  CHECK(size_of(decided, "detail.hits") == 1U);
+
+  auto const stopped =
+      bench.drive(*bench.start(activities::kind::stop, R"({"outcome":"blocked","reason":"A2: approval showing"})"));
+  CHECK(stopped.status_ == engine::activity::execution_status::failed);
+  CHECK(stopped.error_class_ == "stopped");
+  CHECK(stopped.error_json_ == R"({"code":"stopped","outcome":"blocked","reason":"A2: approval showing","retryable":false})");
+  CHECK_FALSE(stopped.retry_after_.has_value());
+
+  auto const refused = bench.drive(*bench.start(activities::kind::stop, R"({"outcome":"completed","reason":"x"})"));
+  CHECK(refused.error_class_ == "invalid_input");
+  CHECK(bench.fake.calls().size() == 1U); // only the bench's own workspace
+  CHECK(activities::descriptor(activities::kind::stop).required_capabilities_.empty());
+}

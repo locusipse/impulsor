@@ -82,6 +82,22 @@ The engine's replay rules apply as they are:
 Scenarios need the safe standard-library subset and JSON from engine gap
 **G1** (a new engine version). They target that version.
 
+**As built** (`prompter.scenario`): the library is
+[`lua/prompter.lua`](../lua/prompter.lua), compiled into the binary with
+`#embed`. `compose` puts it in front of a scenario with a separator naming
+the library's SHA-256. `build` and `write` produce the engine's bundle
+directory (`bundle.json` and `main.lua`) on `lua-5.5-v5`, with an input
+contract for the run configuration. `lua-5.5-v5` has no Lua patterns, so
+reply text is matched with `regex` (RE2).
+
+A run needs a larger resource budget than the engine's compiled default of
+16 activity attempts and a 30-minute deadline: T-071's B needs 18 attempts
+before any repeat, and real runs wait on agents for longer. Since engine
+ADR-0012, whoever starts a run can set its budget (`runtime::run_budget`,
+up to 65,536 attempts and 24 hours). `prompter run` (C5) will set one for
+each scenario run. A run that exhausts its budget fails with
+`resource_exhausted` or `run_deadline_exceeded`.
+
 ### 3.2 Activities
 
 Registered through the engine's extension registry. Each one has a
@@ -117,7 +133,9 @@ classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
 open after the recorded intent? If so, the send happened.
 
 **As built** (`prompter.activities`, contract version 1): `launch`, `send`,
-`await_turn` and `capture`, authorized with the capabilities
+`await_turn` and `capture`, plus two that touch nothing outside the engine:
+`decide`, which records a reply-driven decision (R5), and `stop`
+(section 3.5). The first four are authorized with the capabilities
 `prompter.terminal` (all four) and `prompter.host.codex` (send and
 await_turn). Effect classes: `launch` is `at_most_once`, `send` is
 `reconcilable`, `await_turn` and `capture` are `pure`. Each activity is a
@@ -247,7 +265,11 @@ the scenario's `isolation` rules once it is present.
 ### 3.5 Stops and outcomes
 
 The library's `stop(outcome, reason)` fails the run with a structured
-payload (G7). The CLI maps outcomes to exit codes (matching the prototype):
+payload (G7). It calls the `prompter.stop` activity, which always fails with
+`{"code": "stopped", "outcome", "reason", "detail"}`, and the engine fails
+the run with that error. A Lua `error()` can't do this: the engine replaces
+its message with a generic one. The stop is in the history like any other
+step, and replays. The CLI maps outcomes to exit codes (matching the prototype):
 
 | Outcome | Exit | Meaning |
 |---|---:|---|

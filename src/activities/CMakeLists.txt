@@ -4,7 +4,7 @@ herdr_prompter_add_module(activities
   DOMAIN activities
   INTERFACES activities.cppm
   PRIVATE_INTERFACES support.cppm
-  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp
+  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp bookkeeping.cpp
   DEPS
     herdr_prompter::backend
     herdr_prompter::host_codex
