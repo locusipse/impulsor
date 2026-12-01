@@ -377,6 +377,35 @@ commands added:
 | `prompter export <run>` | the grader JSONL |
 | `prompter view [run]` | live view or replay |
 
+**As built** (C5a):
+- **`prompter run <scenario.lua> [--config F] [--set NAME=VALUE,...]
+  [--name N] [--attempts 1000] [--deadline-minutes 360]`** runs a
+  scenario. It reads `config.json` beside the scenario unless `--config`
+  names another, and fills `${NAME}` from `--set`, then the environment.
+  It locks the fixture for the campaign (R13): a fixture held by another
+  campaign exits 3. It then starts the composed source as a script run
+  with that budget (engine ADR-0012), with the activities over herdr and
+  Codex's sessions. It records the run in prompter's tables, waits for it,
+  and exits with its outcome's code. It doesn't follow the run live yet,
+  and it doesn't install a bundle: the run's frozen source is the composed
+  script.
+- **`prompter doctor`** checks:
+  - that the engine's database opens and serves `lua-5.5-v5`;
+  - prompter's tables and the chats still registered;
+  - herdr's version and protocol;
+  - that Codex's sessions folder exists.
+
+  Claude and the toolchain aren't checked yet.
+- **`prompter release <campaign>`** unregisters the campaign's chats and
+  unlocks its fixtures. It closes no panes (R8).
+- **Prompter's tables** (`prompter.store`) are their own migration series
+  in the engine's file (`_prompter_migrations`, engine ADR-0005). They
+  hold runs by campaign and scenario with their outcomes, which
+  `prompter.precondition` reads (R22). They also hold chat bindings, which
+  `prompter.launch` writes, and fixture locks and notes.
+- **Not built yet:** `note`, `export`, `view`, and the engine's own
+  commands under `prompter`.
+
 ### 3.12 Packaging
 
 One binary with the engine, the prompter activities, the Lua library and the

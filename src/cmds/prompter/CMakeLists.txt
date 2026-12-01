@@ -1,5 +1,4 @@
-# The `prompter` binary: the engine's runtime with herdr-prompter's commands (docs/design.md section 2). It starts
-# with `version`; the run, scenario and binding commands arrive with the activities that need them.
+# The `prompter` binary: the engine's runtime with herdr-prompter's activities and commands (design 3.11).
 herdr_prompter_add_executable(prompter
   LAYER cmd
   ENTRY main.cpp
@@ -7,9 +6,18 @@ herdr_prompter_add_executable(prompter
   INTERFACES application.cppm
   SOURCES application.cpp
   DEPS
+    herdr_prompter::activities
+    herdr_prompter::backend
+    herdr_prompter::backend_herdr
     herdr_prompter::host_codex
+    herdr_prompter::scenario
+    herdr_prompter::store
+    glaze::glaze
+    centurion_engine::async
     centurion_engine::cli
+    centurion_engine::extension
     centurion_engine::runtime
+    centurion_engine::store
     centurion_engine::version)
 
 foreach(target prompter prompter_tests)

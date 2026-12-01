@@ -934,3 +934,119 @@ TEST_CASE("decide echoes its decision, and stop always fails with the run's outc
   CHECK(bench.fake.calls().size() == 1U); // only the bench's own workspace
   CHECK(activities::descriptor(activities::kind::stop).required_capabilities_.empty());
 }
+
+// ---- prompter.precondition and prompter.await_quiet -------------------------------------------------------------
+
+TEST_CASE("a precondition passes only when the latest run of the scenario ended as required (R22)",
+          "[activities][precondition]") {
+  auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const input  = R"({"campaign":"c1","scenario":"t071/probe","outcome":"completed"})";
+  auto       latest = std::optional<activities::earlier_run>{};
+  auto       asked  = std::string{};
+  bench.services.latest_run_ =
+      [&](std::string_view campaign, std::string_view scenario,
+          std::string_view excluding) -> std::expected<std::optional<activities::earlier_run>, std::string> {
+    asked = std::format("{} {} {}", campaign, scenario, excluding);
+    return latest;
+  };
+  auto const ask = [&] { return parsed(bench.drive(*bench.start(activities::kind::precondition, input))); };
+
+  auto none = ask();
+  CHECK(text(none, "outcome") == "needs_session");
+  CHECK(text(none, "reason") == "no run of t071/probe in campaign c1");
+  CHECK(asked == "c1 t071/probe run-1");
+
+  latest = activities::earlier_run{.run_id_ = "r0", .outcome_ = std::nullopt};
+  CHECK(text(ask(), "reason") == "the latest run of t071/probe (r0) hasn't ended");
+  latest = activities::earlier_run{.run_id_ = "r0", .outcome_ = "blocked"};
+  CHECK(text(ask(), "reason") == "the latest run of t071/probe (r0) ended blocked, not completed");
+  latest            = activities::earlier_run{.run_id_ = "r0", .outcome_ = "completed"};
+  auto const passed = ask();
+  CHECK(text(passed, "outcome") == "ok");
+  CHECK(text(passed, "found_run") == "r0");
+
+  bench.services.latest_run_ = {};
+  CHECK(text(ask(), "outcome") == "driver_error");
+  CHECK(activities::descriptor(activities::kind::precondition).effect_ == engine::store::activity_effect::pure);
+}
+
+namespace {
+
+constexpr auto quiet_parent = std::string_view{"01a22800-0000-7000-8000-0000000000a1"};
+constexpr auto quiet_child  = std::string_view{"01a22800-0000-7000-8000-0000000000c1"};
+
+auto child_rollout(bool finished) -> std::string {
+  auto text = std::format(
+      R"({{"timestamp":"2026-11-29T10:00:02.000Z","type":"session_meta","payload":{{"id":"{}","source":{{"subagent":{{"thread_spawn":{{"parent_thread_id":"{}","depth":1}}}}}}}}}}
+{{"timestamp":"2026-11-29T10:00:03.000Z","type":"event_msg","payload":{{"type":"task_started","turn_id":"k"}}}}
+)",
+      quiet_child, quiet_parent);
+  if (finished) {
+    text += R"({"timestamp":"2026-11-29T10:04:00.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"k"}}
+)";
+  }
+  return text;
+}
+
+} // namespace
+
+TEST_CASE("await_quiet waits until no subagent in scope is running, and reports the ones left at its timeout (R23)",
+          "[activities][quiet]") {
+  auto bench = stage(at("2026-11-29T10:05:00.000Z"));
+  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done});
+  bench.folder.write_synthetic(
+      quiet_parent,
+      std::format(R"({{"timestamp":"2026-11-29T10:00:00.000Z","type":"session_meta","payload":{{"id":"{}","source":"vscode"}}}}
+)",
+                  quiet_parent));
+  // A child file in another day's folder: write it beside the parent's.
+  bench.folder.write_synthetic(quiet_child, child_rollout(false));
+  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":600000}})", bench.pane, quiet_parent);
+
+  auto       rounds = std::size_t{};
+  auto const quiet  = parsed(bench.drive(*bench.start(activities::kind::await_quiet, input), [&](std::size_t round) {
+    rounds = round;
+    if (round == 120) {
+      bench.folder.write_synthetic(quiet_child, child_rollout(true));
+    }
+  }));
+  INFO(glz::write_json(quiet).value_or(""));
+  CHECK(text(quiet, "outcome") == "ok");
+  CHECK(rounds >= 120U);
+  CHECK(number(quiet, "children_seen") == 1.0);
+  CHECK(size_of(quiet, "running") == 0U);
+
+  bench.folder.write_synthetic(quiet_child, child_rollout(false));
+  auto const timed_out = parsed(bench.drive(
+      *bench.start(activities::kind::await_quiet,
+                   std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":5000}})", bench.pane, quiet_parent))));
+  CHECK(text(timed_out, "outcome") == "needs_session");
+  CHECK(text(timed_out, "reason") == "1 subagent(s) still running after 5 s");
+  CHECK(size_of(timed_out, "running") == 1U);
+}
+
+TEST_CASE("a launch records the chat's binding, and a failed record is a driver error", "[activities][launch]") {
+  auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const thread = thread_created_at(at("2026-11-29T10:00:01.000Z"));
+  script_ready_chat(bench, "p3", thread);
+  auto bound                = std::vector<activities::launched_chat>{};
+  bench.services.bind_chat_ = [&](activities::launched_chat const& chat) -> std::expected<void, std::string> {
+    bound.push_back(chat);
+    return {};
+  };
+  CHECK(text(parsed(bench.drive(*bench.start(activities::kind::launch, launch_input()))), "outcome") == "ok");
+  REQUIRE(bound.size() == 1U);
+  CHECK(bound.front().run_id_ == "run-1");
+  CHECK(bound.front().chat_ == "A");
+  CHECK(bound.front().pane_id_ == "p3");
+  CHECK(bound.front().pid_ == 4242);
+  CHECK(bound.front().thread_id_ == thread);
+
+  script_ready_chat(bench, "p4", thread_created_at(bench.now + std::chrono::seconds{1}));
+  bench.services.bind_chat_ = [](activities::launched_chat const&) -> std::expected<void, std::string> {
+    return std::unexpected("store down");
+  };
+  auto const failed = parsed(bench.drive(*bench.start(activities::kind::launch, launch_input())));
+  CHECK(text(failed, "outcome") == "driver_error");
+  CHECK(text(failed, "reason").contains("store down"));
+}

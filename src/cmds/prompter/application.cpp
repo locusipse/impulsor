@@ -5,6 +5,8 @@
  */
 module;
 
+#include <glaze/json.hpp>
+
 #if !defined(PROMPTER_VERSION)
 #error "the build must define PROMPTER_VERSION"
 #endif
@@ -12,34 +14,462 @@ module;
 module prompter.cmd.prompter.application;
 
 import std;
+import centurion.engine.async;
 import centurion.engine.cli;
+import centurion.engine.extension;
+import centurion.engine.runtime;
+import centurion.engine.store;
 import centurion.engine.version;
+import prompter.activities;
+import prompter.backend;
+import prompter.backend.herdr;
 import prompter.host.codex;
+import prompter.scenario;
+import prompter.store;
 
 /// @cond internal
 namespace prompter::cmd::prompter {
+namespace {
 
-namespace cli = centurion::engine::cli;
+namespace cli    = centurion::engine::cli;
+namespace rt     = centurion::engine::runtime;
+namespace engine = centurion::engine::store;
+
+constexpr auto database_option = std::string_view{"database"};
+
+auto read_file(std::filesystem::path const& path) -> std::expected<std::string, std::string> {
+  auto file = std::ifstream(path, std::ios::binary);
+  if (!file) {
+    return std::unexpected(std::format("cannot read {}", path.string()));
+  }
+  return std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+auto now() -> engine::timestamp {
+  return std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now());
+}
+
+auto member(glz::generic const& value, std::string_view name) -> glz::generic const* {
+  if (!value.is_object()) {
+    return nullptr;
+  }
+  auto const& members = value.get_object();
+  auto const  found   = members.find(name);
+  return found == members.end() ? nullptr : &found->second;
+}
+
+auto text_of(glz::generic const* value) -> std::optional<std::string> {
+  return value != nullptr && value->is_string() ? std::optional{value->get_string()} : std::nullopt;
+}
+
+// `NAME=VALUE,NAME=VALUE`.
+auto parse_assignments(std::string_view text) -> std::expected<std::map<std::string, std::string, std::less<>>, std::string> {
+  auto result = std::map<std::string, std::string, std::less<>>{};
+  for (auto const part : std::views::split(text, ',')) {
+    auto const item = std::string_view(part.begin(), part.end());
+    if (item.empty()) {
+      continue;
+    }
+    auto const equals = item.find('=');
+    if (equals == std::string_view::npos || equals == 0) {
+      return std::unexpected(std::format("--set expects NAME=VALUE, not {:?}", item));
+    }
+    result.insert_or_assign(std::string(item.substr(0, equals)), std::string(item.substr(equals + 1)));
+  }
+  return result;
+}
+
+// The scenario's name from its path: its folder and stem, such as `t071/a`.
+auto scenario_name(std::filesystem::path const& path) -> std::string {
+  auto const folder = path.parent_path().filename().string();
+  return folder.empty() ? path.stem().string() : std::format("{}/{}", folder, path.stem().string());
+}
+
+// What a run needs from its configuration.
+struct configuration {
+  std::string json_;
+  std::string campaign_;
+  std::string fixture_;
+};
+
+auto load_configuration(std::filesystem::path const& path, std::string_view assignments, environment const& env)
+    -> std::expected<configuration, std::string> {
+  auto text = read_file(path);
+  if (!text) {
+    return std::unexpected(text.error());
+  }
+  auto values = parse_assignments(assignments);
+  if (!values) {
+    return std::unexpected(values.error());
+  }
+  auto filled = fill_placeholders(*text, *values, env.variable_);
+  if (!filled) {
+    return std::unexpected(std::format("{} needs {}: give --set {}=... or set it in the environment", path.string(),
+                                       filled.error(), filled.error()));
+  }
+  auto parsed = glz::generic{};
+  if (auto const failed = glz::read_json(parsed, *filled); failed || !parsed.is_object()) {
+    return std::unexpected(std::format("{} isn't a JSON object", path.string()));
+  }
+  auto const  campaign = text_of(member(parsed, "campaign"));
+  auto const* fixture  = member(parsed, "fixture");
+  auto const  dir      = fixture != nullptr ? text_of(member(*fixture, "dir")) : std::nullopt;
+  if (!campaign || campaign->empty() || !dir || dir->empty()) {
+    return std::unexpected(std::format("{} must name a campaign and fixture.dir", path.string()));
+  }
+  return configuration{.json_ = glz::write_json(parsed).value_or("{}"), .campaign_ = *campaign, .fixture_ = *dir};
+}
+
+auto fail(cli::streams& io, store::outcome how, std::string_view message) -> int {
+  io.err_ << std::format("prompter: {}: {}\n", store::to_string(how), message);
+  return store::exit_code(how);
+}
+
+// ---- prompter run ------------------------------------------------------------------------------------------------
+
+auto run_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const scenario_path = std::filesystem::path(*args.value("scenario"));
+  auto const source        = read_file(scenario_path);
+  if (!source) {
+    return fail(io, store::outcome::driver_error, source.error());
+  }
+  auto const name = args.value("name").value_or(scenario_name(scenario_path));
+  auto const config_path =
+      args.value("config") ? std::filesystem::path(*args.value("config")) : scenario_path.parent_path() / "config.json";
+  auto const config = load_configuration(config_path, args.value("set").value_or(""), env);
+  if (!config) {
+    return fail(io, store::outcome::driver_error, config.error());
+  }
+  auto const attempts = std::stoull(args.value("attempts").value_or("1000"));
+  auto const deadline = std::chrono::minutes{std::stoll(args.value("deadline-minutes").value_or("360"))};
+  auto const database = std::filesystem::path(*args.value(database_option));
+
+  auto tables = store::tables::open(database);
+  if (!tables) {
+    return fail(io, store::outcome::driver_error, std::format("cannot open {}: {}", database.string(), tables.error().message()));
+  }
+  // R13: a fixture belongs to one campaign until that campaign is released.
+  auto const held = tables->lock_fixture(config->fixture_, config->campaign_, now());
+  if (!held) {
+    return fail(io, store::outcome::driver_error, std::format("cannot lock the fixture: {}", held.error().message()));
+  }
+  if (*held) {
+    return fail(io, store::outcome::needs_session,
+                std::format("fixture {} is locked by campaign {}; release it with `prompter release {}`", config->fixture_,
+                            **held, **held));
+  }
+
+  auto terminal = env.open_terminal_();
+  if (!terminal) {
+    return fail(io, store::outcome::driver_error, terminal.error());
+  }
+  auto guard      = backend::owned{**terminal};
+  auto sessions   = host::codex::session_index(env.sessions_, env.sessions_max_age_);
+  auto with       = activities::services{};
+  with.terminal_  = &guard;
+  with.sessions_  = &sessions;
+  with.timing_    = env.timing_;
+  with.bind_chat_ = [&tables](activities::launched_chat const& chat) -> std::expected<void, std::string> {
+    auto bound = tables->bind_chat(
+        store::chat_binding{.run_id_       = chat.run_id_,
+                            .chat_         = chat.chat_,
+                            .workspace_id_ = chat.workspace_id_,
+                            .pane_id_      = chat.pane_id_,
+                            .pid_          = chat.pid_,
+                            .thread_id_    = chat.thread_id_,
+                            .launched_at_  = std::chrono::time_point_cast<std::chrono::milliseconds>(chat.launched_at_),
+                            .released_at_  = std::nullopt});
+    if (!bound) {
+      return std::unexpected(std::string(bound.error().message()));
+    }
+    return {};
+  };
+  with.latest_run_ = [&tables](std::string_view campaign, std::string_view scenario,
+                               std::string_view excluding) -> std::expected<std::optional<activities::earlier_run>, std::string> {
+    auto latest = tables->latest_run(campaign, scenario, excluding);
+    if (!latest) {
+      return std::unexpected(std::string(latest.error().message()));
+    }
+    if (!*latest) {
+      return std::optional<activities::earlier_run>{};
+    }
+    auto const& found = **latest;
+    return std::optional{activities::earlier_run{
+        .run_id_  = found.run_id_,
+        .outcome_ = found.outcome_ ? std::optional{std::string(store::to_string(*found.outcome_))} : std::nullopt}};
+  };
+
+  auto executor = centurion::engine::async::thread_executor{};
+  auto registry = std::make_shared<centurion::engine::extension::registry>();
+  if (auto registered = activities::register_activities(*registry, with, executor); !registered) {
+    return fail(io, store::outcome::crash, registered.error().message());
+  }
+  auto outcome = std::pair{store::outcome::crash, std::string{}};
+  auto run_id  = std::string{};
+  {
+    auto host = rt::runtime::open(
+        rt::runtime_options{.database_   = {.path_ = database},
+                            .extensions_ = registry,
+                            .budget_     = rt::run_budget{.attempt_ceiling_ = attempts, .run_deadline_ = deadline}});
+    if (!host) {
+      return fail(io, store::outcome::driver_error, std::format("cannot open the engine: {}", host.error().message()));
+    }
+    with.evidence_    = &host->activities();
+    with.identifiers_ = [&host] { return host->new_identifier(); };
+    auto const run    = rt::start_script_run(*host, rt::script_start{.source_         = scenario::compose(name, *source),
+                                                                     .name_           = name,
+                                                                     .engine_version_ = std::string(scenario::engine_version),
+                                                                     .input_json_     = config->json_,
+                                                                     .principal_      = "local",
+                                                                     .auto_resume_    = true,
+                                                                     .budget_         = {}});
+    if (!run) {
+      return fail(io, store::outcome::driver_error, std::format("cannot start {}: {}", name, run.error().message()));
+    }
+    run_id = run->id_;
+    if (auto recorded = tables->record_start(
+            store::run_record{.run_id_ = run_id, .campaign_ = config->campaign_, .scenario_ = name, .started_at_ = now()});
+        !recorded) {
+      return fail(io, store::outcome::driver_error, recorded.error().message());
+    }
+    io.out_ << std::format("run {} {} (campaign {})\n", run_id, name, config->campaign_);
+    if (auto started = host->start(); !started) {
+      return fail(io, store::outcome::crash, started.error().message());
+    }
+    auto const settled = host->run_until_settled(run_id, deadline + std::chrono::minutes{5});
+    auto const stopped = host->stop();
+    auto const latest  = host->workflows().run(run_id);
+    if (!settled || !latest || !*latest || !rt::settled((**latest).status_)) {
+      outcome = {store::outcome::driver_error,
+                 settled ? "the run didn't finish in time" : std::string(settled.error().message())};
+    } else {
+      outcome = run_outcome(**latest);
+    }
+    if (!stopped && outcome.first == store::outcome::completed) {
+      outcome = {store::outcome::crash, std::format("the engine stopped with an error: {}", stopped.error().message())};
+    }
+  }
+  if (auto recorded = tables->record_end(run_id, outcome.first, now()); !recorded) {
+    io.err_ << std::format("prompter: the outcome wasn't recorded: {}\n", recorded.error().message());
+  }
+  io.out_ << std::format("{} {}{}{}\n", run_id, store::to_string(outcome.first), outcome.second.empty() ? "" : ": ",
+                         outcome.second);
+  return store::exit_code(outcome.first);
+}
+
+// ---- prompter doctor ---------------------------------------------------------------------------------------------
+
+auto doctor_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto failures = 0;
+  auto report   = [&](bool ok, std::string_view what, std::string_view detail) {
+    io.out_ << std::format("{} {}{}{}\n", ok ? "ok  " : "FAIL", what, detail.empty() ? "" : ": ", detail);
+    failures += ok ? 0 : 1;
+  };
+  auto const database = std::filesystem::path(*args.value(database_option));
+  {
+    auto host = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = database}});
+    report(host.has_value(), "engine database", host ? database.string() : std::string(host.error().message()));
+    if (host) {
+      auto const checked = rt::check_script(*host, R"(workflow.complete(json.encode({ok = regex.find("abc", "b") == 2})))",
+                                            scenario::engine_version, "{}");
+      report(checked && checked->result_json_ == R"({"ok":true})", "engine serves the scenario surface",
+             scenario::engine_version);
+    }
+  }
+  auto tables = store::tables::open(database);
+  report(tables.has_value(), "prompter tables",
+         tables ? std::string(store::migrations_table) : std::string(tables.error().message()));
+  if (tables) {
+    auto const chats = tables->registered_chats();
+    report(chats.has_value(), "registered chats", chats ? std::to_string(chats->size()) : std::string(chats.error().message()));
+  }
+  auto terminal = env.open_terminal_();
+  if (!terminal) {
+    report(false, "terminal backend", terminal.error());
+  } else {
+    auto const server = (*terminal)->ping();
+    report(server.has_value(), "terminal backend",
+           server ? std::format("{} protocol {}", server->version_, server->protocol_)
+                  : backend::to_string(server.error().kind_));
+  }
+  auto error = std::error_code{};
+  report(std::filesystem::is_directory(env.sessions_, error), "codex sessions", env.sessions_.string());
+  return failures == 0 ? 0 : store::exit_code(store::outcome::driver_error);
+}
+
+// ---- prompter release --------------------------------------------------------------------------------------------
+
+auto release_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = std::filesystem::path(*args.value(database_option));
+  auto       tables   = store::tables::open(database);
+  if (!tables) {
+    return fail(io, store::outcome::driver_error, tables.error().message());
+  }
+  auto const campaign = *args.value("campaign");
+  auto const released = tables->release_campaign(campaign, now());
+  if (!released) {
+    return fail(io, store::outcome::driver_error, released.error().message());
+  }
+  io.out_ << std::format("released campaign {}: {} chat(s); its fixtures are unlocked; panes are left open\n", campaign,
+                         *released);
+  return 0;
+}
+
+} // namespace
 
 auto version() -> std::string_view {
   return PROMPTER_VERSION;
 }
 
-auto make_application() -> std::expected<cli::application, std::string> {
-  auto app = cli::application("prompter", "Scripted live chats with coding agents through herdr");
-  auto added =
-      app.add(cli::command{.path_    = {"version"},
-                           .help_    = "print the versions this binary was built from",
-                           .handler_ = [](cli::arguments const&, cli::streams& io) {
-                             io.out_ << std::format("prompter {}\n", version());
-                             io.out_ << std::format("centurion-engine {}\n",
-                                                    centurion::engine::version::to_string(centurion::engine::version::current));
-                             io.out_ << std::format("scenarios {}\n", scenario_engine_version);
-                             io.out_ << std::format("codex checked {}\n", host::codex::version_checked);
-                             return 0;
-                           }});
-  if (!added) {
+auto production_environment() -> environment {
+  auto variable = [](std::string_view name) -> std::optional<std::string> {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): read once per lookup on the command's own thread.
+    auto const* value = std::getenv(std::string(name).c_str());
+    return value == nullptr ? std::nullopt : std::optional<std::string>{value};
+  };
+  auto const codex_home = variable("CODEX_HOME")
+                              .transform([](std::string const& home) { return std::filesystem::path(home); })
+                              .value_or(std::filesystem::path(variable("HOME").value_or(".")) / ".codex");
+  return environment{
+      .open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
+        auto const path = backend::herdr::default_socket_path();
+        if (!path) {
+          return std::unexpected(std::string{"no herdr socket: set HERDR_SOCKET_PATH or HOME"});
+        }
+        struct connection {
+          backend::herdr::socket_transport transport_;
+          backend::herdr::client           client_;
+          explicit connection(std::filesystem::path socket) : transport_(std::move(socket)), client_(transport_) {
+          }
+        };
+        auto opened  = std::make_shared<connection>(*path);
+        auto checked = opened->client_.check();
+        if (!checked) {
+          return std::unexpected(std::format("herdr at {}: {}", path->string(), checked.error().message_));
+        }
+        return std::shared_ptr<backend::terminal>(opened, &opened->client_);
+      },
+      .sessions_         = codex_home / "sessions",
+      .sessions_max_age_ = std::chrono::hours{48},
+      .timing_           = {},
+      .variable_         = variable,
+  };
+}
+
+auto run_outcome(engine::workflow_run const& run) -> std::pair<store::outcome, std::string> {
+  auto parsed = glz::generic{};
+  switch (run.status_) {
+  case engine::run_status::completed: {
+    if (run.result_json_ && !glz::read_json(parsed, *run.result_json_) && text_of(member(parsed, "outcome")) == "completed") {
+      return {store::outcome::completed, {}};
+    }
+    return {store::outcome::crash, "the scenario finished without {\"outcome\": \"completed\"}"};
+  }
+  case engine::run_status::nondeterministic:
+    return {store::outcome::nondeterministic, "the scenario diverged from its own history"};
+  case engine::run_status::cancelled:
+    return {store::outcome::needs_session, "the run was cancelled"};
+  case engine::run_status::failed: {
+    if (!run.error_json_ || glz::read_json(parsed, *run.error_json_)) {
+      return {store::outcome::crash, "the run failed without a reason"};
+    }
+    auto const code    = text_of(member(parsed, "code")).value_or("");
+    auto const message = text_of(member(parsed, "message")).value_or(code);
+    if (code == "stopped") {
+      auto const named =
+          text_of(member(parsed, "outcome")).and_then([](std::string const& name) { return store::parse_outcome(name); });
+      return {named.value_or(store::outcome::crash), text_of(member(parsed, "reason")).value_or("")};
+    }
+    if (code == "resource_exhausted" || code == "run_deadline_exceeded") {
+      return {store::outcome::driver_error, message};
+    }
+    if (code == "nondeterministic") {
+      return {store::outcome::nondeterministic, message};
+    }
+    return {store::outcome::crash, std::format("{}: {}", code, message)};
+  }
+  default:
+    return {store::outcome::driver_error, "the run hasn't finished"};
+  }
+}
+
+auto fill_placeholders(std::string_view text, std::map<std::string, std::string, std::less<>> const& values,
+                       std::function<std::optional<std::string>(std::string_view)> const& variable)
+    -> std::expected<std::string, std::string> {
+  auto result = std::string{};
+  for (auto at = std::size_t{};;) {
+    auto const open = text.find("${", at);
+    if (open == std::string_view::npos) {
+      result += text.substr(at);
+      return result;
+    }
+    auto const close = text.find('}', open + 2);
+    if (close == std::string_view::npos) {
+      result += text.substr(at);
+      return result;
+    }
+    auto const name  = text.substr(open + 2, close - open - 2);
+    auto       value = std::optional<std::string>{};
+    if (auto const given = values.find(name); given != values.end()) {
+      value = given->second;
+    } else if (variable) {
+      value = variable(name);
+    }
+    if (!value) {
+      return std::unexpected(std::string(name));
+    }
+    // The value lands inside a JSON string: escape it as one.
+    auto const quoted = glz::write_json(*value).value_or(std::string{R"("")"});
+    result += text.substr(at, open - at);
+    result += std::string_view(quoted).substr(1, quoted.size() - 2);
+    at = close + 1;
+  }
+}
+
+auto make_application(environment env) -> std::expected<cli::application, std::string> {
+  auto app    = cli::application("prompter", "Scripted live chats with coding agents through herdr");
+  auto shared = std::make_shared<environment>(std::move(env));
+  if (auto added = app.add_global(
+          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = "prompter.db"});
+      !added) {
     return std::unexpected(added.error());
+  }
+  for (auto added : {
+           app.add(cli::command{.path_ = {"version"},
+                                .help_ = "print the versions this binary was built from",
+                                .handler_ =
+                                    [](cli::arguments const&, cli::streams& io) {
+                                      io.out_ << std::format("prompter {}\n", version());
+                                      io.out_ << std::format("centurion-engine {}\n", centurion::engine::version::to_string(
+                                                                                          centurion::engine::version::current));
+                                      io.out_ << std::format("scenarios {}\n", scenario_engine_version);
+                                      io.out_ << std::format("codex checked {}\n", host::codex::version_checked);
+                                      return 0;
+                                    }}),
+           app.add(cli::command{
+               .path_ = {"run"},
+               .help_ =
+                   "run a scenario; exits 0 completed, 2 driver_error, 3 needs_session, 4 blocked, 5 crash, 6 nondeterministic",
+               .positionals_ = {{.name_ = "scenario", .help_ = "the scenario's Lua file"}},
+               .options_     = {{.name_ = "config", .help_ = "its configuration (default: config.json beside it)"},
+                                {.name_ = "set", .help_ = "values for ${NAME} in the configuration: NAME=VALUE,NAME=VALUE"},
+                                {.name_ = "name", .help_ = "the scenario's name (default: folder/stem, such as t071/a)"},
+                                {.name_ = "attempts", .help_ = "activity attempts the run may make", .default_ = "1000"},
+                                {.name_ = "deadline-minutes", .help_ = "how long the run may take", .default_ = "360"}},
+               .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return run_command(*shared, args, io); }}),
+           app.add(cli::command{
+               .path_    = {"doctor"},
+               .help_    = "check the engine, prompter's tables, the terminal backend and the host's sessions",
+               .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
+           app.add(
+               cli::command{.path_        = {"release"},
+                            .help_        = "release a campaign: unlock its fixtures and unregister its chats (panes stay open)",
+                            .positionals_ = {{.name_ = "campaign", .help_ = "the campaign"}},
+                            .handler_ = [](cli::arguments const& args, cli::streams& io) { return release_command(args, io); }}),
+       }) {
+    if (!added) {
+      return std::unexpected(added.error());
+    }
   }
   return app;
 }
