@@ -15,6 +15,7 @@ like centurion-engine.
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [design 3.12](docs/design.md#312-packaging) |
+| Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
 | The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [design 3.10](docs/design.md#310-viewer) |
 | The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [design 3.4](docs/design.md#34-host-readers) |
 | The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
