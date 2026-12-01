@@ -318,13 +318,29 @@ carry. Not verified yet.
     background tasks are still running at the `Stop`, `run-idle`
     otherwise. Tool calls come from the transcript's turn, and subagents
     from `SubagentStop`.
+  - **Identity (R12).** Claude Code writes `version` and `entrypoint`
+    (`cli` for the interactive app) on every transcript record. The first
+    send reads them from the first record once the prompt is confirmed,
+    and checks them against `host.require` (`cli_version`, `entrypoint`).
+  - **Isolation (R20, R21).** The opening context is the transcript's
+    records before Claude's first answer. Until that answer is written,
+    nothing counts as found. Each subagent that stops during a turn has its
+    own transcript (`SubagentStop`'s `agent_transcript_path`), read the
+    same way on its own chain. Markers are plain text: an installed
+    plugin shows up as its skills' names in the `skill_listing`
+    attachment, so a Claude scenario lists names such as `planar:run`.
+    The subagent check is limited: one still running when its turn ends is
+    checked only when a later wait sees its `SubagentStop`.
+  - **`impulsor.await_quiet` (R23)** waits until no turn is running and
+    the latest `Stop` or `SubagentStop` reports no background task. A
+    Claude Code whose stops don't report background tasks can't be called
+    quiet: that is a `driver_error`, not a guess.
   - **The library** carries the chat's spool and transcript from its
     launch to its sends and waits.
-- **Not built yet for Claude:**
-  - isolation checks of the opening context;
-  - `quiesce`;
-  - an identity requirement;
-  - `pane.report_agent`.
+- **Not built yet for Claude:** `pane.report_agent`, and checking Claude
+  Code's own plugins in its settings (R21's `plugins_disabled` is Codex's).
+  The transcript fields above come from a local transcript's keys; a live
+  run will confirm them.
 
 - **Checked live** (2026-12-01, Claude Code 2.1.333, owner-approved). A
   throwaway folder was trusted for the check in `~/.claude.json`, and the

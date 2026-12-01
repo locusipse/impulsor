@@ -295,6 +295,37 @@ class claude_await_operation final : public operation {
     return std::nullopt;
   }
 
+  // R21: each subagent that stopped during the turn has its own transcript, read on its own chain. One that lists a
+  // forbidden marker before its first answer stops the run; one Claude gave no transcript is recorded as unknown.
+  auto check_subagents(std::span<host::claude::hook_event const> stopped) -> std::optional<step> {
+    if (!_input.isolation_ || _input.isolation_->absent_.empty()) {
+      return std::nullopt;
+    }
+    for (auto const& child : stopped) {
+      auto record = descendant_record{.thread_id_     = child.agent_id_.value_or(""),
+                                      .depth_         = 1,
+                                      .parent_        = _input.thread_id_,
+                                      .agent_path_    = child.agent_type_,
+                                      .running_       = false,
+                                      .opening_ready_ = std::nullopt,
+                                      .found_         = std::nullopt};
+      if (child.agent_transcript_path_) {
+        auto tail = host::claude::line_tail(*child.agent_transcript_path_);
+        tail.poll();
+        auto const context    = host::claude::read_opening_context(tail.lines(), _input.isolation_->absent_);
+        record.opening_ready_ = context.ready_;
+        record.found_         = context.found_;
+      }
+      _result.descendants_.push_back(record);
+      for (auto const& [marker, present] : record.found_.value_or(std::map<std::string, bool>{})) {
+        if (present) {
+          return finish(outcome::needs_session, std::format("isolation: subagent {} lists {}", record.thread_id_, marker));
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
 public:
   claude_await_operation(await_input input, services& with)
       : _input(std::move(input)), _services(&with), _watcher(*with.terminal_, _input.pane_id_, _input.watch_panes_),
@@ -346,6 +377,9 @@ public:
                                                       .running_            = false,
                                                       .last_started_at_ms_ = std::nullopt});
           }
+        }
+        if (auto stopped = check_subagents(state.subagents_stopped_)) {
+          return std::move(*stopped);
         }
         if (auto const turn = transcript_turn(submit->received_at_)) {
           for (auto const& name : turn->tool_uses_) {

@@ -51,8 +51,18 @@ These are the engine's rules, stated for scenario authors:
 
 - `host.kind` is `codex` or `claude`. A Claude Code scenario's launch
   command starts `claude`; impulsor adds `--settings` with its own hooks
-  (design 3.4). Claude chats have no `/status` precheck, no identity
-  requirement, no isolation check and no `quiesce` yet.
+  (design 3.4). Claude chats have no `/status` precheck: the
+  `SessionStart` hook binds them. The other checks work as for Codex, from
+  Claude's own records:
+  - **Identity:** `host.require` takes `cli_version` and `entrypoint` (`cli`
+    for the interactive app; `source` is always `claude`). They are read
+    from the transcript, where Claude Code writes them on every record.
+  - **Isolation:** the opening context is the transcript's records before
+    Claude's first answer, and each subagent's own transcript is read the
+    same way when it stops. Markers are plain text, so for Claude they are
+    usually skill names, such as `planar:run`, rather than paths.
+  - **`quiesce`:** waits until no turn is running and Claude's latest
+    `Stop` or `SubagentStop` reports no background task still running.
 - `campaign` groups the runs that preconditions look at (R22). It replaces
   the prototype's log directory.
 - `host.require` is checked against the host's own identity record. For
