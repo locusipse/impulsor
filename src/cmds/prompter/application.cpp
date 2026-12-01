@@ -24,6 +24,7 @@ import prompter.activities;
 import prompter.backend;
 import prompter.backend.herdr;
 import prompter.evidence;
+import prompter.host.claude;
 import prompter.host.codex;
 import prompter.scenario;
 import prompter.store;
@@ -377,6 +378,42 @@ auto export_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
+// ---- Claude Code hooks (design 3.4) ------------------------------------------------------------------------------
+
+// Run by Claude Code for each hooked event, with the event on stdin. It appends one spool line and prints nothing:
+// its exit status and output must never change what Claude does, so it always exits 0.
+auto claude_hook_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const input = env.read_input_ ? env.read_input_() : std::string{};
+  auto const line =
+      host::claude::spool_line(input, std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+  if (!line) {
+    io.err_ << std::format("prompter claude-hook: {}\n", line.error());
+    return 0;
+  }
+  // One write in append mode, so lines from hooks that run at once don't interleave.
+  auto out = std::ofstream(*args.value("spool"), std::ios::binary | std::ios::app);
+  out << (*line + "\n");
+  if (!out) {
+    io.err_ << std::format("prompter claude-hook: cannot append to {}\n", *args.value("spool"));
+  }
+  return 0;
+}
+
+auto quote_argument(std::string_view text) -> std::string {
+  auto quoted = std::string{"'"};
+  for (auto const c : text) {
+    quoted += c == '\'' ? std::string{"'\\''"} : std::string(1, c);
+  }
+  return quoted + "'";
+}
+
+auto claude_settings_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto const command =
+      std::format("{} claude-hook --spool {}", quote_argument(*args.value("prompter")), quote_argument(*args.value("spool")));
+  io.out_ << host::claude::settings_json(command) << '\n';
+  return 0;
+}
+
 } // namespace
 
 auto version() -> std::string_view {
@@ -414,6 +451,7 @@ auto production_environment() -> environment {
       .sessions_         = codex_home / "sessions",
       .sessions_max_age_ = std::chrono::hours{48},
       .timing_           = {},
+      .read_input_       = [] { return std::string{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()}; },
       .variable_         = variable,
   };
 }
@@ -523,6 +561,18 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .path_    = {"doctor"},
                .help_    = "check the engine, prompter's tables, the terminal backend and the host's sessions",
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
+           app.add(
+               cli::command{.path_    = {"claude-hook"},
+                            .help_    = "(run by Claude Code) append the hook event on stdin to a spool; prints nothing, exits 0",
+                            .options_ = {{.name_ = "spool", .help_ = "the run's spool file", .default_ = "spool.jsonl"}},
+                            .handler_ = [shared](cli::arguments const& args,
+                                                 cli::streams&         io) { return claude_hook_command(*shared, args, io); }}),
+           app.add(cli::command{
+               .path_    = {"claude-settings"},
+               .help_    = "print a test-only Claude Code settings file whose hooks append to a spool",
+               .options_ = {{.name_ = "spool", .help_ = "the run's spool file", .default_ = "spool.jsonl"},
+                            {.name_ = "prompter", .help_ = "the prompter binary the hooks run", .default_ = "prompter"}},
+               .handler_ = [](cli::arguments const& args, cli::streams& io) { return claude_settings_command(args, io); }}),
            app.add(cli::command{.path_        = {"note"},
                                 .help_        = "add an operator's note to a run; notes never reach the run (R15)",
                                 .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},

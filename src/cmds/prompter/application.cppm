@@ -34,6 +34,8 @@ export struct environment {
   std::optional<std::chrono::seconds> sessions_max_age_{std::chrono::hours{48}};
   /// The activities' delays and bounds.
   activities::timing timing_{};
+  /// Reads standard input whole, for `claude-hook`.
+  std::function<std::string()> read_input_{};
   /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
   std::function<std::optional<std::string>(std::string_view)> variable_{};
 };
