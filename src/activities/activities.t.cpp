@@ -14,6 +14,7 @@ import impulsor.activities;
 import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
+import impulsor.host.machine;
 import std;
 
 namespace {
@@ -457,6 +458,89 @@ TEST_CASE("a thread created outside launch and ready, or a wrong cwd, fails the 
   CHECK(text(result, "outcome") == "needs_session");
   CHECK(text(result, "reason").contains("process cwd"));
   CHECK(text(result, "reason").contains("thread creation time"));
+}
+
+// The launch input with the R13 and R21 prechecks a scenario's configuration turns on.
+auto launch_with(std::string_view extra) -> std::string {
+  auto input = launch_input();
+  input.pop_back();
+  return std::format("{},{}}}", input, extra);
+}
+
+TEST_CASE("an agent no run registered working in the fixture stops the launch before anything opens (R13)",
+          "[activities][launch][process]") {
+  auto bench = stage(at("2026-11-29T10:00:00.000Z"));
+  script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
+  auto registered = std::vector<activities::launched_chat>{};
+  auto table      = std::vector<impulsor::host::machine::process>{
+      {.pid_ = 900, .ppid_ = 1, .argv_ = {"/opt/bin/codex", "exec"}, .cwd_ = std::filesystem::path{"/FIXTURE/home"}},
+      {.pid_ = 901, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = std::filesystem::path{"/elsewhere"}},     // not in the fixture
+      {.pid_ = 902, .ppid_ = 1, .argv_ = {"claude"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},      // another agent
+      {.pid_ = 903, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = std::filesystem::path{"/FIXTURE-other"}}, // only a prefix
+  };
+  bench.services.processes_ = [&table] {
+    return std::expected<std::vector<impulsor::host::machine::process>, std::string>(table);
+  };
+  bench.services.all_registered_chats_ = [&registered] {
+    return std::expected<std::vector<activities::launched_chat>, std::string>(registered);
+  };
+  auto const stray = parsed(bench.drive(*bench.start(activities::kind::launch, launch_with(R"("only_registered":true)"))));
+  INFO(glz::write_json(stray).value_or(""));
+  CHECK(text(stray, "outcome") == "needs_session");
+  CHECK(text(stray, "reason").contains("pid 900"));
+  CHECK(size_of(stray, "precheck.strays") == 1U);
+  CHECK(size_of(stray, "precheck.fixture_agents") == 1U);
+  CHECK(bench.count("create_workspace") == 1U); // only the bench's own: nothing was opened
+
+  // A completed run's chat that is still running is registered, so it doesn't stop a later launch.
+  registered.push_back(activities::launched_chat{
+      .run_id_ = "probe", .chat_ = "probe", .workspace_id_ = "w9", .pane_id_ = "p9", .pid_ = 900, .launched_at_ = {}});
+  auto const ok = parsed(bench.drive(*bench.start(activities::kind::launch, launch_with(R"("only_registered":true)"))));
+  CHECK(text(ok, "outcome") == "ok");
+  CHECK(size_of(ok, "precheck.registered") == 1U);
+  CHECK(size_of(ok, "precheck.strays") == 0U);
+}
+
+TEST_CASE("an agent with child processes once ready stops the launch before /status is typed", "[activities][launch][process]") {
+  auto bench = stage(at("2026-11-29T10:00:00.000Z"));
+  script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
+  auto table = std::vector<impulsor::host::machine::process>{
+      {.pid_ = 4242, .ppid_ = 100, .argv_ = {"codex"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},
+      {.pid_ = 5000, .ppid_ = 4242, .argv_ = {"node", "mcp-server.js"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},
+  };
+  bench.services.processes_ = [&table] {
+    return std::expected<std::vector<impulsor::host::machine::process>, std::string>(table);
+  };
+  auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, launch_with(R"("no_children":true)"))));
+  CHECK(text(result, "outcome") == "needs_session");
+  CHECK(text(result, "reason").contains("node mcp-server.js"));
+  CHECK(size_of(result, "precheck.children") == 1U);
+  CHECK_FALSE(bench.called("send_text p3 /status"));
+
+  table.pop_back();
+  script_ready_chat(bench, "p4", thread_created_at(bench.now + std::chrono::seconds{1}));
+  auto const clean = parsed(bench.drive(*bench.start(activities::kind::launch, launch_with(R"("no_children":true)"))));
+  CHECK(text(clean, "outcome") == "ok");
+}
+
+TEST_CASE("a plugin the precheck requires off but enabled in Codex's settings stops the launch (R21)",
+          "[activities][launch][host_config]") {
+  auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const config = bench.folder.root() / "config.toml";
+  script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
+  bench.services.codex_config_ = config;
+  std::ofstream(config) << "[plugins.\"planar@planar\"]\nenabled = true\n";
+  auto const input   = launch_with(R"("plugins_disabled":["planar@planar","absent@x"])");
+  auto const enabled = parsed(bench.drive(*bench.start(activities::kind::launch, input)));
+  CHECK(text(enabled, "outcome") == "needs_session");
+  CHECK(text(enabled, "reason").contains("plugin planar@planar is enabled"));
+  CHECK(flag(enabled, "precheck.plugins.planar@planar") == true);
+  CHECK(bench.count("create_workspace") == 1U);
+
+  std::ofstream(config, std::ios::trunc) << "[plugins.\"planar@planar\"]\nenabled = false\n";
+  auto const disabled = parsed(bench.drive(*bench.start(activities::kind::launch, input)));
+  CHECK(text(disabled, "outcome") == "ok");
+  CHECK(flag(disabled, "precheck.plugins.planar@planar") == false);
 }
 
 TEST_CASE("two codex processes in the pane are a driver error", "[activities][launch]") {

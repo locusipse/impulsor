@@ -40,8 +40,7 @@ These are the engine's rules, stated for scenario authors:
   "precheck": {
     "status": {"server": "Local background server", "directory": "fixture",
                "permissions": "Workspace (Ask for approval)"},
-    "process": {"no_children": true, "cwd": "fixture", "only_registered": true,
-                "no_running_probe": true},
+    "process": {"no_children": true, "only_registered": true},
     "host_config": {"plugins_disabled": ["planar@planar"]}
   },
   "isolation": {"opening_context_excludes": ["plugins/cache/planar/"], "scope": "descendants"},
@@ -59,8 +58,19 @@ These are the engine's rules, stated for scenario authors:
 - `host.require` is checked against the host's own identity record. For
   Codex that record (rollout line 1) is written only at the first turn, so
   the check runs in the chat's **first send**, not at launch (R12).
-- `precheck.host_config` checks the host's configuration before launch, for
-  example that a plugin is disabled (R21).
+- `precheck.process` is checked at each launch (R13).
+  - `only_registered`: before anything is opened, every agent process of
+    the chat's kind whose working directory is inside the fixture must be
+    a chat some run registered. Agents working elsewhere aren't counted.
+  - `no_children`: once the agent is ready, it has no child processes.
+
+  The agent's own working directory is always checked against the
+  fixture. The launch result records the registry and the processes it
+  read.
+- `precheck.host_config.plugins_disabled` names Codex plugins that must be
+  switched off in `$CODEX_HOME/config.toml` before launch (R21). A plugin
+  the file doesn't name isn't installed and passes. Claude Code's plugins
+  aren't checked yet.
 - `isolation` is checked on the opening context of every thread in scope
   (the chat's own and, with `"descendants"`, every subagent at any depth),
   once that context has been written (R20, R21). A thread that lists an

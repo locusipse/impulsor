@@ -17,7 +17,7 @@
       "directory": "fixture",
       "permissions": "Workspace (Ask for approval)"
     },
-    "process": { "no_children": true, "cwd": "fixture", "only_registered": true, "no_running_probe": true },
+    "process": { "no_children": true, "only_registered": true },
     "host_config": { "plugins_disabled": ["planar@planar"] }
   },
   "isolation": {

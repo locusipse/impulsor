@@ -394,6 +394,11 @@ TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, an
   CHECK(text(launch, "cwd") == "/FIXTURE");
   CHECK(text(launch, "command") == "codex -s workspace-write -a on-request");
   CHECK(text(launch, "permissions") == "Workspace (Ask for approval)");
+  // The process rule and the host's settings are checked at each launch (R13, R21).
+  CHECK(member(launch, "only_registered")->get_boolean());
+  CHECK(member(launch, "no_children")->get_boolean());
+  REQUIRE(member(launch, "plugins_disabled") != nullptr);
+  CHECK(member(launch, "plugins_disabled")->get_array().front().get_string() == "planar@planar");
 
   // Only the first send checks host identity and isolation (R12, R21).
   auto const a1 = answers.input("A1");
