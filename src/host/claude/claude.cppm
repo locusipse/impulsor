@@ -231,4 +231,12 @@ export struct opening_context {
 export auto read_opening_context(std::span<std::string const> lines, std::span<std::string const> markers = {})
     -> opening_context;
 
+// ---- The screen ------------------------------------------------------------------------------------------------
+
+/// Whether Claude Code's input box is showing: a line that starts with `❯` right under a rule of `─`. A dialog of
+/// Claude Code's own (a selection menu, say) replaces the box, and typed text would go to the dialog instead.
+/// @param screen The visible screen.
+/// @return Whether a prompt typed now reaches the input box.
+export auto input_box_showing(std::string_view screen) -> bool;
+
 } // namespace impulsor::host::claude

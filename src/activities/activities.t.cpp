@@ -1270,6 +1270,21 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
     CHECK(text(failed, "outcome") == "driver_error");
     CHECK(text(failed, "reason") == "Claude received a different prompt than the one sent");
   }
+  SECTION("a dialog of Claude Code's own over the input box stops the send before anything is typed") {
+    auto       held       = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const held_spool = held.folder.root() / "dialog.spool.jsonl";
+    append(held_spool, spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false)")));
+    held.fake.script_agent(held.pane, "claude", {backend::agent_status::done});
+    held.fake.script_screens(held.pane, backend::read_source::visible,
+                             {"  Teach auto mode about your environment?\n  \u276f Also scan shell history     on\n"
+                              "  \u2191/\u2193 to navigate \u00b7 Space to toggle \u00b7 Esc to cancel\n"});
+    auto const stopped =
+        parsed(held.drive(*held.start(activities::kind::send, claude_input(held.pane, held_spool, R"("text":"Go on.",)"))));
+    CHECK(text(stopped, "outcome") == "blocked");
+    CHECK(text(stopped, "blocked.evidence") == "screen");
+    CHECK(text(stopped, "blocked.signal") == "dialog");
+    CHECK_FALSE(held.called("prompt"));
+  }
   SECTION("a pending PermissionRequest stops the send before anything is typed") {
     auto       held       = stage(at("2026-12-01T10:00:10.000Z"));
     auto const held_spool = held.folder.root() / "held.spool.jsonl";

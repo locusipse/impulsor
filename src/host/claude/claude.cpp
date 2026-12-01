@@ -364,5 +364,9 @@ auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>
   return turns;
 }
 
+auto input_box_showing(std::string_view /*screen*/) -> bool {
+  return true;
+}
+
 } // namespace impulsor::host::claude
 /// @endcond
