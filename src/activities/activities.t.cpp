@@ -1116,7 +1116,7 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   bench.fake.script_processes(backend::processes{
       .pane_id_    = "p3",
       .shell_pid_  = 100,
-      .foreground_ = {backend::process{.pid_ = 77, .name_ = "claude", .argv_ = {"claude"}, .cwd_ = fixture_dir}}});
+      .foreground_ = {backend::process{.pid_ = 77, .name_ = "2.1.333", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
   auto const spool  = bench.services.claude_dir_ / "run-1-A.spool.jsonl";
   auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
   auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, input), [&](std::size_t round) {

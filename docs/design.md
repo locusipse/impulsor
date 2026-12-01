@@ -325,9 +325,20 @@ carry. Not verified yet.
   - an identity requirement;
   - `pane.report_agent`.
 
-  None of this is checked against a live Claude Code yet. In particular,
-  it isn't known whether hooks from `--settings` fire in an interactive
-  session.
+- **Checked live** (2026-12-01, Claude Code 2.1.333, owner-approved). A
+  throwaway folder was trusted for the check in `~/.claude.json`, and the
+  entry was removed afterwards. A one-prompt scenario completed and graded.
+  The check showed:
+  - hooks given with `--settings` fire in an interactive session;
+  - `SessionStart` carries the session, transcript, cwd and model;
+  - herdr detects the agent as `claude`, ready 4 s after launch;
+  - `UserPromptSubmit` carries Claude's `prompt_id`;
+  - the `Stop` came 0.7 s later with the reply.
+
+  The first attempt stopped at the process check. Claude Code titles its
+  process with its version, so herdr names the process `2.1.333`, while
+  `argv[0]` is `claude`. The launch now matches the agent by process name
+  or by `argv[0]`.
 
 **Approval detection**, in order of preference: a host signal, then herdr's
 `blocked` status, then exact overlay strings on the visible screen. A

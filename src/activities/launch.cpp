@@ -242,8 +242,13 @@ class launch_operation final : public operation {
     if (!info) {
       return finish(outcome::driver_error, std::format("cannot read the pane's processes: {}", describe(info.error())));
     }
-    auto       agents = info->foreground_ | std::views::filter([&](auto const& entry) { return entry.name_ == _input.agent_; });
-    auto const count  = std::ranges::distance(agents);
+    // The agent by its process name or its argv[0]: Claude Code titles its process with its version (live, 2.1.333).
+    auto const is_agent = [&](backend::process const& entry) {
+      return entry.name_ == _input.agent_ ||
+             (!entry.argv_.empty() && std::filesystem::path(entry.argv_.front()).filename() == _input.agent_);
+    };
+    auto       agents              = info->foreground_ | std::views::filter(is_agent);
+    auto const count               = std::ranges::distance(agents);
     _result.precheck_.one_process_ = count == 1;
     if (count != 1) {
       return finish(outcome::driver_error,
