@@ -1,6 +1,10 @@
 {
   "version": 10,
-  "cmakeMinimumRequired": { "major": 4, "minor": 5, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 4,
+    "minor": 5,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -48,30 +52,75 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }
+    },
+    {
+      "name": "dist",
+      "displayName": "Distribution",
+      "description": "Release build whose binary carries its C++ runtime, for release tarballs.",
+      "inherits": "release",
+      "cacheVariables": {
+        "HERDR_PROMPTER_STATIC_RUNTIME": "ON",
+        "BUILD_TESTING": "OFF"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "asan", "configurePreset": "asan" },
-    { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "release", "configurePreset": "release" }
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "dist",
+      "configurePreset": "dist"
+    }
   ],
   "testPresets": [
     {
       "name": "base",
       "hidden": true,
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "timeout": 120 }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error",
+        "timeout": 120
+      }
     },
-    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "configurePreset": "debug"
+    },
     {
       "name": "asan",
       "inherits": "base",
       "configurePreset": "asan",
-      "environment": { "ASAN_OPTIONS": "detect_leaks=1" },
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1"
+      },
       "description": "Leak detection is on by default on Linux but not on macOS; enable it everywhere."
     },
-    { "name": "tsan", "inherits": "base", "configurePreset": "tsan" },
-    { "name": "release", "inherits": "base", "configurePreset": "release" }
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "configurePreset": "tsan"
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "configurePreset": "release"
+    }
   ]
 }

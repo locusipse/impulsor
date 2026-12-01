@@ -34,6 +34,14 @@ export struct environment {
   std::optional<std::chrono::seconds> sessions_max_age_{std::chrono::hours{48}};
   /// The activities' delays and bounds.
   activities::timing timing_{};
+  /// The default database: `$PROMPTER_DATABASE`, else `prompter.db` in the data folder. Empty: `prompter.db` here.
+  std::filesystem::path database_{};
+  /// The data folder `setup` creates: `$XDG_DATA_HOME/herdr-prompter` or `~/.local/share/herdr-prompter`.
+  std::filesystem::path data_dir_{};
+  /// Where `setup` links `prompter`: `$XDG_BIN_HOME` or `~/.local/bin`.
+  std::filesystem::path bin_dir_{};
+  /// This binary's own path, for `setup`.
+  std::function<std::optional<std::filesystem::path>()> executable_{};
   /// Reads standard input whole, for `claude-hook`.
   std::function<std::string()> read_input_{};
   /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
