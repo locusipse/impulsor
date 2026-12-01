@@ -2,14 +2,14 @@
 // byte for byte; it decompresses to the plain K7-2 fixture in testdata/sessions.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.host.codex;
+import impulsor.host.codex;
 import std;
 
 namespace {
 
-namespace codex = prompter::host::codex;
+namespace codex = impulsor::host::codex;
 
-auto const testdata = std::filesystem::path{PROMPTER_CODEX_TESTDATA};
+auto const testdata = std::filesystem::path{IMPULSOR_CODEX_TESTDATA};
 
 constexpr auto k7_2 = std::string_view{"01a22937-aa12-7a00-97f7-20fdc1e60641"};
 
@@ -23,7 +23,7 @@ class scratch {
 public:
   scratch()
       : _path(std::filesystem::temp_directory_path() /
-              std::format("prompter-zstd-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
+              std::format("impulsor-zstd-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
     std::filesystem::create_directories(_path);
   }
   ~scratch() {

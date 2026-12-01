@@ -3,12 +3,12 @@
 ///
 /// An internal partition: the reader's implementation units import it; consumers never see it. Codex compresses a
 /// rollout once its session is old, so a compressed file is complete and never appended to.
-module prompter.host.codex:zstd;
+module impulsor.host.codex:zstd;
 
 import std;
 
 /// @cond internal
-namespace prompter::host::codex::zstd {
+namespace impulsor::host::codex::zstd {
 
 /// The largest decompressed rollout read: a compressed file that expands past this is refused, not read into memory.
 inline constexpr auto max_decompressed_bytes = std::size_t{1} << 30U;
@@ -30,5 +30,5 @@ auto decompress(std::filesystem::path const& path, std::size_t limit = max_decom
 /// @return Line 1 without its newline, or nothing when the file can't be read or has no complete first line.
 auto first_line(std::filesystem::path const& path) -> std::optional<std::string>;
 
-} // namespace prompter::host::codex::zstd
+} // namespace impulsor::host::codex::zstd
 /// @endcond

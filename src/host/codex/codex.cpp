@@ -1,18 +1,18 @@
 /**
  * @file
  * @brief Implements the Codex rollout reader. Glaze parses each line once, into the plain fields of `record`.
- * @see prompter.host.codex
+ * @see impulsor.host.codex
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.host.codex;
+module impulsor.host.codex;
 
 import :zstd;
 import std;
 
-namespace prompter::host::codex {
+namespace impulsor::host::codex {
 namespace {
 
 using node = glz::generic;
@@ -445,4 +445,4 @@ auto read_opening_context(std::span<record const> records, std::span<std::string
   return result;
 }
 
-} // namespace prompter::host::codex
+} // namespace impulsor::host::codex

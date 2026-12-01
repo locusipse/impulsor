@@ -1,23 +1,23 @@
 /**
  * @file
- * @brief Implements `prompter.precondition` (R22) and `prompter.await_quiet` (R23): the activities that look past one
+ * @brief Implements `impulsor.precondition` (R22) and `impulsor.await_quiet` (R23): the activities that look past one
  * turn, at the campaign's earlier runs and at subagents still working.
- * @see prompter.activities
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
-import prompter.backend;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.codex;
 import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace prompter::activities {
+namespace impulsor::activities {
 
 struct precondition_input {
   std::string campaign_;
@@ -58,23 +58,23 @@ struct quiet_result {
   std::optional<std::string>  capture_{};
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::precondition_input>
-    : prompter::activities::underscore_keys<prompter::activities::precondition_input> {};
+struct glz::meta<impulsor::activities::precondition_input>
+    : impulsor::activities::underscore_keys<impulsor::activities::precondition_input> {};
 template <>
-struct glz::meta<prompter::activities::precondition_result>
-    : prompter::activities::underscore_keys<prompter::activities::precondition_result> {};
+struct glz::meta<impulsor::activities::precondition_result>
+    : impulsor::activities::underscore_keys<impulsor::activities::precondition_result> {};
 template <>
-struct glz::meta<prompter::activities::quiet_input> : prompter::activities::underscore_keys<prompter::activities::quiet_input> {};
+struct glz::meta<impulsor::activities::quiet_input> : impulsor::activities::underscore_keys<impulsor::activities::quiet_input> {};
 template <>
-struct glz::meta<prompter::activities::quiet_child> : prompter::activities::underscore_keys<prompter::activities::quiet_child> {};
+struct glz::meta<impulsor::activities::quiet_child> : impulsor::activities::underscore_keys<impulsor::activities::quiet_child> {};
 template <>
-struct glz::meta<prompter::activities::quiet_result> : prompter::activities::underscore_keys<prompter::activities::quiet_result> {
+struct glz::meta<impulsor::activities::quiet_result> : impulsor::activities::underscore_keys<impulsor::activities::quiet_result> {
 };
 
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 namespace codex = host::codex;
@@ -191,10 +191,10 @@ public:
 auto start_precondition(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<precondition_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.precondition input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.precondition input: {}", input.error()));
   }
   if (input->scenario_.empty() || input->outcome_.empty()) {
-    return std::make_unique<refused>("prompter.precondition input: scenario and outcome are required");
+    return std::make_unique<refused>("impulsor.precondition input: scenario and outcome are required");
   }
   return std::make_unique<precondition_operation>(std::move(*input), std::move(call), with);
 }
@@ -202,13 +202,13 @@ auto start_precondition(request call, services& with) -> std::unique_ptr<operati
 auto start_await_quiet(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<quiet_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.await_quiet input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.await_quiet input: {}", input.error()));
   }
   if (input->pane_id_.empty() || input->thread_id_.empty()) {
-    return std::make_unique<refused>("prompter.await_quiet input: pane_id and thread_id are required");
+    return std::make_unique<refused>("impulsor.await_quiet input: pane_id and thread_id are required");
   }
   return std::make_unique<quiet_operation>(std::move(*input), with);
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

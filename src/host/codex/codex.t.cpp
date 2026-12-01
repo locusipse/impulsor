@@ -2,14 +2,14 @@
 // test_codex_reader.py. Each case names the finding or requirement it guards.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.host.codex;
+import impulsor.host.codex;
 import std;
 
 namespace {
 
-namespace codex = prompter::host::codex;
+namespace codex = impulsor::host::codex;
 
-auto const sessions       = std::filesystem::path{PROMPTER_CODEX_TESTDATA} / "sessions";
+auto const sessions       = std::filesystem::path{IMPULSOR_CODEX_TESTDATA} / "sessions";
 auto const installed_root = std::string{"plugins/cache/planar/"};
 
 // Thread IDs of the redacted fixtures.

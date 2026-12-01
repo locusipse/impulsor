@@ -9,11 +9,11 @@
 ///
 /// Ported from the prototype's `prompter_proto.codex_reader` with the findings it folded in. The record layout was
 /// checked against Codex `version_checked` only; check `surface::cli_version_` before trusting a result.
-export module prompter.host.codex;
+export module impulsor.host.codex;
 
 import std;
 
-namespace prompter::host::codex {
+namespace impulsor::host::codex {
 
 /// The Codex version whose rollouts this reader was checked against.
 export inline constexpr std::string_view version_checked = "0.172.0";
@@ -425,4 +425,4 @@ export auto classify_turn(session_index& index, std::string_view thread_id, turn
                           std::span<std::string const> scope = {}, std::optional<timestamp> until = std::nullopt)
     -> std::pair<turn_kind, std::vector<child_state>>;
 
-} // namespace prompter::host::codex
+} // namespace impulsor::host::codex

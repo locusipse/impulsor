@@ -1,15 +1,15 @@
 /**
  * @file
  * @brief Implements incremental reading of Codex rollouts: the offset-based tail and the sessions index (R4).
- * @see prompter.host.codex
+ * @see impulsor.host.codex
  */
-module prompter.host.codex;
+module impulsor.host.codex;
 
 import :zstd;
 import std;
 
 /// @cond internal
-namespace prompter::host::codex {
+namespace impulsor::host::codex {
 
 struct session_index::cached {
   std::filesystem::file_time_type modified_;
@@ -317,5 +317,5 @@ auto session_index::descendants(std::string_view thread_id, std::span<std::strin
   return result;
 }
 
-} // namespace prompter::host::codex
+} // namespace impulsor::host::codex
 /// @endcond

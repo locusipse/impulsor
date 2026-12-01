@@ -23,7 +23,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "HERDR_PROMPTER_WARNINGS_AS_ERRORS": "ON"
+        "PLANAR_IMPULSOR_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
@@ -32,7 +32,7 @@
       "description": "Debug build with AddressSanitizer and UndefinedBehaviorSanitizer on first-party code.",
       "inherits": "debug",
       "cacheVariables": {
-        "HERDR_PROMPTER_SANITIZER": "address+undefined"
+        "PLANAR_IMPULSOR_SANITIZER": "address+undefined"
       }
     },
     {
@@ -41,7 +41,7 @@
       "description": "Debug build with ThreadSanitizer on first-party code (excludes ASan).",
       "inherits": "debug",
       "cacheVariables": {
-        "HERDR_PROMPTER_SANITIZER": "thread"
+        "PLANAR_IMPULSOR_SANITIZER": "thread"
       }
     },
     {
@@ -59,7 +59,7 @@
       "description": "Release build whose binary carries its C++ runtime, for release tarballs.",
       "inherits": "release",
       "cacheVariables": {
-        "HERDR_PROMPTER_STATIC_RUNTIME": "ON",
+        "PLANAR_IMPULSOR_STATIC_RUNTIME": "ON",
         "BUILD_TESTING": "OFF"
       }
     }

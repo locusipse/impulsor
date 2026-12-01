@@ -1,14 +1,14 @@
 # Scenario API (Lua)
 
 Status: draft. A scenario is a Lua script run as a centurion-engine workflow.
-The prompter library defined here is concatenated in front of it at bundle
+The impulsor library defined here is concatenated in front of it at bundle
 build time. Everything in this API eventually becomes `workflow.activity`
 calls, so every effect is recorded and every replay is checked against the
 history.
 
 Engine requirement: `lua-5.5-v5`, which provides the safe standard library
 subset, `json` and `regex` (engine gaps G1 and G8). The library is
-[`lua/prompter.lua`](../lua/prompter.lua).
+[`lua/impulsor.lua`](../lua/impulsor.lua).
 
 The run input is a JSON string on v5. Read it with the library's
 `config()`, which decodes it once. A `null` in it is `json.null`, not `nil`.
@@ -49,7 +49,7 @@ These are the engine's rules, stated for scenario authors:
 ```
 
 - `host.kind` is `codex` or `claude`. A Claude Code scenario's launch
-  command starts `claude`; prompter adds `--settings` with its own hooks
+  command starts `claude`; impulsor adds `--settings` with its own hooks
   (design 3.4). Claude chats have no `/status` precheck, no identity
   requirement, no isolation check and no `quiesce` yet.
 - `campaign` groups the runs that preconditions look at (R22). It replaces
@@ -64,7 +64,7 @@ These are the engine's rules, stated for scenario authors:
   once that context has been written (R20, R21). A thread that lists an
   excluded string stops the run with `needs_session`.
 
-`prompter run` builds this from the scenario's default config file plus
+`impulsor run` builds this from the scenario's default config file plus
 command-line overrides. The run's frozen input records it.
 
 ## Library
@@ -81,11 +81,11 @@ command-line overrides. The run's frozen input records it.
 | Function | Effect |
 |---|---|
 | `local A = chat("A", opts?)` | declares a chat. `opts.orchestrator = C` adds C's subagents to A's turn classification (R18). `opts.grade = false` marks the chat's threads, and their descendants, as excluded from grading (used by probes). |
-| `A:launch()` | `prompter.launch` (key `A.launch`): opens the tab, prechecks and binds. Stops the run on failure. |
-| `local s = A:send(text, {step=, within=, at=})` | `prompter.send` (key = `step`). `within = {from=t, d=dur}` gives `not_before = t` and `deadline = t + d`. `at = t` gives `not_before = t` and `deadline = t + send_window` (30 s by default). With neither, it's sent as soon as the chat is idle, within `send_window`. Returns `{sent_at, turn, turn_id, host_started_at}`; the chat's first send also returns `host` (its identity and opening-context check). A missed window stops the run (`needs_session`); a blocked chat stops it (`blocked`); a host identity or isolation mismatch stops it (`needs_session`). |
-| `local t = A:turn(s)` | `prompter.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`. `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
-| `A:quiesce({step=, timeout=})` | `prompter.await_quiet`: waits until no subagent in the chat's classification scope is running. On timeout it records the ones still running and stops with `needs_session` (R23). |
-| `precondition({scenario=, outcome=})` | `prompter.precondition` (key `pre.<scenario>`): the **latest** run of `scenario` in this campaign must have ended with `outcome`. Otherwise the run stops with `needs_session` before launching anything (R22). |
+| `A:launch()` | `impulsor.launch` (key `A.launch`): opens the tab, prechecks and binds. Stops the run on failure. |
+| `local s = A:send(text, {step=, within=, at=})` | `impulsor.send` (key = `step`). `within = {from=t, d=dur}` gives `not_before = t` and `deadline = t + d`. `at = t` gives `not_before = t` and `deadline = t + send_window` (30 s by default). With neither, it's sent as soon as the chat is idle, within `send_window`. Returns `{sent_at, turn, turn_id, host_started_at}`; the chat's first send also returns `host` (its identity and opening-context check). A missed window stops the run (`needs_session`); a blocked chat stops it (`blocked`); a host identity or isolation mismatch stops it (`needs_session`). |
+| `local t = A:turn(s)` | `impulsor.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`. `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
+| `A:quiesce({step=, timeout=})` | `impulsor.await_quiet`: waits until no subagent in the chat's classification scope is running. On timeout it records the ones still running and stops with `needs_session` (R23). |
+| `precondition({scenario=, outcome=})` | `impulsor.precondition` (key `pre.<scenario>`): the **latest** run of `scenario` in this campaign must have ended with `outcome`. Otherwise the run stops with `needs_session` before launching anything (R22). |
 
 ### Expectations and branches
 
@@ -93,8 +93,8 @@ command-line overrides. The run's frozen input records it.
 |---|---|
 | `expect(cond, message)` | if `cond` is false, stops with `needs_session` and the message |
 | `expect_kind(t, kinds...)` | `expect` on `t.kind`, naming the expected and actual kinds |
-| `decide(name, cond, detail)` | records a reply-driven decision (R5) through the `prompter.decide` activity (key `decide.<name>`, so each name once per run) and returns `cond` as a boolean. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
-| `stop(outcome, reason, detail?)` | ends the run with a structured failure, `{"code": "stopped", "outcome": …, "reason": …}`, through the `prompter.stop` activity (key `stop`). `outcome` is `needs_session`, `blocked` or `driver_error`. A step whose activity reports anything but `ok` stops the run this way: `blocked` → `blocked`; `missed_window`, `steered` and `needs_session` → `needs_session`; `driver_error` → `driver_error`. |
+| `decide(name, cond, detail)` | records a reply-driven decision (R5) through the `impulsor.decide` activity (key `decide.<name>`, so each name once per run) and returns `cond` as a boolean. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
+| `stop(outcome, reason, detail?)` | ends the run with a structured failure, `{"code": "stopped", "outcome": …, "reason": …}`, through the `impulsor.stop` activity (key `stop`). `outcome` is `needs_session`, `blocked` or `driver_error`. A step whose activity reports anything but `ok` stops the run this way: `blocked` → `blocked`; `missed_window`, `steered` and `needs_session` → `needs_session`; `driver_error` → `driver_error`. |
 
 ### Text
 
@@ -151,12 +151,12 @@ CD in order).
 ## Resuming after a stop
 
 Not built yet: `launch()` stops a run whose input has a `resume` with
-`driver_error`, because `prompter.launch` has no reuse mode. `skipping()`
+`driver_error`, because `impulsor.launch` has no reuse mode. `skipping()`
 works. The design:
 
 When `cfg.resume = {from = "B5", bindings_of = "<run id>"}`:
 - `launch()` reuses that run's recorded binding for the chat (through a
-  `prompter.launch` call in `reuse` mode) instead of opening a new tab.
+  `impulsor.launch` call in `reuse` mode) instead of opening a new tab.
   Reuse mode runs the **full** precheck again: `/status`, the pid is alive,
   and the process rule (R24);
 - `skipping("B5")` returns true, so the scenario wraps the steps before B5

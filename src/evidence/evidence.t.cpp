@@ -3,12 +3,12 @@
 // they hold real replies and stay out of the repository.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.evidence;
+import impulsor.evidence;
 import std;
 
 namespace {
 
-namespace evidence = prompter::evidence;
+namespace evidence = impulsor::evidence;
 
 auto send(std::string_view step, std::int64_t not_before, std::int64_t sent, std::int64_t deadline, std::string_view turn,
           std::int64_t started) -> std::string {

@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the Unix-socket transport to herdr: one connection, one request line, one response line.
- * @see prompter.backend.herdr
+ * @see impulsor.backend.herdr
  */
 module;
 
@@ -12,13 +12,13 @@ module;
 #include <sys/un.h>
 #include <unistd.h>
 
-module prompter.backend.herdr;
+module impulsor.backend.herdr;
 
-import prompter.backend;
+import impulsor.backend;
 import std;
 
 /// @cond internal
-namespace prompter::backend::herdr {
+namespace impulsor::backend::herdr {
 namespace {
 
 // A write to a closed socket must fail with EPIPE rather than kill the process with SIGPIPE: Linux takes a send flag,
@@ -156,5 +156,5 @@ auto socket_transport::exchange(std::string_view request) -> result<std::string>
   }
 }
 
-} // namespace prompter::backend::herdr
+} // namespace impulsor::backend::herdr
 /// @endcond

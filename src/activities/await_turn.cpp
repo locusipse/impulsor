@@ -1,24 +1,24 @@
 /**
  * @file
- * @brief Implements `prompter.await_turn`: wait for one turn, named by its ID, to end (R1), watching the chat and any
+ * @brief Implements `impulsor.await_turn`: wait for one turn, named by its ID, to end (R1), watching the chat and any
  * other panes in scope for an approval or a question (R16), then classify it (design 3.4).
- * @see prompter.activities
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
-import prompter.backend;
-import prompter.host.claude;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.claude;
+import impulsor.host.codex;
 import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace prompter::activities {
+namespace impulsor::activities {
 
 struct await_isolation {
   std::vector<std::string> absent_;
@@ -82,26 +82,26 @@ struct await_result {
   std::optional<std::string>     capture_;
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::await_isolation>
-    : prompter::activities::underscore_keys<prompter::activities::await_isolation> {};
+struct glz::meta<impulsor::activities::await_isolation>
+    : impulsor::activities::underscore_keys<impulsor::activities::await_isolation> {};
 template <>
-struct glz::meta<prompter::activities::await_input> : prompter::activities::underscore_keys<prompter::activities::await_input> {};
+struct glz::meta<impulsor::activities::await_input> : impulsor::activities::underscore_keys<impulsor::activities::await_input> {};
 template <>
-struct glz::meta<prompter::activities::call_record> : prompter::activities::underscore_keys<prompter::activities::call_record> {};
+struct glz::meta<impulsor::activities::call_record> : impulsor::activities::underscore_keys<impulsor::activities::call_record> {};
 template <>
-struct glz::meta<prompter::activities::child_record> : prompter::activities::underscore_keys<prompter::activities::child_record> {
+struct glz::meta<impulsor::activities::child_record> : impulsor::activities::underscore_keys<impulsor::activities::child_record> {
 };
 template <>
-struct glz::meta<prompter::activities::descendant_record>
-    : prompter::activities::underscore_keys<prompter::activities::descendant_record> {};
+struct glz::meta<impulsor::activities::descendant_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::descendant_record> {};
 template <>
-struct glz::meta<prompter::activities::await_result> : prompter::activities::underscore_keys<prompter::activities::await_result> {
+struct glz::meta<impulsor::activities::await_result> : impulsor::activities::underscore_keys<impulsor::activities::await_result> {
 };
 
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 namespace codex = host::codex;
@@ -380,10 +380,10 @@ public:
 auto start_await_turn(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<await_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.await_turn input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.await_turn input: {}", input.error()));
   }
   if (input->pane_id_.empty() || input->thread_id_.empty() || input->turn_id_.empty()) {
-    return std::make_unique<refused>("prompter.await_turn input: pane_id, thread_id and turn_id are required");
+    return std::make_unique<refused>("impulsor.await_turn input: pane_id, thread_id and turn_id are required");
   }
   if (input->claude_) {
     return std::make_unique<claude_await_operation>(std::move(*input), with);
@@ -391,5 +391,5 @@ auto start_await_turn(request call, services& with) -> std::unique_ptr<operation
   return std::make_unique<await_operation>(std::move(*input), with);
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

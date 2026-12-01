@@ -9,14 +9,14 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-import prompter.backend;
-import prompter.backend.herdr;
+import impulsor.backend;
+import impulsor.backend.herdr;
 import std;
 
 namespace {
 
-namespace backend = prompter::backend;
-namespace herdr   = prompter::backend::herdr;
+namespace backend = impulsor::backend;
+namespace herdr   = impulsor::backend::herdr;
 using node        = glz::generic;
 
 auto const fixture = std::filesystem::path{"/FIXTURE"};
@@ -209,7 +209,7 @@ public:
 
 // The committed schema, parsed once.
 auto schema() -> node const& {
-  static auto const parsed = parse(read_file(std::filesystem::path{PROMPTER_HERDR_TESTDATA} / "herdr-api-schema.json"));
+  static auto const parsed = parse(read_file(std::filesystem::path{IMPULSOR_HERDR_TESTDATA} / "herdr-api-schema.json"));
   return parsed;
 }
 
@@ -275,7 +275,7 @@ auto failure(std::string_view code, std::string_view message) -> responder {
 
 constexpr auto pong = R"({"type":"pong","version":"0.8.2","protocol":20,"capabilities":{"live_handoff":false}})";
 constexpr auto workspace_info =
-    R"({"workspace_id":"w7","number":3,"label":"prompter-run","focused":false,"pane_count":1,"tab_count":1,"active_tab_id":"t7","agent_status":"unknown"})";
+    R"({"workspace_id":"w7","number":3,"label":"impulsor-run","focused":false,"pane_count":1,"tab_count":1,"active_tab_id":"t7","agent_status":"unknown"})";
 constexpr auto tab_info =
     R"({"tab_id":"t7","workspace_id":"w7","number":1,"label":"A","focused":false,"pane_count":1,"agent_status":"unknown"})";
 constexpr auto pane_info =
@@ -333,7 +333,7 @@ TEST_CASE("every call sends a request in the schema's shape and reads an answer 
   REQUIRE(server.has_value());
   CHECK(server->version_ == "0.8.2");
 
-  auto const ws = client.create_workspace("prompter-run", fixture);
+  auto const ws = client.create_workspace("impulsor-run", fixture);
   REQUIRE(ws.has_value());
   CHECK(ws->workspace_id_ == "w7");
   CHECK(ws->tab_id_ == "t7");
@@ -460,7 +460,7 @@ public:
   std::string received_;
 
   explicit listener(std::optional<std::string> reply, std::chrono::milliseconds delay = {})
-      : _path(std::filesystem::path{"/tmp"} / std::format("prompter-{}.sock", ::getpid())) {
+      : _path(std::filesystem::path{"/tmp"} / std::format("impulsor-{}.sock", ::getpid())) {
     std::filesystem::remove(_path);
     _fd                = ::socket(AF_UNIX, SOCK_STREAM, 0);
     auto address       = sockaddr_un{};
@@ -518,7 +518,7 @@ public:
 
 TEST_CASE("the socket transport writes one request line and reads one response line", "[herdr][socket]") {
   auto answer = std::string{
-      R"({"id":"prompter-1","result":{"type":"pong","version":"0.8.2","protocol":20,"capabilities":{"live_handoff":false}}})"};
+      R"({"id":"impulsor-1","result":{"type":"pong","version":"0.8.2","protocol":20,"capabilities":{"live_handoff":false}}})"};
   auto const tail   = std::string{"\n{\"ignored\":true}\n"};
   auto       server = std::optional<listener>{};
   server.emplace(answer + tail);
@@ -531,7 +531,7 @@ TEST_CASE("the socket transport writes one request line and reads one response l
 }
 
 TEST_CASE("the socket transport reports a missing socket, a silent server and a timeout as unreachable", "[herdr][socket]") {
-  auto missing = herdr::socket_transport{"/tmp/prompter-no-such.sock", std::chrono::milliseconds{200}};
+  auto missing = herdr::socket_transport{"/tmp/impulsor-no-such.sock", std::chrono::milliseconds{200}};
   CHECK(missing.exchange("{}").error().kind_ == backend::error_kind::unreachable);
 
   {

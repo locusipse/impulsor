@@ -2,25 +2,25 @@
  * @file
  * @brief Implements the activities' names and contracts, the watcher, and the pure parts: overlay texts, the
  * `/status` screen, UUIDv7 times and send reconciliation.
- * @see prompter.activities
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
 import centurion.engine.activity;
 import centurion.engine.crypto;
 import centurion.engine.extension;
 import centurion.engine.store;
-import prompter.backend;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.codex;
 import std;
 
 /// @cond internal
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 namespace codex = host::codex;
@@ -171,7 +171,7 @@ auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor
   case kind::decide:
   case kind::stop:
   case kind::precondition:
-    // Bookkeeping in the history, and a read of prompter's own records: nothing outside is touched.
+    // Bookkeeping in the history, and a read of impulsor's own records: nothing outside is touched.
     needs.clear();
     break;
   case kind::await_quiet:
@@ -465,5 +465,5 @@ auto intent_json(std::string_view pane_id, std::string_view thread_id, std::stri
                                      .deadline_ms_  = deadline_ms});
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

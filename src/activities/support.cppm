@@ -6,16 +6,16 @@ module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities:support;
+module impulsor.activities:support;
 
 import centurion.engine.activity;
-import prompter.backend;
-import prompter.host.claude;
-import prompter.host.codex;
+import impulsor.backend;
+import impulsor.host.claude;
+import impulsor.host.codex;
 import std;
 
 /// @cond internal
-namespace prompter::activities {
+namespace impulsor::activities {
 
 /// A Claude Code turn's ID, from the UserPromptSubmit that opened it: Claude's prompt ID when the hook carries one,
 /// else the session and the submit's time.
@@ -163,18 +163,18 @@ public:
   }
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::blocked_info> : prompter::activities::underscore_keys<prompter::activities::blocked_info> {
+struct glz::meta<impulsor::activities::blocked_info> : impulsor::activities::underscore_keys<impulsor::activities::blocked_info> {
 };
 template <>
-struct glz::meta<prompter::activities::intent_content>
-    : prompter::activities::underscore_keys<prompter::activities::intent_content> {};
+struct glz::meta<impulsor::activities::intent_content>
+    : impulsor::activities::underscore_keys<impulsor::activities::intent_content> {};
 template <>
-struct glz::meta<prompter::activities::claude_files> : prompter::activities::underscore_keys<prompter::activities::claude_files> {
+struct glz::meta<impulsor::activities::claude_files> : impulsor::activities::underscore_keys<impulsor::activities::claude_files> {
 };
 template <>
-struct glz::meta<prompter::activities::watch_record> : prompter::activities::underscore_keys<prompter::activities::watch_record> {
+struct glz::meta<impulsor::activities::watch_record> : impulsor::activities::underscore_keys<impulsor::activities::watch_record> {
 };
 /// @endcond

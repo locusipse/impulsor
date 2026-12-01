@@ -1,17 +1,17 @@
 /// @file
-/// @brief The herdr backend: `prompter.backend`'s terminal over herdr's socket API (design 3.3).
+/// @brief The herdr backend: `impulsor.backend`'s terminal over herdr's socket API (design 3.3).
 ///
 /// herdr serves a JSON API on a Unix socket: a client writes one request object and a newline, and reads one
 /// response line, `{"id", "result": {"type", ...}}` or `{"id", "error": {"code", "message"}}`. `client` builds those
 /// requests and checks the answers against the shapes in herdr's own schema (`herdr api schema --json`, committed
 /// under testdata/ and checked by the contract tests). It speaks only protocol `protocol_checked`; `check` refuses a
 /// server that reports another, because herdr's protocol has changed within months.
-export module prompter.backend.herdr;
+export module impulsor.backend.herdr;
 
-import prompter.backend;
+import impulsor.backend;
 import std;
 
-namespace prompter::backend::herdr {
+namespace impulsor::backend::herdr {
 
 /// The herdr API protocol version this client was checked against.
 export inline constexpr std::uint32_t protocol_checked = 20;
@@ -93,4 +93,4 @@ public:
   auto process_info(std::string_view pane_id) -> result<processes> override;
 };
 
-} // namespace prompter::backend::herdr
+} // namespace impulsor::backend::herdr

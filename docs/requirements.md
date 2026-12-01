@@ -3,9 +3,9 @@
 Status: draft v2, checked against the finished T-071 run 1, gate reviews 10
 to 14 and the operator brief through addendum 17. The validation report is
 kept privately with the Planar project
-(`scratch/herdr-prompter-validation.md`). With herdr-prompter built on
+(`scratch/planar-impulsor-validation.md`). With planar-impulsor built on
 centurion-engine, the observation requirements (R1 to R4, R6, R10 to R12, R18
-to R21) are implemented in the prompter activities and host readers; R5, R14
+to R21) are implemented in the impulsor activities and host readers; R5, R14
 and R17 rely on the engine's history and replay.
 
 Each requirement gets at least one test. Where possible, tests run on
@@ -180,7 +180,7 @@ precheck.
 
 ## Evidence
 
-**R14. A grader needs only the export.** For every step, `prompter export`
+**R14. A grader needs only the export.** For every step, `impulsor export`
 shows when the window opened, when the send happened, which turn it opened,
 how that turn ended, and why the run continued or stopped. The export names
 the bundle, its source hash, the engine and activity contract versions, the
@@ -191,7 +191,7 @@ fields (`creator_account_id`, `creator_user_id`, the account lines of
 verdict for the T-071 fixtures.
 
 **R16. No unwatched time.** Whenever a run is waiting, it is waiting on a
-prompter activity that watches for `blocked`.
+impulsor activity that watches for `blocked`.
 *Test:* an approval appears at random points during a scenario run on the
 fake backend, including between steps. Every case ends `blocked` within one
 poll interval.
@@ -240,7 +240,7 @@ report's section 8 lists the files per requirement.
    standard-library subset and `json` in the sandbox.
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
 9. Should the headless sibling (K7, `codex exec`) be driven by
-   herdr-prompter or stay outside it? (Campaign setup and teardown are
+   planar-impulsor or stay outside it? (Campaign setup and teardown are
    settled: ordinary scenarios, see design 3.13.)
 
 Settled: scenarios get real regular expressions through engine gap G8

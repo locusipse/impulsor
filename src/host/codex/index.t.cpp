@@ -2,14 +2,14 @@
 // (findings 15, 16 and 31). Ported in part from the prototype's test_codex_reader.py `Descendants` cases.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.host.codex;
+import impulsor.host.codex;
 import std;
 
 namespace {
 
-namespace codex = prompter::host::codex;
+namespace codex = impulsor::host::codex;
 
-auto const sessions       = std::filesystem::path{PROMPTER_CODEX_TESTDATA} / "sessions";
+auto const sessions       = std::filesystem::path{IMPULSOR_CODEX_TESTDATA} / "sessions";
 auto const installed_root = std::string{"plugins/cache/planar/"};
 auto const markers        = std::vector<std::string>{installed_root};
 
@@ -33,7 +33,7 @@ class scratch {
 public:
   scratch()
       : _path(std::filesystem::temp_directory_path() /
-              std::format("prompter-codex-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
+              std::format("impulsor-codex-{}", std::chrono::steady_clock::now().time_since_epoch().count())) {
     std::filesystem::create_directories(_path);
   }
   ~scratch() {

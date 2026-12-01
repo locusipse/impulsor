@@ -4,14 +4,14 @@
 // and the one real question record is outside T-071, so its structure is rebuilt here without its text.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.host.codex;
+import impulsor.host.codex;
 import std;
 
 namespace {
 
-namespace codex = prompter::host::codex;
+namespace codex = impulsor::host::codex;
 
-auto const sessions = std::filesystem::path{PROMPTER_CODEX_TESTDATA} / "sessions";
+auto const sessions = std::filesystem::path{IMPULSOR_CODEX_TESTDATA} / "sessions";
 
 constexpr auto rerun3_b = std::string_view{"01a2295e-f25d-7ea3-9bfe-a649bcff0196"};
 constexpr auto rerun3_c = std::string_view{"01a2296f-d05c-7423-9eff-75e7e6bf7eb9"};

@@ -1,19 +1,23 @@
-# herdr-prompter
+# planar-impulsor
 
-Scenario tests for coding agents and orchestrators running in [herdr](https://herdr.dev).
+Scenario tests for coding agents and orchestrators: scripted, timed, live chats
+with the real interactive apps, recorded as evidence a grader can read.
 
-In a theatre, the prompter sits in the wings with the script, feeds each line
-on cue and watches the stage. herdr-prompter does the same for coding agents.
 You write a scenario: what to send, when, under which conditions, and when to
-stop. herdr-prompter then:
+stop. planar-impulsor then:
 
-- drives the real interactive agent apps (Codex, Claude Code) in herdr panes;
+- drives the real interactive agent apps (Codex, Claude Code) in terminal
+  panes, through [herdr](https://herdr.dev) for now;
 - times every send from the host's own session logs, not from the screen;
 - never answers an approval prompt;
 - records everything to an evidence log that a reviewer can grade without
   reading driver code.
 
-**Status:** design. There is no code yet. Start with [`docs/`](docs/).
+**Status:** working. The `impulsor` binary runs scenarios live: Planar's
+T-071 campaign (five Codex chats) ran end to end on 2026-12-01, and Claude Code
+chats were checked live the same day. The terminal backend is herdr today;
+it sits behind a small interface so another can replace it. Start with
+[`docs/`](docs/).
 
 Built on [centurion-engine](https://github.com/rdrsss/centurion-engine)
 (C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
@@ -35,38 +39,34 @@ following scripted conversations with timing rules such as:
 - stop if an approval prompt appears, and never answer it.
 
 Doing this by hand is slow and error-prone. Doing it with a one-off script
-works, but every test needs its own script. herdr-prompter turns those rules
+works, but every test needs its own script. planar-impulsor turns those rules
 into scenario files and one hardened runner.
 
 ## Install
 
-As a herdr plugin, once releases are published:
+From a checkout: `make build`, then `build/debug/bin/impulsor`. Running a
+scenario needs herdr (0.8.2 or newer) for the agents' panes.
 
-```sh
-herdr plugin install rdrsss/herdr-prompter
-```
-
-The plugin's build step downloads the release archive for your platform,
-checks it against the release's `checksums.txt`, and runs `prompter setup`.
-`setup` links `prompter` into `~/.local/bin` and creates its data folder.
-The plugin adds a `doctor` action and a viewer pane. To build from a
-checkout instead, run `make build`. To make a release archive for your
-platform, run `make release`.
+From a release archive (once releases are published): download
+`planar-impulsor_<version>_<os>_<arch>.tar.gz` and check it against the
+release's `checksums.txt`, unpack it, and run `bin/impulsor setup`, which
+links `impulsor` into `~/.local/bin` and creates its data folder. To make an
+archive for your own platform, run `make release`.
 
 ## Planned features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.
-- **Host readers** turn Codex rollout logs (and later Claude Code hooks and
-  transcripts) into turn and subagent events, each bound to the right chat.
+- **Host readers** turn Codex rollout logs and Claude Code hooks and
+  transcripts into turn and subagent events, each bound to the right chat.
 - **A safety supervisor** stops a run with a named outcome. It never answers
   an approval and leaves chats running for a human to inspect.
-- **The engine's history is the evidence log.** `prompter export` turns it
+- **The engine's history is the evidence log.** `impulsor export` turns it
   into JSONL for graders, and the live view and replay read the same data.
 - **Operator notes** let the agent or person running a scenario add
   commentary. Notes are kept separate from observed events.
-- **Parallel runs** each have their own identity, folder and herdr workspace.
+- **Parallel runs** each have their own identity, folder and terminal workspace.
 - **A live view** shows each run in its own tab with lanes, countdowns and
-  stops, and replays past runs. It will later ship as a herdr plugin pane.
+  stops, and replays past runs (`impulsor view`).
 
 ## Documents
 
@@ -80,4 +80,5 @@ platform, run `make release`.
 
 ## Name
 
-The working name follows herdr's naming. Licence: [MIT](LICENSE).
+*Impulsor* is Latin for one who sets something in motion and urges it on,
+as this tool does for agents in a Planar test. Licence: [MIT](LICENSE).

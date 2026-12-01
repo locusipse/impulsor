@@ -1,16 +1,16 @@
-// herdr-prompter's tables in an engine database file: runs by campaign (R22), chat bindings and fixture locks (R13),
+// planar-impulsor's tables in an engine database file: runs by campaign (R22), chat bindings and fixture locks (R13),
 // releases (R23) and notes (R15).
 #include <catch2/catch_test_macros.hpp>
 
 import centurion.engine.runtime;
 import centurion.engine.store;
-import prompter.store;
+import impulsor.store;
 import std;
 
 namespace {
 
 namespace rt    = centurion::engine::runtime;
-namespace store = prompter::store;
+namespace store = impulsor::store;
 
 using centurion::engine::store::timestamp;
 
@@ -26,7 +26,7 @@ class engine_file {
 public:
   explicit engine_file(int runs)
       : _path(std::filesystem::temp_directory_path() /
-              std::format("prompter-store-{}.db", std::chrono::steady_clock::now().time_since_epoch().count())) {
+              std::format("impulsor-store-{}.db", std::chrono::steady_clock::now().time_since_epoch().count())) {
     auto host = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = _path}});
     REQUIRE(host.has_value());
     for (auto index = 0; index < runs; ++index) {

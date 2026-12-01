@@ -1,23 +1,23 @@
 /**
  * @file
- * @brief Implements `prompter.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
+ * @brief Implements `impulsor.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
  * precheck it through `/status` and the pane's processes, and bind its thread (design 3.2, addendum 7, R2).
- * @see prompter.activities
+ * @see impulsor.activities
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
-import prompter.backend;
-import prompter.host.claude;
+import impulsor.backend;
+import impulsor.host.claude;
 import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace prompter::activities {
+namespace impulsor::activities {
 
 struct launch_input {
   std::string                 label_;
@@ -76,22 +76,22 @@ struct launch_result {
   std::optional<std::string>    capture_;
 };
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 
 template <>
-struct glz::meta<prompter::activities::launch_input> : prompter::activities::underscore_keys<prompter::activities::launch_input> {
+struct glz::meta<impulsor::activities::launch_input> : impulsor::activities::underscore_keys<impulsor::activities::launch_input> {
 };
 template <>
-struct glz::meta<prompter::activities::precheck_record>
-    : prompter::activities::underscore_keys<prompter::activities::precheck_record> {};
+struct glz::meta<impulsor::activities::precheck_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::precheck_record> {};
 template <>
-struct glz::meta<prompter::activities::backend_record>
-    : prompter::activities::underscore_keys<prompter::activities::backend_record> {};
+struct glz::meta<impulsor::activities::backend_record>
+    : impulsor::activities::underscore_keys<impulsor::activities::backend_record> {};
 template <>
-struct glz::meta<prompter::activities::launch_result>
-    : prompter::activities::underscore_keys<prompter::activities::launch_result> {};
+struct glz::meta<impulsor::activities::launch_result>
+    : impulsor::activities::underscore_keys<impulsor::activities::launch_result> {};
 
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 using std::chrono::milliseconds;
@@ -181,7 +181,7 @@ class launch_operation final : public operation {
     // Each run gets its own workspace (design 3.3); its first tab stays a plain shell, and each chat gets a tab.
     auto workspace = _services->workspaces_.find(_call.run_id_);
     if (workspace == _services->workspaces_.end()) {
-      auto created = terminal.create_workspace(std::format("prompter-{}", _call.run_id_), _input.cwd_);
+      auto created = terminal.create_workspace(std::format("impulsor-{}", _call.run_id_), _input.cwd_);
       if (!created) {
         return finish(outcome::driver_error, std::format("cannot create the run's workspace: {}", describe(created.error())));
       }
@@ -429,13 +429,13 @@ public:
 auto start_launch(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<launch_input>(call.input_json_);
   if (!input) {
-    return std::make_unique<refused>(std::format("prompter.launch input: {}", input.error()));
+    return std::make_unique<refused>(std::format("impulsor.launch input: {}", input.error()));
   }
   if (input->label_.empty() || input->cwd_.empty() || input->command_.empty()) {
-    return std::make_unique<refused>("prompter.launch input: label, cwd and command are required");
+    return std::make_unique<refused>("impulsor.launch input: label, cwd and command are required");
   }
   return std::make_unique<launch_operation>(std::move(*input), std::move(call), with);
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

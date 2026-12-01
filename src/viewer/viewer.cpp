@@ -1,8 +1,8 @@
 /**
  * @file
- * @brief Implements the run viewer: loading runs from prompter's tables and the export, drawing them with FTXUI,
+ * @brief Implements the run viewer: loading runs from impulsor's tables and the export, drawing them with FTXUI,
  * and the full-screen loop.
- * @see prompter.viewer
+ * @see impulsor.viewer
  */
 module;
 
@@ -13,15 +13,15 @@ module;
 #include <ftxui/screen/screen.hpp>
 #include <glaze/json.hpp>
 
-module prompter.viewer;
+module impulsor.viewer;
 
 import centurion.engine.store;
-import prompter.evidence;
-import prompter.store;
+import impulsor.evidence;
+import impulsor.store;
 import std;
 
 /// @cond internal
-namespace prompter::viewer {
+namespace impulsor::viewer {
 namespace {
 
 namespace engine = centurion::engine::store;
@@ -101,7 +101,7 @@ auto summarize(node const& line, std::string_view kind) -> std::string {
   auto const  result = data != nullptr ? member(*data, "result") : nullptr;
   auto const  input  = data != nullptr ? member(*data, "input") : nullptr;
   auto        prefix = std::string{};
-  // Only a prompter step (it carries its input) reports an activity outcome; an engine event's payload may carry the
+  // Only a impulsor step (it carries its input) reports an activity outcome; an engine event's payload may carry the
   // run's own result, such as {"outcome": "completed"}.
   if (result != nullptr && input != nullptr) {
     if (auto const outcome = text_at(*result, {"outcome"}); outcome && *outcome != "ok") {
@@ -160,7 +160,7 @@ auto to_text(Element element, int width, int height) -> std::string {
 }
 
 auto overview_element(std::span<run_row const> rows, std::size_t selected) -> Element {
-  auto lines = Elements{text(" prompter runs   (Enter opens, q quits)") | bold, separator()};
+  auto lines = Elements{text(" impulsor runs   (Enter opens, q quits)") | bold, separator()};
   if (rows.empty()) {
     lines.push_back(text(" no runs yet") | dim);
   }
@@ -426,5 +426,5 @@ auto interactive(sources const& from, std::optional<std::string> run) -> int {
   return 0;
 }
 
-} // namespace prompter::viewer
+} // namespace impulsor::viewer
 /// @endcond

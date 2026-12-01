@@ -6,7 +6,7 @@
 
 # Local run state: evidence logs, run registry, scratch
 /runs/
-/.prompter/
+/.impulsor/
 
 # Editors and OS
 .DS_Store

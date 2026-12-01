@@ -2,9 +2,9 @@
  * @file
  * @brief Implements `start` and the engine adapter: each attempt advances its operation, sleeping between rounds on
  * the executor, and a send records its effect evidence through the engine's publisher.
- * @see prompter.activities
+ * @see impulsor.activities
  */
-module prompter.activities;
+module impulsor.activities;
 
 import :support;
 import centurion.engine.activity;
@@ -14,7 +14,7 @@ import centurion.engine.store;
 import std;
 
 /// @cond internal
-namespace prompter::activities {
+namespace impulsor::activities {
 namespace {
 
 namespace engine = centurion::engine;
@@ -104,7 +104,7 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
     return start_precondition(std::move(call), with);
   }
   if (with.terminal_ == nullptr || with.sessions_ == nullptr) {
-    return std::make_unique<refused>("the prompter activities have no backend or host reader");
+    return std::make_unique<refused>("the impulsor activities have no backend or host reader");
   }
   switch (which) {
   case kind::launch:
@@ -122,7 +122,7 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
   case kind::precondition:
     break;
   }
-  return std::make_unique<refused>("unknown prompter activity");
+  return std::make_unique<refused>("unknown impulsor activity");
 }
 
 auto register_activities(engine::extension::registry& into, services& with, engine::async::executor& on)
@@ -143,5 +143,5 @@ auto register_activities(engine::extension::registry& into, services& with, engi
   return {};
 }
 
-} // namespace prompter::activities
+} // namespace impulsor::activities
 /// @endcond

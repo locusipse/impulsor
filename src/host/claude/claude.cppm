@@ -2,7 +2,7 @@
 /// @brief The Claude Code reader (design 3.4, v2): hook events from a per-run spool, and turns from the transcript.
 ///
 /// Claude Code runs a command for each hook event it fires, with the event as JSON on stdin. A test-only settings
-/// file (`settings_json`) registers `prompter claude-hook --spool <file>` for the events the driver needs, and that
+/// file (`settings_json`) registers `impulsor claude-hook --spool <file>` for the events the driver needs, and that
 /// command appends each event, stamped with its arrival time, as one line of the spool. The reader tails the spool
 /// and the session's transcript JSONL by offset, as the Codex reader tails rollouts (R4).
 ///
@@ -11,11 +11,11 @@
 /// and `SubagentStop` ends a subagent. The transcript carries what the hooks don't: the turn's reply and tool calls.
 ///
 /// Account fields (`session-owner` records, account IDs) are never read into a record.
-export module prompter.host.claude;
+export module impulsor.host.claude;
 
 import std;
 
-namespace prompter::host::claude {
+namespace impulsor::host::claude {
 
 /// Where the formats were taken from: hook payloads from the hooks reference, the transcript's layout from a local
 /// transcript's record types and keys. Not yet checked against a recorded run. Two documented limits matter: in an
@@ -109,7 +109,7 @@ export inline constexpr std::array<std::string_view, 7> hooked_events{
     "SessionStart", "UserPromptSubmit", "Stop", "SubagentStop", "PermissionRequest", "Notification", "SessionEnd"};
 
 /// Builds the test-only settings file that registers @p command for every hooked event (design 3.4).
-/// @param command The hook command, such as `prompter claude-hook --spool /run/x/spool.jsonl`.
+/// @param command The hook command, such as `impulsor claude-hook --spool /run/x/spool.jsonl`.
 /// @return The settings JSON.
 export auto settings_json(std::string_view command) -> std::string;
 
@@ -205,4 +205,4 @@ export struct turn {
 /// @return The turns, in order.
 export auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>;
 
-} // namespace prompter::host::claude
+} // namespace impulsor::host::claude

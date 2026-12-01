@@ -1,15 +1,15 @@
 /// @file
-/// @brief Scenarios: the prompter Lua library and the bundle builder (design 3.1).
+/// @brief Scenarios: the impulsor Lua library and the bundle builder (design 3.1).
 ///
-/// A scenario is a Lua script written against the library in `lua/prompter.lua` (docs/scenario-api.md). The
+/// A scenario is a Lua script written against the library in `lua/impulsor.lua` (docs/scenario-api.md). The
 /// builder puts the library in front of the scenario as one entry file (gap G2, option a), so a bundle's frozen
 /// source holds everything a run executes and a replay needs nothing else. The library is compiled into the binary,
 /// so a bundle is built from the library this build was tested with.
-export module prompter.scenario;
+export module impulsor.scenario;
 
 import std;
 
-namespace prompter::scenario {
+namespace impulsor::scenario {
 
 /// The engine's Lua surface scenarios are written for: the standard library subset, `json` and `regex` (G1, G8).
 export inline constexpr std::string_view engine_version = "lua-5.5-v5";
@@ -20,7 +20,7 @@ export inline constexpr std::string_view input_contract =
     R"("host":"object","precheck":"object","isolation":"object","vars":"object","resume":"any"}})";
 
 /// Returns the library's source, as compiled into this binary.
-/// @return `lua/prompter.lua`.
+/// @return `lua/impulsor.lua`.
 export auto library() noexcept -> std::string_view;
 
 /// Returns the library's SHA-256, which names the library a bundle was built with.
@@ -57,4 +57,4 @@ export auto build(std::string_view name, std::uint64_t version, std::string_view
 /// @return The bundle's directory, or why it couldn't be written.
 export auto write(bundle const& built, std::filesystem::path const& root) -> std::expected<std::filesystem::path, std::string>;
 
-} // namespace prompter::scenario
+} // namespace impulsor::scenario

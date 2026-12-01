@@ -1,14 +1,14 @@
 /**
  * @file
  * @brief Implements the backend's names, the ownership guard and the scripted fake.
- * @see prompter.backend
+ * @see impulsor.backend
  */
-module prompter.backend;
+module impulsor.backend;
 
 import std;
 
 /// @cond internal
-namespace prompter::backend {
+namespace impulsor::backend {
 namespace {
 
 auto not_owned(std::string_view what, std::string_view id) -> error {
@@ -380,5 +380,5 @@ auto fake::process_info(std::string_view pane_id) -> result<processes> {
   return found->second;
 }
 
-} // namespace prompter::backend
+} // namespace impulsor::backend
 /// @endcond

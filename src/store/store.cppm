@@ -1,20 +1,20 @@
 /// @file
-/// @brief herdr-prompter's own tables (design 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
+/// @brief planar-impulsor's own tables (design 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
 /// operator notes.
 ///
-/// They live in the engine's database file as their own migration series, recorded in `_prompter_migrations`
+/// They live in the engine's database file as their own migration series, recorded in `_impulsor_migrations`
 /// (engine ADR-0005). They reference engine runs; the engine never reads them, so nothing here can change a run's
 /// control flow (R15). Each `tables` owns its own connection, so the activities and the command line can use it
 /// beside the engine's.
-export module prompter.store;
+export module impulsor.store;
 
 import centurion.engine.store;
 import std;
 
-namespace prompter::store {
+namespace impulsor::store {
 
-/// The version table of herdr-prompter's migrations.
-export inline constexpr std::string_view migrations_table = "_prompter_migrations";
+/// The version table of planar-impulsor's migrations.
+export inline constexpr std::string_view migrations_table = "_impulsor_migrations";
 
 /// The outcomes a run ends with (design 3.5), and the exit code of each.
 export enum class outcome : std::uint8_t {
@@ -41,7 +41,7 @@ export auto parse_outcome(std::string_view text) -> std::optional<outcome>;
 /// @return 0, or 2 to 6.
 export auto exit_code(outcome value) noexcept -> int;
 
-/// One scenario run, as prompter recorded it.
+/// One scenario run, as impulsor recorded it.
 export struct run_record {
   std::string                                        run_id_;     ///< The engine run.
   std::string                                        campaign_;   ///< Its campaign.
@@ -76,14 +76,14 @@ export struct note {
 /// A failed operation: the store's own error, or a refusal such as a held lock.
 export using error = centurion::engine::store::error;
 
-/// herdr-prompter's tables in one database file.
+/// planar-impulsor's tables in one database file.
 export class tables {
   centurion::engine::store::database _database;
 
   explicit tables(centurion::engine::store::database opened);
 
 public:
-  /// Opens the file, which must already hold the engine's schema, and applies prompter's migrations.
+  /// Opens the file, which must already hold the engine's schema, and applies impulsor's migrations.
   /// @param path The engine's database file. `:memory:` gives a private database no engine run is in.
   /// @return The tables, or the open or migration error.
   [[nodiscard]] static auto open(std::filesystem::path const& path) -> std::expected<tables, error>;
@@ -157,4 +157,4 @@ public:
   [[nodiscard]] auto notes(std::string_view run_id) const -> std::expected<std::vector<note>, error>;
 };
 
-} // namespace prompter::store
+} // namespace impulsor::store

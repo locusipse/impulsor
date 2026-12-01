@@ -1,7 +1,7 @@
 # Documentation lint for first-party C++ modules. Run from the project root.
 # Integration and provenance are in centurion-engine docs/conventions/tooling.md and
 # docs/conventions/sources.md.
-PROJECT_NAME           = "herdr-prompter (doc-lint)"
+PROJECT_NAME           = "planar-impulsor (doc-lint)"
 OUTPUT_DIRECTORY       = doxygen-lint-output
 QUIET                  = YES
 INPUT                  = src

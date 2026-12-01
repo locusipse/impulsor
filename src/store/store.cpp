@@ -1,19 +1,19 @@
 /**
  * @file
- * @brief Implements herdr-prompter's migration series and its tables over the engine's SQLite layer.
- * @see prompter.store
+ * @brief Implements planar-impulsor's migration series and its tables over the engine's SQLite layer.
+ * @see impulsor.store
  */
 module;
 
 #include <sqlite3.h>
 
-module prompter.store;
+module impulsor.store;
 
 import centurion.engine.store;
 import std;
 
 /// @cond internal
-namespace prompter::store {
+namespace impulsor::store {
 namespace {
 
 namespace engine = centurion::engine::store;
@@ -26,7 +26,7 @@ using sql::timestamp;
 using sql::to_milliseconds;
 
 constexpr auto core_up = std::string_view{R"sql(
-CREATE TABLE prompter_runs (
+CREATE TABLE impulsor_runs (
   run_id     TEXT PRIMARY KEY REFERENCES workflow_runs (id),
   campaign   TEXT NOT NULL,
   scenario   TEXT NOT NULL,
@@ -34,10 +34,10 @@ CREATE TABLE prompter_runs (
   outcome    TEXT CHECK (outcome IN ('completed', 'driver_error', 'needs_session', 'blocked', 'crash', 'nondeterministic')),
   ended_at   INTEGER
 );
-CREATE INDEX prompter_runs_latest ON prompter_runs (campaign, scenario, started_at);
+CREATE INDEX impulsor_runs_latest ON impulsor_runs (campaign, scenario, started_at);
 
-CREATE TABLE prompter_chats (
-  run_id       TEXT NOT NULL REFERENCES prompter_runs (run_id),
+CREATE TABLE impulsor_chats (
+  run_id       TEXT NOT NULL REFERENCES impulsor_runs (run_id),
   chat         TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
   pane_id      TEXT NOT NULL,
@@ -48,15 +48,15 @@ CREATE TABLE prompter_chats (
   PRIMARY KEY (run_id, chat)
 );
 
-CREATE TABLE prompter_fixture_locks (
+CREATE TABLE impulsor_fixture_locks (
   fixture   TEXT PRIMARY KEY,
   campaign  TEXT NOT NULL,
   locked_at INTEGER NOT NULL
 );
 
-CREATE TABLE prompter_notes (
+CREATE TABLE impulsor_notes (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id     TEXT NOT NULL REFERENCES prompter_runs (run_id),
+  run_id     TEXT NOT NULL REFERENCES impulsor_runs (run_id),
   ref_seq    INTEGER,
   author     TEXT NOT NULL CHECK (author IN ('operator', 'human', 'self-report')),
   text       TEXT NOT NULL,
@@ -65,11 +65,11 @@ CREATE TABLE prompter_notes (
 )sql"};
 
 constexpr auto core_down = std::string_view{R"sql(
-DROP TABLE prompter_notes;
-DROP TABLE prompter_fixture_locks;
-DROP TABLE prompter_chats;
-DROP INDEX prompter_runs_latest;
-DROP TABLE prompter_runs;
+DROP TABLE impulsor_notes;
+DROP TABLE impulsor_fixture_locks;
+DROP TABLE impulsor_chats;
+DROP INDEX impulsor_runs_latest;
+DROP TABLE impulsor_runs;
 )sql"};
 
 constexpr auto outcome_names = std::array{std::pair{outcome::completed, std::string_view{"completed"}},
@@ -98,7 +98,7 @@ auto bind_all(sqlite3* connection, statement const& prepared, std::initializer_l
         },
         value);
     if (status != SQLITE_OK) {
-      return std::unexpected(sqlite_error(connection, "bind a prompter value"));
+      return std::unexpected(sqlite_error(connection, "bind a impulsor value"));
     }
     ++index;
   }
@@ -195,13 +195,13 @@ auto tables::open(std::filesystem::path const& path) -> std::expected<tables, er
   if (!opened) {
     return std::unexpected(std::move(opened.error()));
   }
-  // Prompter's tables reference engine runs, so the engine's schema comes first; migrating it is idempotent.
+  // Impulsor's tables reference engine runs, so the engine's schema comes first; migrating it is idempotent.
   if (auto migrated = engine::migrate(*opened); !migrated) {
     return std::unexpected(std::move(migrated.error()));
   }
   auto const files  = std::array{sql::migration_file{.name_ = "0001_prompter_core.up.sql", .sql_ = core_up},
                                  sql::migration_file{.name_ = "0001_prompter_core.down.sql", .sql_ = core_down}};
-  auto       series = engine::migrator::from_files(files, "herdr-prompter:migrations", std::string(migrations_table));
+  auto       series = engine::migrator::from_files(files, "planar-impulsor:migrations", std::string(migrations_table));
   if (!series) {
     return std::unexpected(std::move(series.error()));
   }
@@ -215,7 +215,7 @@ auto tables::record_start(run_record const& record) -> std::expected<void, error
   auto*     connection = _database.native_handle();
   statement insert;
   if (auto ready = insert.prepare(connection,
-                                  "INSERT INTO prompter_runs (run_id, campaign, scenario, started_at) VALUES (?1, ?2, ?3, ?4)");
+                                  "INSERT INTO impulsor_runs (run_id, campaign, scenario, started_at) VALUES (?1, ?2, ?3, ?4)");
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -224,19 +224,19 @@ auto tables::record_start(run_record const& record) -> std::expected<void, error
       !bound) {
     return bound;
   }
-  return step_done(connection, insert, "record a prompter run");
+  return step_done(connection, insert, "record a impulsor run");
 }
 
 auto tables::record_end(std::string_view run_id, outcome how, timestamp at) -> std::expected<void, error> {
   auto*     connection = _database.native_handle();
   statement update;
-  if (auto ready = update.prepare(connection, "UPDATE prompter_runs SET outcome = ?1, ended_at = ?2 WHERE run_id = ?3"); !ready) {
+  if (auto ready = update.prepare(connection, "UPDATE impulsor_runs SET outcome = ?1, ended_at = ?2 WHERE run_id = ?3"); !ready) {
     return std::unexpected(std::move(ready.error()));
   }
   if (auto bound = bind_all(connection, update, {to_string(how), to_milliseconds(at), run_id}); !bound) {
     return bound;
   }
-  return step_done(connection, update, "record a prompter run's outcome");
+  return step_done(connection, update, "record a impulsor run's outcome");
 }
 
 auto tables::latest_run(std::string_view campaign, std::string_view scenario, std::string_view excluding) const
@@ -244,7 +244,7 @@ auto tables::latest_run(std::string_view campaign, std::string_view scenario, st
   auto*     connection = _database.native_handle();
   statement query;
   if (auto ready = query.prepare(
-          connection, std::format("SELECT {} FROM prompter_runs WHERE campaign = ?1 AND scenario = ?2 AND run_id <> ?3 "
+          connection, std::format("SELECT {} FROM impulsor_runs WHERE campaign = ?1 AND scenario = ?2 AND run_id <> ?3 "
                                   "ORDER BY started_at DESC, run_id DESC LIMIT 1",
                                   run_columns));
       !ready) {
@@ -258,7 +258,7 @@ auto tables::latest_run(std::string_view campaign, std::string_view scenario, st
     return std::optional<run_record>{};
   }
   if (status != SQLITE_ROW) {
-    return std::unexpected(sqlite_error(connection, "read the latest prompter run"));
+    return std::unexpected(sqlite_error(connection, "read the latest impulsor run"));
   }
   return std::optional{read_run(query.get())};
 }
@@ -266,7 +266,7 @@ auto tables::latest_run(std::string_view campaign, std::string_view scenario, st
 auto tables::run(std::string_view run_id) const -> std::expected<std::optional<run_record>, error> {
   auto*     connection = _database.native_handle();
   statement query;
-  if (auto ready = query.prepare(connection, std::format("SELECT {} FROM prompter_runs WHERE run_id = ?1", run_columns));
+  if (auto ready = query.prepare(connection, std::format("SELECT {} FROM impulsor_runs WHERE run_id = ?1", run_columns));
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -278,7 +278,7 @@ auto tables::run(std::string_view run_id) const -> std::expected<std::optional<r
     return std::optional<run_record>{};
   }
   if (status != SQLITE_ROW) {
-    return std::unexpected(sqlite_error(connection, "read a prompter run"));
+    return std::unexpected(sqlite_error(connection, "read a impulsor run"));
   }
   return std::optional{read_run(query.get())};
 }
@@ -287,7 +287,7 @@ auto tables::runs(std::size_t limit) const -> std::expected<std::vector<run_reco
   auto*     connection = _database.native_handle();
   statement query;
   if (auto ready = query.prepare(
-          connection, std::format("SELECT {} FROM prompter_runs ORDER BY started_at DESC, run_id DESC LIMIT ?1", run_columns));
+          connection, std::format("SELECT {} FROM impulsor_runs ORDER BY started_at DESC, run_id DESC LIMIT ?1", run_columns));
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -301,7 +301,7 @@ auto tables::runs(std::size_t limit) const -> std::expected<std::vector<run_reco
       return result;
     }
     if (status != SQLITE_ROW) {
-      return std::unexpected(sqlite_error(connection, "list prompter runs"));
+      return std::unexpected(sqlite_error(connection, "list impulsor runs"));
     }
     result.push_back(read_run(query.get()));
   }
@@ -311,7 +311,7 @@ auto tables::bind_chat(chat_binding const& binding) -> std::expected<void, error
   auto*     connection = _database.native_handle();
   statement insert;
   if (auto ready = insert.prepare(
-          connection, std::format("INSERT INTO prompter_chats ({}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)", chat_columns));
+          connection, std::format("INSERT INTO impulsor_chats ({}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)", chat_columns));
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -330,7 +330,7 @@ auto tables::chats(std::string_view run_id) const -> std::expected<std::vector<c
   auto*     connection = _database.native_handle();
   statement query;
   if (auto ready = query.prepare(
-          connection, std::format("SELECT {} FROM prompter_chats WHERE run_id = ?1 ORDER BY launched_at, chat", chat_columns));
+          connection, std::format("SELECT {} FROM impulsor_chats WHERE run_id = ?1 ORDER BY launched_at, chat", chat_columns));
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -354,7 +354,7 @@ auto tables::registered_chats() const -> std::expected<std::vector<chat_binding>
   auto*     connection = _database.native_handle();
   statement query;
   if (auto ready = query.prepare(
-          connection, std::format("SELECT {} FROM prompter_chats WHERE released_at IS NULL ORDER BY launched_at, run_id, chat",
+          connection, std::format("SELECT {} FROM impulsor_chats WHERE released_at IS NULL ORDER BY launched_at, run_id, chat",
                                   chat_columns));
       !ready) {
     return std::unexpected(std::move(ready.error()));
@@ -377,7 +377,7 @@ auto tables::lock_fixture(std::string_view fixture, std::string_view campaign, t
   auto*     connection = _database.native_handle();
   statement insert;
   if (auto ready =
-          insert.prepare(connection, "INSERT INTO prompter_fixture_locks (fixture, campaign, locked_at) VALUES (?1, ?2, ?3) "
+          insert.prepare(connection, "INSERT INTO impulsor_fixture_locks (fixture, campaign, locked_at) VALUES (?1, ?2, ?3) "
                                      "ON CONFLICT (fixture) DO NOTHING");
       !ready) {
     return std::unexpected(std::move(ready.error()));
@@ -389,7 +389,7 @@ auto tables::lock_fixture(std::string_view fixture, std::string_view campaign, t
     return std::unexpected(std::move(inserted.error()));
   }
   statement holder;
-  if (auto ready = holder.prepare(connection, "SELECT campaign FROM prompter_fixture_locks WHERE fixture = ?1"); !ready) {
+  if (auto ready = holder.prepare(connection, "SELECT campaign FROM impulsor_fixture_locks WHERE fixture = ?1"); !ready) {
     return std::unexpected(std::move(ready.error()));
   }
   if (auto bound = bind_all(connection, holder, {fixture}); !bound) {
@@ -410,8 +410,8 @@ auto tables::release_campaign(std::string_view campaign, timestamp at) -> std::e
   }
   statement release;
   if (auto ready =
-          release.prepare(connection, "UPDATE prompter_chats SET released_at = ?1 WHERE released_at IS NULL AND run_id IN "
-                                      "(SELECT run_id FROM prompter_runs WHERE campaign = ?2)");
+          release.prepare(connection, "UPDATE impulsor_chats SET released_at = ?1 WHERE released_at IS NULL AND run_id IN "
+                                      "(SELECT run_id FROM impulsor_runs WHERE campaign = ?2)");
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -423,7 +423,7 @@ auto tables::release_campaign(std::string_view campaign, timestamp at) -> std::e
   }
   auto const released = static_cast<std::size_t>(sqlite3_changes(connection));
   statement  unlock;
-  if (auto ready = unlock.prepare(connection, "DELETE FROM prompter_fixture_locks WHERE campaign = ?1"); !ready) {
+  if (auto ready = unlock.prepare(connection, "DELETE FROM impulsor_fixture_locks WHERE campaign = ?1"); !ready) {
     return std::unexpected(std::move(ready.error()));
   }
   if (auto bound = bind_all(connection, unlock, {campaign}); !bound) {
@@ -442,7 +442,7 @@ auto tables::add_note(note const& added) -> std::expected<std::int64_t, error> {
   auto*     connection = _database.native_handle();
   statement insert;
   if (auto ready = insert.prepare(
-          connection, "INSERT INTO prompter_notes (run_id, ref_seq, author, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5)");
+          connection, "INSERT INTO impulsor_notes (run_id, ref_seq, author, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5)");
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -462,7 +462,7 @@ auto tables::notes(std::string_view run_id) const -> std::expected<std::vector<n
   auto*     connection = _database.native_handle();
   statement query;
   if (auto ready = query.prepare(
-          connection, "SELECT id, run_id, ref_seq, author, text, created_at FROM prompter_notes WHERE run_id = ?1 ORDER BY id");
+          connection, "SELECT id, run_id, ref_seq, author, text, created_at FROM impulsor_notes WHERE run_id = ?1 ORDER BY id");
       !ready) {
     return std::unexpected(std::move(ready.error()));
   }
@@ -487,5 +487,5 @@ auto tables::notes(std::string_view run_id) const -> std::expected<std::vector<n
   }
 }
 
-} // namespace prompter::store
+} // namespace impulsor::store
 /// @endcond

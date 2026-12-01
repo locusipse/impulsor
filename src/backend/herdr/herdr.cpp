@@ -1,19 +1,19 @@
 /**
  * @file
  * @brief Implements the herdr client: requests in the shapes of herdr's schema, and checked responses.
- * @see prompter.backend.herdr
+ * @see impulsor.backend.herdr
  */
 module;
 
 #include <glaze/json.hpp>
 
-module prompter.backend.herdr;
+module impulsor.backend.herdr;
 
-import prompter.backend;
+import impulsor.backend;
 import std;
 
 /// @cond internal
-namespace prompter::backend::herdr {
+namespace impulsor::backend::herdr {
 namespace {
 
 using node = glz::generic;
@@ -118,7 +118,7 @@ auto required_object(node const& value, std::string_view name, std::string_view 
 // Sends one request and returns its `result` object, checking the response's ID and, when given, its type.
 auto call(transport& via, std::uint64_t& next_id, std::string_view method, std::string const& params,
           std::optional<std::string_view> expected_type) -> result<node> {
-  auto const id      = std::format("prompter-{}", next_id++);
+  auto const id      = std::format("impulsor-{}", next_id++);
   auto const request = object{}.text("id", id).text("method", method).raw("params", params).str();
   auto       line    = via.exchange(request);
   if (!line) {
@@ -375,5 +375,5 @@ auto client::process_info(std::string_view pane_id) -> result<processes> {
   return result_info;
 }
 
-} // namespace prompter::backend::herdr
+} // namespace impulsor::backend::herdr
 /// @endcond

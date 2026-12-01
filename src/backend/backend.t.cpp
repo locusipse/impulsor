@@ -2,12 +2,12 @@
 // create) and the scripted fake that activities are tested against.
 #include <catch2/catch_test_macros.hpp>
 
-import prompter.backend;
+import impulsor.backend;
 import std;
 
 namespace {
 
-namespace backend = prompter::backend;
+namespace backend = impulsor::backend;
 
 auto const fixture = std::filesystem::path{"/FIXTURE"};
 
@@ -53,7 +53,7 @@ TEST_CASE("the guard refuses a pane, tab or workspace this run didn't create, wi
 TEST_CASE("the guard passes calls on what it created, and forgets what it closed", "[backend][owned]") {
   auto       inner = backend::fake{};
   auto       guard = backend::owned{inner};
-  auto const ws    = guard.create_workspace("prompter-run-1", fixture);
+  auto const ws    = guard.create_workspace("impulsor-run-1", fixture);
   REQUIRE(ws.has_value());
   auto const second = guard.create_tab(ws->workspace_id_, "B", fixture);
   REQUIRE(second.has_value());
