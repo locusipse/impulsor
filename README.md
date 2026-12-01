@@ -73,7 +73,7 @@ you; run the teardown once you've looked.
 `scenarios/claude-probe` is a short campaign for Claude Code. It opens one
 chat in a small fixture trusted in `~/.claude.json`, and checks the records
 impulsor reads for Claude: identity, the opening context of the chat and of
-one subagent, and quiet. It sets `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
+one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
 `_SNAPSHOT`, `_LISTING`, `_ARCHIVE` and `_VERSION` (the expected
 `claude --version`).
 
