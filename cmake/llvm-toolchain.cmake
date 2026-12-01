@@ -51,10 +51,22 @@ cmake_path(GET _hp_modules_json PARENT_PATH _hp_libcxx_dir)
 # as a reserved name, which first-party -Werror would make fatal. Remove when
 # CMake/clang stop diagnosing the standard library's own module.
 set(CMAKE_CXX_FLAGS_INIT "-stdlib=libc++ -Wno-reserved-module-identifier")
-set(_hp_link_flags "-stdlib=libc++ -L${_hp_libcxx_dir} -Wl,-rpath,${_hp_libcxx_dir}")
-if(EXISTS "${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind")
-  # Homebrew LLVM's libc++ expects its bundled libunwind.
-  string(APPEND _hp_link_flags " -L${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind -lunwind")
+# A distributed binary must not need this LLVM installed (the `dist` preset). On Linux it links libc++, libc++abi
+# and libunwind statically. On macOS that's unsafe: CoreFoundation loads the system's libc++, and two copies of the
+# runtime in one process free each other's objects (a dist build aborted in ~ios_base). There, scripts/release.sh
+# ships this LLVM's dylibs beside the binary instead.
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES HERDR_PROMPTER_STATIC_RUNTIME)
+if(HERDR_PROMPTER_STATIC_RUNTIME AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  set(_hp_link_flags "-stdlib=libc++ -nostdlib++ ${_hp_libcxx_dir}/libc++.a ${_hp_libcxx_dir}/libc++abi.a")
+  if(EXISTS "${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind/libunwind.a")
+    string(APPEND _hp_link_flags " ${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind/libunwind.a")
+  endif()
+else()
+  set(_hp_link_flags "-stdlib=libc++ -L${_hp_libcxx_dir} -Wl,-rpath,${_hp_libcxx_dir}")
+  if(EXISTS "${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind")
+    # Homebrew LLVM's libc++ expects its bundled libunwind.
+    string(APPEND _hp_link_flags " -L${HERDR_PROMPTER_LLVM_ROOT}/lib/unwind -lunwind")
+  endif()
 endif()
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${_hp_link_flags}")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "${_hp_link_flags}")

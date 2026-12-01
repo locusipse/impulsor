@@ -1,0 +1,28 @@
+# herdr-prompter as a herdr plugin (design 3.12). Keep `version` equal to project(VERSION) in CMakeLists.txt;
+# scripts/check-manifest-version.sh checks it, and the release tag must be v<version>.
+id = "herdr-prompter"
+name = "herdr-prompter"
+version = "0.1.0"
+min_herdr_version = "0.8.2"
+description = "Scripted, durable live chats with coding agents: run scenarios, watch them, export the evidence"
+platforms = ["linux", "macos"]
+
+# A remote install downloads the tag's release archive for this platform and checks it against checksums.txt,
+# then links `prompter` onto PATH. `herdr plugin link` on a checkout runs neither: build with `make build`.
+[[build]]
+command = ["sh", "scripts/install-release.sh"]
+
+[[build]]
+command = ["bin/prompter", "setup"]
+
+[[actions]]
+id = "doctor"
+title = "Check herdr-prompter (engine, tables, herdr, Codex sessions)"
+contexts = ["workspace", "pane"]
+command = ["bin/prompter", "doctor"]
+
+[[panes]]
+id = "viewer"
+title = "herdr-prompter runs"
+placement = "split"
+command = ["./bin/prompter", "view"]
