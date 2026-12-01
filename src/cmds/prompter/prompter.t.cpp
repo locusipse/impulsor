@@ -525,3 +525,34 @@ TEST_CASE("setup links prompter onto PATH and creates its data folder, never rep
   std::ofstream(link) << "mine";
   CHECK(std::get<1>(run_app(env, {"setup"})).contains("isn't a link"));
 }
+
+TEST_CASE("prompter grade reproduces a real run's export, and refuses a tampered one (R14)", "[prompter][grade]") {
+  auto const space = workspace{};
+  space.ready_chat("p2");
+  auto const [code, out, err] = space.run("e2e/first.lua", "c1");
+  REQUIRE(code == 0);
+  auto const exported = space.path("export.jsonl");
+  REQUIRE(std::get<0>(
+              run_app(space.environment(), {"--database", space.database(), "export", run_id_of(out), "--out", exported})) == 0);
+
+  auto const [graded, graded_out, graded_err] = run_app(space.environment(), {"grade", exported});
+  INFO(graded_out << graded_err);
+  CHECK(graded == 0);
+  CHECK(graded_out.contains("0 failed"));
+  CHECK(graded_out.contains("the export reproduces completed"));
+
+  // Claim a different outcome in the header.
+  auto text = std::string{};
+  {
+    auto file = std::ifstream(exported, std::ios::binary);
+    text      = std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  }
+  auto const at = text.find(R"("outcome":"completed")");
+  REQUIRE(at != std::string::npos);
+  text.replace(at, std::string_view(R"("outcome":"completed")").size(), R"("outcome":"blocked")");
+  space.write("tampered.jsonl", text);
+  auto const [tampered, tampered_out, tampered_err] = run_app(space.environment(), {"grade", space.path("tampered.jsonl")});
+  CHECK(tampered == 1);
+  CHECK(tampered_out.contains("FAIL run"));
+  CHECK(std::get<0>(run_app(space.environment(), {"grade", space.path("missing.jsonl")})) == 2);
+}

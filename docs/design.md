@@ -405,6 +405,22 @@ payload. Lines of an ungraded chat carry `"excluded": true`. Notes come
 last, with `seq: null`. Turn starts and ends aren't split out of the send
 and await results yet.
 
+**Reference grader** (R14): `prompter grade <export.jsonl> [--verbose]` reads
+the export file and nothing else. It checks:
+- every send: inside its window, and confirmed by a turn the host started
+  no earlier than the send;
+- every wait: for the turn its send opened, ending with a known kind;
+- every repeat: only after a `still-running` turn;
+- every decision whose rule it knows, recomputed from the recorded reply.
+  It knows T-071 B4's sign-off rule and the probe's home-path rule, with
+  its own copies of the library's `normalize` and `contains_path`;
+- the outcome: the history's own (the stop's, or `completed`) must be the
+  header's.
+
+It exits 0 when everything agrees, 1 when a check fails, and 2 for a file
+that isn't an export. On the live T-071 campaign of 2026-12-01, all four
+exports agreed (80 checks).
+
 ### 3.7 Operator notes
 
 `prompter note --run <id> [--ref <seq>] "text"` writes to a prompter-owned

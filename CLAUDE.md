@@ -19,7 +19,7 @@ like centurion-engine.
 | The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [design 3.4](docs/design.md#34-host-readers) |
 | The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
 | The scenario library and bundle builder; writing scenarios | [lua/prompter.lua](lua/prompter.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
-| The `prompter` commands (run, doctor, release, note, export), prompter's own tables, and the grader export | [src/cmds/prompter/application.cppm](src/cmds/prompter/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [design 3.6](docs/design.md#36-evidence) and [3.11](docs/design.md#311-cli) |
+| The `prompter` commands (run, doctor, release, note, export, grade), prompter's own tables, the grader export and the reference grader | [src/cmds/prompter/application.cppm](src/cmds/prompter/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [design 3.6](docs/design.md#36-evidence) and [3.11](docs/design.md#311-cli) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |

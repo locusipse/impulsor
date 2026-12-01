@@ -3,7 +3,7 @@ herdr_prompter_add_module(evidence
   LAYER domain
   DOMAIN evidence
   INTERFACES evidence.cppm
-  SOURCES evidence.cpp
+  SOURCES evidence.cpp grader.cpp
   DEPS herdr_prompter::store centurion_engine::store
   PRIVATE_DEPS glaze::glaze centurion_engine::version)
 
