@@ -127,6 +127,10 @@ TEST_CASE("the latest run of a scenario in a campaign decides a precondition, an
   CHECK((**tables.latest_run("c1", "t071/probe", file.run(2))).outcome_ == store::outcome::needs_session);
   CHECK_FALSE(tables.latest_run("c1", "t071/b", "")->has_value());
   CHECK((**tables.run(file.run(2))).scenario_ == "t071/a");
+  auto const listed = tables.runs(2);
+  REQUIRE(listed.has_value());
+  REQUIRE(listed->size() == 2U);
+  CHECK(listed->front().run_id_ == file.run(3)); // newest first
 }
 
 TEST_CASE("chats stay registered after their run until their campaign is released (R13, R23)", "[store]") {
