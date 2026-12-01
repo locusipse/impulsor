@@ -133,7 +133,7 @@ TEST_CASE("the latest run of a scenario in a campaign decides a precondition, an
   CHECK(listed->front().run_id_ == file.run(3)); // newest first
   auto const campaign = tables.campaign_runs("c1");
   REQUIRE(campaign.has_value());
-  REQUIRE(campaign->size() == 3U); // run 1 is another campaign's
+  REQUIRE(campaign->size() == 3U);                 // run 1 is another campaign's
   CHECK(campaign->front().run_id_ == file.run(0)); // oldest first
   CHECK(campaign->back().run_id_ == file.run(3));
   CHECK(tables.campaign_runs("none")->empty());
