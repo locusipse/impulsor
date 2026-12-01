@@ -136,6 +136,14 @@ auto owned::close_tab(std::string_view tab_id) -> result<void> {
   return closed;
 }
 
+auto owned::workspace_label(std::string_view workspace_id) -> result<std::string> {
+  return _inner.workspace_label(workspace_id);
+}
+
+auto owned::adopt(std::string_view workspace_id) -> void {
+  _workspaces.emplace(workspace_id);
+}
+
 auto owned::close_workspace(std::string_view workspace_id) -> result<void> {
   if (!_workspaces.contains(workspace_id)) {
     return std::unexpected(not_owned("workspace", workspace_id));
@@ -254,6 +262,7 @@ auto fake::create_workspace(std::string_view label, std::filesystem::path const&
   auto       created =
       workspace{.workspace_id_ = std::format("w{}", n), .tab_id_ = std::format("t{}", n), .pane_id_ = std::format("p{}", n)};
   _open_panes.insert_or_assign(created.pane_id_, std::pair{created.tab_id_, created.workspace_id_});
+  _labels.insert_or_assign(created.workspace_id_, std::string(label));
   return created;
 }
 
@@ -278,13 +287,32 @@ auto fake::close_tab(std::string_view tab_id) -> result<void> {
   return {};
 }
 
+auto fake::workspace_label(std::string_view workspace_id) -> result<std::string> {
+  log(std::format("workspace_label {}", workspace_id));
+  if (auto failure = take_failure("workspace_label")) {
+    return std::unexpected(std::move(*failure));
+  }
+  auto const found = _labels.find(workspace_id);
+  if (found == _labels.end()) {
+    return std::unexpected(error{.kind_ = error_kind::rejected, .code_ = "workspace_not_found", .message_ = "no such workspace"});
+  }
+  return found->second;
+}
+
 auto fake::close_workspace(std::string_view workspace_id) -> result<void> {
   log(std::format("close_workspace {}", workspace_id));
   if (auto failure = take_failure("close_workspace")) {
     return std::unexpected(std::move(*failure));
   }
   std::erase_if(_open_panes, [&](auto const& entry) { return entry.second.second == workspace_id; });
+  if (auto const found = _labels.find(workspace_id); found != _labels.end()) {
+    _labels.erase(found);
+  }
   return {};
+}
+
+auto fake::set_workspace_label(std::string_view workspace_id, std::string label) -> void {
+  _labels.insert_or_assign(std::string(workspace_id), std::move(label));
 }
 
 auto fake::run(std::string_view pane_id, std::string_view command) -> result<void> {

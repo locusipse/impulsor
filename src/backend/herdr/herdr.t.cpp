@@ -291,8 +291,9 @@ TEST_CASE("the committed schema is protocol 20, and has every method the client 
   for (auto const& alternative : member(*member(*member(schema(), "schemas"), "request"), "oneOf")->get_array()) {
     methods.insert(member(*member(*member(alternative, "properties"), "method"), "const")->get_string());
   }
-  for (auto const* used : {"ping", "workspace.create", "workspace.close", "tab.create", "tab.close", "pane.send_input",
-                           "pane.send_text", "pane.send_keys", "agent.prompt", "pane.read", "pane.get", "pane.process_info"}) {
+  for (auto const* used :
+       {"ping", "workspace.create", "workspace.close", "tab.create", "tab.close", "pane.send_input", "pane.send_text",
+        "pane.send_keys", "agent.prompt", "pane.read", "pane.get", "pane.process_info", "workspace.get"}) {
     INFO(used);
     CHECK(methods.contains(used));
   }
@@ -325,6 +326,7 @@ TEST_CASE("every call sends a request in the schema's shape and reads an answer 
       success(std::format(R"({{"type":"pane_info","pane":{}}})", pane_info)),
       success(
           R"({"type":"pane_process_info","process_info":{"pane_id":"p7","shell_pid":100,"foreground_processes":[{"pid":7,"name":"codex","argv":["codex","-s","workspace-write"],"cwd":"/FIXTURE"}]}})"),
+      success(std::format(R"({{"type":"workspace_info","workspace":{}}})", workspace_info)),
       success(R"({"type":"ok"})"),
       success(R"({"type":"ok"})"),
   };
@@ -367,6 +369,10 @@ TEST_CASE("every call sends a request in the schema's shape and reads an answer 
   CHECK(info->foreground_.front().name_ == "codex");
   CHECK(info->foreground_.front().argv_ == std::vector<std::string>{"codex", "-s", "workspace-write"});
 
+  auto const label = client.workspace_label("w7");
+  REQUIRE(label.has_value());
+  CHECK(*label == "impulsor-run");
+
   CHECK(client.close_tab("t7").has_value());
   CHECK(client.close_workspace("w7").has_value());
 
@@ -377,7 +383,7 @@ TEST_CASE("every call sends a request in the schema's shape and reads an answer 
   }
   CHECK(methods == std::vector<std::string>{"ping", "workspace.create", "tab.create", "pane.send_input", "pane.send_text",
                                             "pane.send_keys", "agent.prompt", "pane.read", "pane.get", "pane.process_info",
-                                            "tab.close", "workspace.close"});
+                                            "workspace.get", "tab.close", "workspace.close"});
   auto const run = parse(via.requests_[3]);
   CHECK(member(*member(run, "params"), "keys")->get_array().front().get_string() == "enter");
   CHECK_FALSE(member(*member(parse(via.requests_[1]), "params"), "focus")->get_boolean());

@@ -71,6 +71,20 @@ TEST_CASE("the guard passes calls on what it created, and forgets what it closed
   CHECK(guard.create_tab(ws->workspace_id_, "C", fixture).error().kind_ == backend::error_kind::not_owned);
 }
 
+TEST_CASE("the guard reads any workspace's label, and closes one only after adopting it", "[backend][owned]") {
+  auto       inner   = backend::fake{};
+  auto const earlier = inner.create_workspace("impulsor-run-1", fixture); // created by an earlier run
+  REQUIRE(earlier.has_value());
+  auto guard = backend::owned{inner};
+  CHECK(guard.workspace_label(earlier->workspace_id_) == std::string{"impulsor-run-1"});
+  CHECK(guard.close_workspace(earlier->workspace_id_).error().kind_ == backend::error_kind::not_owned);
+  guard.adopt(earlier->workspace_id_);
+  REQUIRE(guard.close_workspace(earlier->workspace_id_).has_value());
+  CHECK(guard.workspace_label(earlier->workspace_id_).error().code_ == "workspace_not_found");
+  inner.set_workspace_label("w9", "someone-else");
+  CHECK(guard.workspace_label("w9") == std::string{"someone-else"});
+}
+
 TEST_CASE("a failed create records nothing", "[backend][owned]") {
   auto inner = backend::fake{};
   auto guard = backend::owned{inner};

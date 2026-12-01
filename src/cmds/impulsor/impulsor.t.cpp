@@ -594,6 +594,9 @@ public:
   auto close_workspace(std::string_view ws) -> backend::result<void> override {
     return _fake.close_workspace(ws);
   }
+  auto workspace_label(std::string_view ws) -> backend::result<std::string> override {
+    return _fake.workspace_label(ws);
+  }
   auto run(std::string_view pane, std::string_view command) -> backend::result<void> override {
     auto const mark = command.find("--settings '");
     if (mark != std::string_view::npos) {

@@ -270,6 +270,18 @@ auto client::close_workspace(std::string_view workspace_id) -> result<void> {
   return done(call(_transport, _next_id, "workspace.close", object{}.text("workspace_id", workspace_id).str(), std::nullopt));
 }
 
+auto client::workspace_label(std::string_view workspace_id) -> result<std::string> {
+  auto answer = call(_transport, _next_id, "workspace.get", object{}.text("workspace_id", workspace_id).str(), "workspace_info");
+  if (!answer) {
+    return std::unexpected(std::move(answer.error()));
+  }
+  auto ws = required_object(*answer, "workspace", "workspace_info");
+  if (!ws) {
+    return std::unexpected(std::move(ws.error()));
+  }
+  return required_text(**ws, "label", "workspace");
+}
+
 auto client::run(std::string_view pane_id, std::string_view command) -> result<void> {
   // `herdr pane run` types the line and presses Enter; the API does both in one pane.send_input.
   auto const enter = std::array{std::string{"enter"}};

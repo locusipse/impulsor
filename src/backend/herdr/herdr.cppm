@@ -84,6 +84,7 @@ public:
       -> result<tab> override;
   auto close_tab(std::string_view tab_id) -> result<void> override;
   auto close_workspace(std::string_view workspace_id) -> result<void> override;
+  auto workspace_label(std::string_view workspace_id) -> result<std::string> override;
   auto run(std::string_view pane_id, std::string_view command) -> result<void> override;
   auto send_text(std::string_view pane_id, std::string_view text) -> result<void> override;
   auto send_keys(std::string_view pane_id, std::span<std::string const> keys) -> result<void> override;
