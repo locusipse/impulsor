@@ -1113,10 +1113,11 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   bench.services.claude_dir_          = bench.folder.root() / "claude";
   bench.services.claude_hook_command_ = "'/opt/prompter' claude-hook";
   bench.fake.script_agent("p3", "claude", {backend::agent_status::unknown, backend::agent_status::idle});
-  bench.fake.script_processes(backend::processes{
-      .pane_id_    = "p3",
-      .shell_pid_  = 100,
-      .foreground_ = {backend::process{.pid_ = 77, .name_ = "2.1.333", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
+  bench.fake.script_processes(
+      backend::processes{.pane_id_    = "p3",
+                         .shell_pid_  = 100,
+                         .foreground_ = {backend::process{
+                             .pid_ = 77, .name_ = "2.1.333", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
   auto const spool  = bench.services.claude_dir_ / "run-1-A.spool.jsonl";
   auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
   auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, input), [&](std::size_t round) {
