@@ -428,6 +428,37 @@ auto view_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
+// ---- prompter grade (R14) -----------------------------------------------------------------------------------------
+
+// Grades an export from the file alone. Exit 0: every check held and the history shows the recorded outcome; 1: a
+// check failed; 2: the file isn't an export.
+auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto file = std::ifstream(*args.value("export"), std::ios::binary);
+  if (!file) {
+    io.err_ << std::format("prompter grade: cannot read {}\n", *args.value("export"));
+    return 2;
+  }
+  auto lines = std::vector<std::string>{};
+  for (auto line = std::string{}; std::getline(file, line);) {
+    lines.push_back(std::move(line));
+  }
+  auto const report = evidence::grade(lines);
+  if (!report) {
+    io.err_ << std::format("prompter grade: {}\n", report.error());
+    return 2;
+  }
+  for (auto const& made : report->checks_) {
+    if (!made.passed_ || args.flag("verbose")) {
+      io.out_ << std::format("{} {:<26} {:<40} {}\n", made.passed_ ? "ok  " : "FAIL", made.step_, made.what_, made.detail_);
+    }
+  }
+  auto const failed = std::ranges::count_if(report->checks_, [](auto const& made) { return !made.passed_; });
+  io.out_ << std::format("run {}: {} checks, {} failed, {} decision(s) without a known rule; {} {}\n", report->run_id_,
+                         report->checks_.size(), failed, report->unchecked_,
+                         report->agrees() ? "the export reproduces" : "the export does NOT reproduce", report->recorded_outcome_);
+  return report->agrees() ? 0 : 1;
+}
+
 // ---- prompter setup (design 3.12) ---------------------------------------------------------------------------------
 
 // The herdr plugin's second build step: link `prompter` onto PATH and create the data folder. It never replaces a
@@ -723,6 +754,12 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .path_    = {"setup"},
                .help_    = "link prompter onto PATH and create its data folder (the herdr plugin runs this)",
                .handler_ = [shared](cli::arguments const&, cli::streams& io) { return setup_command(*shared, io); }}),
+           app.add(
+               cli::command{.path_        = {"grade"},
+                            .help_        = "grade an export from the file alone (R14); exits 0 when it reproduces the outcome",
+                            .positionals_ = {{.name_ = "export", .help_ = "the export's JSONL file"}},
+                            .options_     = {{.name_ = "verbose", .help_ = "list every check, not only failures", .flag_ = true}},
+                            .handler_ = [](cli::arguments const& args, cli::streams& io) { return grade_command(args, io); }}),
            app.add(cli::command{.path_        = {"note"},
                                 .help_        = "add an operator's note to a run; notes never reach the run (R15)",
                                 .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},

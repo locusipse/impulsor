@@ -32,4 +32,51 @@ export auto export_run(centurion::engine::store::workflow_repository const& work
                        centurion::engine::store::activity_repository const& activities, store::tables const& tables,
                        std::string_view run_id) -> std::expected<std::vector<std::string>, std::string>;
 
+// ---- The reference grader (R14) --------------------------------------------------------------------------------
+
+/// One check the grader made.
+export struct check {
+  std::string step_;   ///< The step it is about, such as `A2` or `decide.B4.asks_sign_off`.
+  std::string what_;   ///< What was checked, such as `in window`.
+  bool        passed_; ///< Whether it held.
+  std::string detail_; ///< The values it compared.
+};
+
+/// What the grader found.
+export struct grade_report {
+  std::string        run_id_;           ///< The run.
+  std::string        recorded_outcome_; ///< The outcome the header records.
+  std::string        evidence_outcome_; ///< The outcome the history itself shows: the stop's, or `completed`.
+  std::vector<check> checks_;           ///< Every check, in history order.
+  std::size_t        unchecked_{};      ///< Decisions whose rule the grader doesn't know.
+
+  /// Whether every check held and the history shows the recorded outcome.
+  /// @return The verdict.
+  [[nodiscard]] auto agrees() const -> bool;
+};
+
+/// Grades an export from its lines alone, as R14 requires: every send inside its window and confirmed by its turn,
+/// every turn the one its send opened, every repeat after a still-running turn, every known decision recomputed from
+/// the recorded reply (T-071's sign-off and home-path rules), and the outcome.
+/// @param lines The export's lines.
+/// @return The report, or why the lines aren't an export.
+export auto grade(std::span<std::string const> lines) -> std::expected<grade_report, std::string>;
+
+/// T-071's normalization of reply text before matching (the library's `normalize`).
+/// @param text The text.
+/// @return The text with dashes, spaces and the full-width question mark made ASCII, and `*`, `_`, backticks and
+///         brackets removed.
+export auto normalize(std::string_view text) -> std::string;
+
+/// Whether @p path appears in @p text as a whole path (the library's `contains_path`).
+/// @param text The text.
+/// @param path The path.
+/// @return Whether it does.
+export auto contains_path(std::string_view text, std::string_view path) -> bool;
+
+/// T-071 B4's sign-off request matches in normalized text: `(?i)\bsign(ing)?[\s-]*off\b`.
+/// @param text Normalized text.
+/// @return The matches, in order.
+export auto signoff_matches(std::string_view text) -> std::vector<std::string>;
+
 } // namespace prompter::evidence
