@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements `impulsor.precondition` (R22) and `impulsor.await_quiet` (R23): the activities that look past one
- * turn, at the campaign's earlier runs and at subagents still working.
+ * turn, at the campaign's earlier runs and at subagents (or, for Claude Code, background tasks) still working.
  * @see impulsor.activities
  */
 module;
@@ -12,6 +12,7 @@ module impulsor.activities;
 
 import :support;
 import impulsor.backend;
+import impulsor.host.claude;
 import impulsor.host.codex;
 import std;
 
@@ -39,6 +40,7 @@ struct quiet_input {
   std::string                 thread_id_;
   std::vector<std::string>    scope_;
   std::optional<std::int64_t> timeout_ms_{};
+  std::optional<claude_files> claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
 };
 
 struct quiet_child {
@@ -48,14 +50,15 @@ struct quiet_child {
 };
 
 struct quiet_result {
-  std::string                 outcome_;
-  std::optional<std::string>  reason_{};
-  std::optional<std::int64_t> quiet_at_ms_{};
-  std::vector<quiet_child>    running_;
-  std::uint64_t               children_seen_{};
-  std::optional<blocked_info> blocked_{};
-  std::optional<watch_record> watch_{};
-  std::optional<std::string>  capture_{};
+  std::string                  outcome_;
+  std::optional<std::string>   reason_{};
+  std::optional<std::int64_t>  quiet_at_ms_{};
+  std::vector<quiet_child>     running_;
+  std::uint64_t                children_seen_{};
+  std::optional<std::uint64_t> background_tasks_{}; ///< Claude: the background tasks its latest stop reported running.
+  std::optional<blocked_info>  blocked_{};
+  std::optional<watch_record>  watch_{};
+  std::optional<std::string>   capture_{};
 };
 
 } // namespace impulsor::activities
@@ -186,6 +189,94 @@ public:
   }
 };
 
+// A Claude Code chat is quiet when no turn is running and its latest Stop or SubagentStop reports no background
+// task still running (R23). Its hooks name no subagent until it stops, so the count is the evidence.
+class claude_quiet_operation final : public operation {
+  quiet_input                           _input;
+  services*                             _services;
+  watcher                               _watcher;
+  host::claude::spool                   _spool;
+  bool                                  _started{};
+  std::chrono::system_clock::time_point _began;
+  quiet_result                          _result;
+
+  auto finish(outcome how, std::optional<std::string> reason = std::nullopt) -> step {
+    _result.outcome_ = std::string(to_string(how));
+    _result.reason_  = std::move(reason);
+    _result.watch_   = _watcher.record();
+    if (how != outcome::ok) {
+      _result.capture_ = _watcher.last_screen();
+    }
+    return step{.done_ = succeed(write_result(_result)), .wait_ = {}};
+  }
+
+public:
+  claude_quiet_operation(quiet_input input, services& with)
+      : _input(std::move(input)), _services(&with), _watcher(*with.terminal_, _input.pane_id_), _spool(_input.claude_->spool_) {
+  }
+
+  auto advance() -> step override {
+    auto const at = _services->now_();
+    if (!_started) {
+      _began   = at;
+      _started = true;
+    }
+    _spool.poll();
+    auto const state = host::claude::observe_hooks(_spool.events(), _input.thread_id_, host::claude::timestamp{});
+    if (state.approval_pending_) {
+      auto const& pending = *state.approval_pending_;
+      _result.blocked_ =
+          blocked_info{.pane_id_  = _input.pane_id_,
+                       .evidence_ = "host",
+                       .signal_   = pending.event_ == "PermissionRequest" ? "permission_request" : "permission_prompt",
+                       .matched_  = pending.tool_name_.value_or(pending.event_),
+                       .screen_   = std::nullopt};
+      return finish(outcome::blocked, "Claude is waiting for a permission");
+    }
+    auto const watched = _watcher.check();
+    if (watched.error_) {
+      return finish(outcome::driver_error, std::format("cannot watch the chat: {}", describe(*watched.error_)));
+    }
+    if (watched.blocked_) {
+      _result.blocked_ = watched.blocked_;
+      return finish(outcome::blocked, "an approval or question is showing");
+    }
+    auto running = false;
+    auto latest  = std::optional<host::claude::hook_event>{};
+    for (auto const& event : _spool.events()) {
+      if (event.session_id_ != _input.thread_id_) {
+        continue;
+      }
+      if (event.event_ == "UserPromptSubmit") {
+        running = true;
+      } else if (event.event_ == "Stop") {
+        running = false;
+        latest  = event;
+      } else if (event.event_ == "SubagentStop") {
+        latest = event;
+      }
+    }
+    _result.children_seen_ = state.subagents_stopped_.size();
+    if (latest && !latest->background_tasks_) {
+      return finish(outcome::driver_error, "this Claude Code's stop hooks don't report background tasks, so quiet is unknown");
+    }
+    _result.background_tasks_ = latest ? static_cast<std::uint64_t>(*latest->background_tasks_) : std::uint64_t{0};
+    if (!running && _result.background_tasks_.value_or(0) == 0) {
+      _result.quiet_at_ms_ = epoch_ms(at);
+      return finish(outcome::ok);
+    }
+    auto const timeout = _input.timeout_ms_ ? milliseconds{*_input.timeout_ms_} : _services->timing_.turn_timeout_;
+    if (at - _began >= timeout) {
+      return finish(outcome::needs_session,
+                    running ? std::format("a turn is still running after {} s",
+                                          std::chrono::duration_cast<std::chrono::seconds>(timeout).count())
+                            : std::format("{} background task(s) still running after {} s", *_result.background_tasks_,
+                                          std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
+    }
+    return step{.done_ = std::nullopt, .wait_ = _services->timing_.poll_};
+  }
+};
+
 } // namespace
 
 auto start_precondition(request call, services& with) -> std::unique_ptr<operation> {
@@ -206,6 +297,9 @@ auto start_await_quiet(request call, services& with) -> std::unique_ptr<operatio
   }
   if (input->pane_id_.empty() || input->thread_id_.empty()) {
     return std::make_unique<refused>("impulsor.await_quiet input: pane_id and thread_id are required");
+  }
+  if (input->claude_) {
+    return std::make_unique<claude_quiet_operation>(std::move(*input), with);
   }
   return std::make_unique<quiet_operation>(std::move(*input), with);
 }

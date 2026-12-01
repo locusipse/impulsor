@@ -38,7 +38,8 @@ constexpr auto send_input = std::string_view{
     R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
     R"("text":{"type":"string","minLength":1},"not_before_ms":{"type":"integer"},"deadline_ms":{"type":"integer"},)"
     R"("first":{"type":"boolean"},"host":{"type":"object","additionalProperties":false,"properties":{)"
-    R"("source":{"type":"string"},"originator":{"type":"string"},"cli_version":{"type":"string"}}},)"
+    R"("source":{"type":"string"},"originator":{"type":"string"},"cli_version":{"type":"string"},)"
+    R"("entrypoint":{"type":"string"}}},)"
     R"("isolation":{"type":"object","additionalProperties":false,"properties":{"absent":{"type":"array","items":{"type":"string"}}}},)"
     R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{"spool":{"type":"string"},"transcript":{"type":"string"}}},)"
     R"("confirm_timeout_ms":{"type":"integer","minimum":1}}})"};
@@ -67,7 +68,9 @@ constexpr auto precondition_input = std::string_view{
 constexpr auto await_quiet_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id"],"properties":{)"
                      R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
-                     R"("scope":{"type":"array","items":{"type":"string"}},"timeout_ms":{"type":"integer","minimum":1}}})"};
+                     R"("scope":{"type":"array","items":{"type":"string"}},"timeout_ms":{"type":"integer","minimum":1},)"
+                     R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{)"
+                     R"("spool":{"type":"string"},"transcript":{"type":"string"}}}}})"};
 
 constexpr auto fixture_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["action"],"properties":{)"

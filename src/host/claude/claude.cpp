@@ -285,6 +285,56 @@ auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std:
   return result;
 }
 
+auto opening_context::lists(std::string_view marker) const -> bool {
+  auto const found = found_.find(std::string(marker));
+  return ready_ && found != found_.end() && found->second;
+}
+
+auto read_opening_context(std::span<std::string const> lines, std::span<std::string const> markers) -> opening_context {
+  auto result = opening_context{};
+  for (auto const& marker : markers) {
+    result.found_.emplace(marker, false);
+  }
+  auto chain = std::optional<bool>{};
+  for (auto const& line : lines) {
+    auto root = node{};
+    if (glz::read_json(root, line) || !root.is_object()) {
+      continue;
+    }
+    auto const sidechain = boolean_of(root, "isSidechain").value_or(false);
+    if (!chain) {
+      chain = sidechain;
+    } else if (sidechain != *chain) {
+      continue;
+    }
+    if (!result.version_) {
+      result.version_    = text_of(root, "version");
+      result.entrypoint_ = result.version_ ? text_of(root, "entrypoint") : std::nullopt;
+    }
+    auto const type = text_of(root, "type").value_or("");
+    if (type == "assistant") {
+      result.ready_ = true;
+      break;
+    }
+    ++result.records_before_;
+    if (type == "attachment") {
+      if (auto const* attachment = member(root, "attachment");
+          attachment != nullptr && text_of(*attachment, "type") == "skill_listing") {
+        result.skill_list_ = true;
+      }
+    }
+    for (auto& [marker, present] : result.found_) {
+      present = present || line.contains(marker);
+    }
+  }
+  if (!result.ready_) {
+    for (auto& entry : result.found_) {
+      entry.second = false; // not a result until the context is complete
+    }
+  }
+  return result;
+}
+
 auto read_turns(std::span<transcript_record const> records) -> std::vector<turn> {
   auto turns = std::vector<turn>{};
   for (auto const& record : records) {

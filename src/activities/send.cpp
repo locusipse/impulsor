@@ -24,6 +24,7 @@ struct host_require {
   std::optional<std::string> source_;
   std::optional<std::string> originator_;
   std::optional<std::string> cli_version_;
+  std::optional<std::string> entrypoint_; ///< Claude Code's `entrypoint`, `cli` for the interactive app.
 };
 
 struct isolation_rules {
@@ -57,6 +58,7 @@ struct identity_record {
   std::optional<std::string> source_;
   std::optional<std::string> originator_;
   std::optional<std::string> cli_version_;
+  std::optional<std::string> entrypoint_;
   std::optional<std::string> cwd_;
   std::optional<std::string> created_;
   std::vector<std::string>   mismatched_;
@@ -323,6 +325,7 @@ class send_operation final : public operation {
       check(_input.host_->source_, record.source_, "source");
       check(_input.host_->originator_, record.originator_, "originator");
       check(_input.host_->cli_version_, record.cli_version_, "cli_version");
+      check(_input.host_->entrypoint_, record.entrypoint_, "entrypoint");
     }
     auto const mismatched = record.mismatched_;
     _result.identity_     = std::move(record);
@@ -399,7 +402,7 @@ public:
 // record. A PermissionRequest (or a permission_prompt notification) is the host's own approval signal; a
 // UserPromptSubmit carrying this text's digest confirms the turn the send opened.
 class claude_send_operation final : public operation {
-  enum class phase : std::uint8_t { open_wait, idle_wait, confirm };
+  enum class phase : std::uint8_t { open_wait, idle_wait, confirm, identity, opening };
 
   send_input                          _input;
   services*                           _services;
@@ -415,6 +418,7 @@ class claude_send_operation final : public operation {
   host::claude::spool                 _spool;
   std::string                         _text_sha256;
   std::optional<backend::agent_state> _status;
+  std::optional<std::string>          _submit_cwd;
 
   [[nodiscard]] auto now() const -> clock_point {
     return _services->now_();
@@ -553,12 +557,9 @@ class claude_send_operation final : public operation {
           std::chrono::duration_cast<std::chrono::milliseconds>(submit.received_at_.time_since_epoch()).count();
       _result.host_started_at_ = std::format("{:%Y-%m-%dT%H:%M:%S}Z", submit.received_at_);
       if (_input.first_) {
-        _result.identity_ = identity_record{.source_      = "claude",
-                                            .originator_  = std::nullopt,
-                                            .cli_version_ = std::nullopt,
-                                            .cwd_         = submit.cwd_,
-                                            .created_     = std::nullopt,
-                                            .mismatched_  = {}};
+        _submit_cwd = submit.cwd_;
+        _phase      = phase::identity;
+        return identity();
       }
       return finish(outcome::ok);
     }
@@ -572,6 +573,104 @@ class claude_send_operation final : public operation {
                                                        std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
     }
     return wait(_services->timing_.poll_);
+  }
+
+  // The transcript so far, as an opening context; nothing without a transcript.
+  [[nodiscard]] auto transcript_context() const -> std::optional<host::claude::opening_context> {
+    if (!_input.claude_->transcript_) {
+      return std::nullopt;
+    }
+    auto tail = host::claude::line_tail(*_input.claude_->transcript_);
+    tail.poll();
+    auto const markers = _input.isolation_ ? _input.isolation_->absent_ : std::vector<std::string>{};
+    return host::claude::read_opening_context(tail.lines(), markers);
+  }
+
+  [[nodiscard]] auto timed_out() const -> bool {
+    return now() - _sent_at >= _services->timing_.opening_timeout_;
+  }
+
+  // R12: Claude Code writes its version and entrypoint on every transcript record; the first one is checked against
+  // `host.require` (`cli_version`, `entrypoint`; `source` is `claude`).
+  auto identity() -> step {
+    auto const asks_identity    = _input.host_ && (_input.host_->source_ || _input.host_->originator_ ||
+                                                   _input.host_->cli_version_ || _input.host_->entrypoint_);
+    auto const needs_transcript = asks_identity || (_input.isolation_ && !_input.isolation_->absent_.empty());
+    auto const context          = transcript_context();
+    if (!context) {
+      if (needs_transcript) {
+        return finish(outcome::driver_error, "the chat has no transcript, so its identity and opening context are unknown");
+      }
+      _result.identity_ = identity_record{.source_      = "claude",
+                                          .originator_  = std::nullopt,
+                                          .cli_version_ = std::nullopt,
+                                          .entrypoint_  = std::nullopt,
+                                          .cwd_         = _submit_cwd,
+                                          .created_     = std::nullopt,
+                                          .mismatched_  = {}};
+      return finish(outcome::ok);
+    }
+    if (!context->version_) {
+      if (timed_out()) {
+        return finish(outcome::driver_error, "no transcript record carries Claude Code's version");
+      }
+      return wait(_services->timing_.poll_);
+    }
+    auto record = identity_record{.source_      = "claude",
+                                  .originator_  = std::nullopt,
+                                  .cli_version_ = context->version_,
+                                  .entrypoint_  = context->entrypoint_,
+                                  .cwd_         = _submit_cwd,
+                                  .created_     = std::nullopt,
+                                  .mismatched_  = {}};
+    if (_input.host_) {
+      auto const check = [&](std::optional<std::string> const& wanted, std::optional<std::string> const& got,
+                             std::string_view name) {
+        if (wanted && wanted != got) {
+          record.mismatched_.emplace_back(name);
+        }
+      };
+      check(_input.host_->source_, record.source_, "source");
+      check(_input.host_->originator_, record.originator_, "originator");
+      check(_input.host_->cli_version_, record.cli_version_, "cli_version");
+      check(_input.host_->entrypoint_, record.entrypoint_, "entrypoint");
+    }
+    auto const mismatched = record.mismatched_;
+    _result.identity_     = std::move(record);
+    if (!mismatched.empty()) {
+      auto names = std::string{};
+      for (auto const& name : mismatched) {
+        names += names.empty() ? "" : ", ";
+        names += name;
+      }
+      return finish(outcome::needs_session, std::format("host identity mismatch: {}", names));
+    }
+    if (_input.isolation_ && !_input.isolation_->absent_.empty()) {
+      _phase = phase::opening;
+      return opening();
+    }
+    return finish(outcome::ok);
+  }
+
+  // R20, R21: once Claude has answered the first prompt, nothing before that answer lists a forbidden marker.
+  auto opening() -> step {
+    auto const context = transcript_context();
+    if (!context) {
+      return finish(outcome::driver_error, "the chat has no transcript, so isolation is unknown");
+    }
+    _result.opening_ = opening_record{.ready_ = context->ready_, .skill_list_ = context->skill_list_, .found_ = context->found_};
+    if (!context->ready_) {
+      if (timed_out()) {
+        return finish(outcome::driver_error, "Claude hasn't answered the first prompt, so isolation is unknown");
+      }
+      return wait(_services->timing_.poll_);
+    }
+    for (auto const& [marker, present] : context->found_) {
+      if (present) {
+        return finish(outcome::needs_session, std::format("isolation: the opening context lists {}", marker));
+      }
+    }
+    return finish(outcome::ok);
   }
 
 public:
@@ -594,9 +693,6 @@ public:
       if (_deadline < _not_before) {
         return step{.done_ = invalid_input("impulsor.send input: the deadline is before not_before"), .wait_ = {}};
       }
-      if (_input.isolation_ && !_input.isolation_->absent_.empty()) {
-        return finish(outcome::driver_error, "isolation checks of the opening context aren't built for Claude Code yet");
-      }
     }
     switch (_phase) {
     case phase::open_wait:
@@ -605,6 +701,10 @@ public:
       return advance_idle();
     case phase::confirm:
       return advance_confirm();
+    case phase::identity:
+      return identity();
+    case phase::opening:
+      return opening();
     }
     return finish(outcome::driver_error, "unreachable send phase");
   }

@@ -655,10 +655,16 @@ namespace {
 
 // A herdr whose panes run a simulated Claude Code: it reads the --settings file the launch passes, and writes the
 // hook events Claude would to the spool beside it: SessionStart at launch, UserPromptSubmit and Stop for a prompt.
+// Its transcript, beside the spool, gets the prompt and the answer, each with Claude Code's version and entrypoint.
 class simulated_claude final : public backend::terminal {
   backend::fake         _fake;
   std::filesystem::path _spool;
+  std::filesystem::path _transcript;
   std::size_t           _prompts{};
+
+  auto record(std::string_view body) -> void {
+    std::ofstream(_transcript, std::ios::binary | std::ios::app) << body << '\n';
+  }
 
   auto hook(std::string_view body) -> void {
     auto const line = impulsor::host::claude::spool_line(
@@ -697,8 +703,11 @@ public:
       settings.pop_back(); // the closing quote
       _spool =
           std::filesystem::path(settings.substr(0, settings.size() - std::string_view(".settings.json").size()) + ".spool.jsonl");
-      hook(
-          R"({"session_id":"claude-session-1","cwd":"/FIXTURE","hook_event_name":"SessionStart","source":"startup","model":"claude-opus-5-5"})");
+      _transcript = _spool.parent_path() / "claude-session-1.jsonl";
+      hook(std::format(
+          R"({{"session_id":"claude-session-1","transcript_path":"{}","cwd":"/FIXTURE","hook_event_name":"SessionStart",)"
+          R"("source":"startup","model":"claude-opus-5-5"}})",
+          _transcript.string()));
     }
     return _fake.run(pane, command);
   }
@@ -714,6 +723,11 @@ public:
     hook(std::format(
         R"({{"session_id":"claude-session-1","cwd":"/FIXTURE","hook_event_name":"UserPromptSubmit","prompt":{},"prompt_id":"pr-{}"}})",
         quoted, _prompts));
+    record(std::format(R"({{"type":"user","isSidechain":false,"version":"2.1.333","entrypoint":"cli",)"
+                       R"("message":{{"role":"user","content":{}}}}})",
+                       quoted));
+    record(R"({"type":"assistant","isSidechain":false,"version":"2.1.333","entrypoint":"cli",)"
+           R"("message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}})");
     hook(
         R"({"session_id":"claude-session-1","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[]})");
     return _fake.prompt(pane, text);
@@ -736,8 +750,10 @@ TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the exp
   auto const space = workspace{};
   std::filesystem::create_directories(space.path("claude-e2e"));
   space.write("claude-e2e/config.json",
-              R"json({"campaign":"c1","fixture":{"dir":"/FIXTURE","launch":"claude"},"host":{"kind":"claude","require":{}},)json"
-              R"json("precheck":{},"isolation":{"opening_context_excludes":[]},"vars":{},"resume":null})json");
+              R"json({"campaign":"c1","fixture":{"dir":"/FIXTURE","launch":"claude"},)json"
+              R"json("host":{"kind":"claude","require":{"cli_version":"2.1.333","entrypoint":"cli"}},)json"
+              R"json("precheck":{},"isolation":{"opening_context_excludes":["planar:run"],"scope":"descendants"},)json"
+              R"json("vars":{},"resume":null})json");
   space.write("claude-e2e/hello.lua", R"(local A = chat("A")
 A:launch()
 local t = A:turn(A:send("Hello, Claude.", { step = "A1" }))

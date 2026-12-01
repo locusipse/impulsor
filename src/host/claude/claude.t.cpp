@@ -210,3 +210,39 @@ TEST_CASE("transcript turns run from a typed prompt to an end_turn reply; tool r
   CHECK(turns[1].running());
   CHECK(turns[1].tool_uses_ == std::vector<std::string>{"Task"});
 }
+
+TEST_CASE("the opening context is the chain's records before its first answer, with Claude Code's identity (R12, R20, R21)",
+          "[claude][opening]") {
+  auto const markers = std::vector<std::string>{"planar:run", "absent:skill"};
+  auto       lines   = std::vector<std::string>{
+      R"({"type":"user","isSidechain":false,"version":"2.1.333","entrypoint":"cli","uuid":"u1","message":{"role":"user","content":"Hi."}})",
+      R"({"type":"attachment","isSidechain":false,"version":"2.1.333","attachment":{"type":"skill_listing","content":"- planar:run: run a round"}})",
+  };
+  auto const partial = claude::read_opening_context(lines, markers);
+  CHECK_FALSE(partial.ready_);
+  CHECK_FALSE(partial.lists("planar:run")); // not a result until the first answer
+  CHECK(partial.version_ == "2.1.333");
+  CHECK(partial.entrypoint_ == "cli");
+
+  lines.emplace_back(R"({"type":"assistant","isSidechain":false,"uuid":"a1","message":{"role":"assistant","content":[]}})");
+  lines.emplace_back(R"({"type":"user","isSidechain":false,"message":{"role":"user","content":"absent:skill later"}})");
+  auto const done = claude::read_opening_context(lines, markers);
+  CHECK(done.ready_);
+  CHECK(done.skill_list_);
+  CHECK(done.records_before_ == 2U);
+  CHECK(done.lists("planar:run"));
+  CHECK_FALSE(done.lists("absent:skill")); // only what came before the first answer counts
+}
+
+TEST_CASE("a subagent's own transcript is read on its own chain", "[claude][opening]") {
+  auto const markers = std::vector<std::string>{"planar:run"};
+  auto const lines   = std::vector<std::string>{
+      R"({"type":"user","isSidechain":true,"version":"2.1.333","entrypoint":"cli","message":{"role":"user","content":"Task."}})",
+      R"({"type":"user","isSidechain":false,"message":{"role":"user","content":"planar:run in the parent's chain"}})",
+      R"({"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[]}})",
+  };
+  auto const context = claude::read_opening_context(lines, markers);
+  CHECK(context.ready_);
+  CHECK_FALSE(context.lists("planar:run"));
+  CHECK(context.records_before_ == 1U);
+}

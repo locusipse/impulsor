@@ -205,4 +205,30 @@ export struct turn {
 /// @return The turns, in order.
 export auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>;
 
+// ---- The opening context and identity (R12, R20, R21) ---------------------------------------------------------
+
+/// What a session's first turn carried before the model answered: the identity Claude Code records on every line,
+/// and whether any forbidden marker (an installed plugin's skills, say) was in front of the model.
+export struct opening_context {
+  bool                        ready_{};          ///< The chain's first assistant record exists, so the context is complete.
+  bool                        skill_list_{};     ///< An `attachment` of type `skill_listing` came before it.
+  std::map<std::string, bool> found_;            ///< Each marker: whether a record before that assistant record has it.
+  std::size_t                 records_before_{}; ///< Records read before it.
+  std::optional<std::string>  version_{};        ///< `version`: Claude Code's own version, from the first record carrying it.
+  std::optional<std::string>  entrypoint_{};     ///< `entrypoint`: `cli` for the interactive app.
+
+  /// Returns whether a marker was found. Until `ready_`, nothing is found: "absent so far" is not a result.
+  /// @param marker The marker.
+  /// @return Whether a record before the first answer contains it.
+  [[nodiscard]] auto lists(std::string_view marker) const -> bool;
+};
+
+/// Reads a transcript's opening context. The chain is the first record's (`isSidechain`), so the same rule reads a
+/// session's transcript and a subagent's own. Markers are matched as plain text anywhere in a record's line.
+/// @param lines The transcript's lines, in order.
+/// @param markers The text that must be absent.
+/// @return What it holds so far.
+export auto read_opening_context(std::span<std::string const> lines, std::span<std::string const> markers = {})
+    -> opening_context;
+
 } // namespace impulsor::host::claude

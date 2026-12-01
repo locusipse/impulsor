@@ -91,6 +91,7 @@ public:
   std::map<std::string, std::string, std::less<>> descendants; // turn key -> JSON array
   std::map<std::string, std::string, std::less<>> outcomes;    // step key -> outcome other than ok
   std::string                                     precondition_outcome{"ok"};
+  std::string                                     launch_extra; // more members for every launch result
 
   auto answer(std::string_view type, std::string const& key, std::string const& input_json)
       -> engine::activity::execution_result {
@@ -102,7 +103,8 @@ public:
     auto const input = parse(input_json);
     if (type == "impulsor.launch@1") {
       auto const label = text(input, "label");
-      return ok(std::format(R"({{"outcome":"ok","pane_id":"p-{}","thread_id":"thread-{}","pid":100}})", label, label));
+      return ok(
+          std::format(R"({{"outcome":"ok","pane_id":"p-{}","thread_id":"thread-{}","pid":100{}}})", label, label, launch_extra));
     }
     if (type == "impulsor.send@1") {
       _clock           = std::max(_clock, number(input, "not_before_ms")) + 1000;
@@ -508,6 +510,32 @@ TEST_CASE("the probe passes when the fixture home is reported and no descendant 
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
+}
+
+TEST_CASE("a Claude Code chat gets the isolation rules and its files at send, turn and quiesce", "[scenario][claude]") {
+  auto answers                     = world{};
+  answers.launch_extra             = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  auto config                      = parse(t071_config());
+  config.get_object()["host"]      = parse(R"({"kind":"claude","require":{"cli_version":"2.1.333","entrypoint":"cli"}})");
+  config.get_object()["isolation"] = parse(R"({"opening_context_excludes":["planar:run"],"scope":"descendants"})");
+  config.get_object()["precheck"]  = parse(R"({"process":{"only_registered":true}})");
+  auto const source                = std::string{R"(local A = chat("A")
+A:launch()
+local t = A:turn(A:send("Hello.", { step = "A1" }))
+A:quiesce({ step = "A1.quiet" })
+workflow.complete(json.encode({ outcome = "completed" }))
+)"};
+  auto const run =
+      run_scenario(answers, "claude/a", scenario::compose("claude/a", source), glz::write_json(config).value_or("{}"));
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(text(answers.input("A.launch"), "agent") == "claude");
+  auto const send = answers.input("A1");
+  CHECK(text(*member(send, "host"), "entrypoint") == "cli");
+  CHECK(member(*member(send, "isolation"), "absent")->get_array().front().get_string() == "planar:run");
+  CHECK(text(*member(send, "claude"), "transcript") == "/HOME/t.jsonl");
+  CHECK(member(answers.input("A1.turn"), "isolation") != nullptr);
+  CHECK(text(*member(answers.input("A1.quiet"), "claude"), "spool") == "/DATA/A.spool.jsonl");
 }
 
 TEST_CASE("the probe requires the campaign's setup run", "[scenario][t071][probe]") {

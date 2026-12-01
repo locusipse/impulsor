@@ -249,8 +249,7 @@ function chat_methods:send(text, opts)
       input.host = cfg.host.require
     end
     local isolation = cfg.isolation
-    if not self.claude and present(isolation) and present(isolation.opening_context_excludes)
-        and #isolation.opening_context_excludes > 0 then
+    if present(isolation) and present(isolation.opening_context_excludes) and #isolation.opening_context_excludes > 0 then
       input.isolation = { absent = isolation.opening_context_excludes }
     end
   end
@@ -278,7 +277,7 @@ function chat_methods:turn(s, opts)
     input.watch_panes = { self.orchestrator.pane }
   end
   local isolation = cfg.isolation
-  if not self.claude and present(isolation) and isolation.scope == "descendants" and present(isolation.opening_context_excludes)
+  if present(isolation) and isolation.scope == "descendants" and present(isolation.opening_context_excludes)
       and #isolation.opening_context_excludes > 0 then
     input.isolation = { absent = isolation.opening_context_excludes }
   end
@@ -321,13 +320,14 @@ function chat_methods:turn(s, opts)
   }
 end
 
--- Waits until no subagent in this chat's scope is running (R23).
+-- Waits until no subagent in this chat's scope is running (R23). For a Claude Code chat: until no turn is running
+-- and its latest stop reports no background task.
 function chat_methods:quiesce(opts)
   self:require_launched("quiesce")
-  if self.claude then
-    stop("driver_error", opts.step .. ": waiting for quiet isn't built for Claude Code chats yet")
-  end
   local input = { pane_id = self.pane, thread_id = self.thread }
+  if self.claude then
+    input.claude = self.claude
+  end
   if self.orchestrator then
     input.scope = { self.orchestrator.thread }
   end

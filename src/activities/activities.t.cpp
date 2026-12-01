@@ -1335,3 +1335,138 @@ TEST_CASE("a Claude turn ends at its Stop, with the reply, the transcript's tool
     CHECK(text(stopped, "blocked.signal") == "permission_prompt");
   }
 }
+
+TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then its opening context (R12, R20, R21)",
+          "[activities][claude][identity]") {
+  auto const run = [](std::string_view entrypoint, std::string_view listing, std::string_view require) {
+    auto       bench      = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const spool      = bench.folder.root() / "first.spool.jsonl";
+    auto const transcript = bench.folder.root() / "first.jsonl";
+    append(spool, spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false)")));
+    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+    auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","text":"Run T-001.","first":true,"host":{},)"
+                                   R"("isolation":{{"absent":["planar:run"]}},"claude":{{"spool":"{}","transcript":"{}"}}}})",
+                                   bench.pane, claude_session, require, spool.string(), transcript.string());
+    auto       round = 0;
+    return parsed(bench.drive(*bench.start(activities::kind::send, input), [&](std::size_t) {
+      if (bench.called("prompt") && ++round == 1) {
+        append(spool, spool_line(bench.now, hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
+        append(transcript, std::format(R"({{"type":"user","isSidechain":false,"version":"2.1.333","entrypoint":"{}",)"
+                                       R"("message":{{"role":"user","content":"Run T-001."}}}})"
+                                       "\n"
+                                       R"({{"type":"attachment","isSidechain":false,"attachment":{{"type":"skill_listing",)"
+                                       R"("content":"{}"}}}})"
+                                       "\n",
+                                       entrypoint, listing));
+      } else if (round == 3) {
+        append(transcript, R"({"type":"assistant","isSidechain":false,"message":{"role":"assistant","content":[]}})"
+                           "\n");
+      }
+      ++round;
+    }));
+  };
+  auto const required = std::string_view{R"({"cli_version":"2.1.333","entrypoint":"cli"})"};
+
+  auto const clean = run("cli", "- project:review", required);
+  INFO(glz::write_json(clean).value_or(""));
+  CHECK(text(clean, "outcome") == "ok");
+  CHECK(text(clean, "identity.cli_version") == "2.1.333");
+  CHECK(text(clean, "identity.entrypoint") == "cli");
+  CHECK(flag(clean, "opening.ready") == true);
+  CHECK(flag(clean, "opening.skill_list") == true);
+  CHECK(flag(clean, "opening.found.planar:run") == false);
+
+  auto const listed = run("cli", "- planar:run: run a round", required);
+  CHECK(text(listed, "outcome") == "needs_session");
+  CHECK(text(listed, "reason") == "isolation: the opening context lists planar:run");
+
+  // The headless entry point isn't the interactive app the scenario requires.
+  auto const headless = run("sdk-cli", "- project:review", required);
+  CHECK(text(headless, "outcome") == "needs_session");
+  CHECK(text(headless, "reason") == "host identity mismatch: entrypoint");
+  CHECK_FALSE(member(headless, "opening"));
+}
+
+TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidden marker (R21)",
+          "[activities][claude][isolation]") {
+  auto const run = [](std::string_view subagent_listing) {
+    auto       bench = stage(at("2026-12-01T10:00:30.000Z"));
+    auto const spool = bench.folder.root() / "sub.spool.jsonl";
+    auto const child = bench.folder.root() / "agent-ag1.jsonl";
+    append(child,
+           std::format(R"({{"type":"user","isSidechain":true,"message":{{"role":"user","content":"Task."}}}})"
+                       "\n"
+                       R"({{"type":"attachment","isSidechain":true,"attachment":{{"type":"skill_listing","content":"{}"}}}})"
+                       "\n"
+                       R"({{"type":"assistant","isSidechain":true,"message":{{"role":"assistant","content":[]}}}})"
+                       "\n",
+                       subagent_listing));
+    append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
+    append(spool,
+           spool_line(at("2026-12-01T10:00:25Z"),
+                      hook("SubagentStop", std::format(R"(,"agent_id":"ag-1","agent_transcript_path":"{}")", child.string()))));
+    append(spool,
+           spool_line(at("2026-12-01T10:00:26Z"),
+                      hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[])")));
+    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+    return parsed(bench.drive(
+        *bench.start(activities::kind::await_turn,
+                     std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","isolation":{{"absent":["planar:run"]}},)"
+                                 R"("claude":{{"spool":"{}"}}}})",
+                                 bench.pane, claude_session, spool.string()))));
+  };
+  auto const clean = run("- project:review");
+  CHECK(text(clean, "outcome") == "ok");
+  REQUIRE(size_of(clean, "descendants") == 1U);
+  CHECK(text(member(clean, "descendants")->get_array().front(), "thread_id") == "ag-1");
+  auto const listed = run("- planar:run");
+  CHECK(text(listed, "outcome") == "needs_session");
+  CHECK(text(listed, "reason") == "isolation: subagent ag-1 lists planar:run");
+}
+
+TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task (R23)",
+          "[activities][claude][quiet]") {
+  auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
+  auto const spool = bench.folder.root() / "quiet.spool.jsonl";
+  append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
+  append(spool, spool_line(at("2026-12-01T10:00:50Z"),
+                           hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[{"id":"b1"},{"id":"b2"}])")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  auto const input =
+      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  auto const quiet = parsed(bench.drive(*bench.start(activities::kind::await_quiet, input), [&](std::size_t round) {
+    if (round == 3) {
+      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"b1","background_tasks":[{"id":"b2"}])")));
+    } else if (round == 6) {
+      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"b2","background_tasks":[])")));
+    }
+  }));
+  INFO(glz::write_json(quiet).value_or(""));
+  CHECK(text(quiet, "outcome") == "ok");
+  CHECK(number(quiet, "background_tasks") == 0.0);
+  CHECK(number(quiet, "children_seen") == 2.0);
+  CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:06.000Z"))));
+
+  SECTION("a background task that never ends times out with needs_session") {
+    auto       held       = stage(at("2026-12-01T10:01:00.000Z"));
+    auto const held_spool = held.folder.root() / "held.spool.jsonl";
+    append(held_spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"background_tasks":[{"id":"b1"}])")));
+    held.fake.script_agent(held.pane, "claude", {backend::agent_status::idle});
+    auto const stuck = parsed(
+        held.drive(*held.start(activities::kind::await_quiet,
+                               std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":5000,"claude":{{"spool":"{}"}}}})",
+                                           held.pane, claude_session, held_spool.string()))));
+    CHECK(text(stuck, "outcome") == "needs_session");
+    CHECK(text(stuck, "reason").contains("1 background task(s) still running"));
+  }
+  SECTION("a Claude Code whose stops don't report background tasks can't be called quiet") {
+    auto       old       = stage(at("2026-12-01T10:01:00.000Z"));
+    auto const old_spool = old.folder.root() / "old.spool.jsonl";
+    append(old_spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"stop_hook_active":false)")));
+    old.fake.script_agent(old.pane, "claude", {backend::agent_status::idle});
+    auto const unknown = parsed(old.drive(
+        *old.start(activities::kind::await_quiet, std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})",
+                                                              old.pane, claude_session, old_spool.string()))));
+    CHECK(text(unknown, "outcome") == "driver_error");
+  }
+}
