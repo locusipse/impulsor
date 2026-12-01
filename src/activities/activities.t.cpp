@@ -1050,3 +1050,30 @@ TEST_CASE("a launch records the chat's binding, and a failed record is a driver 
   CHECK(text(failed, "outcome") == "driver_error");
   CHECK(text(failed, "reason").contains("store down"));
 }
+
+TEST_CASE("a /status Directory value that Codex wraps over several lines still names the fixture", "[activities][status]") {
+  // The layout herdr read from Codex 0.172.0 in a live check: a long path wraps, each piece indented to the value.
+  auto const screen  = std::string{R"(› /status
+
+  >_ OpenAI Codex (v0.172.0)
+
+  Server:              Local background server
+  Model:               gpt-5.5 (reasoning medium)
+  Directory:           /private/tmp/
+                       claude-501/-Users-someone-projects-a-very-long-path-that-wraps-in-the-status-pa
+                       nel/livecheck/fixture
+  Permissions:         Workspace (Ask for approval)
+  Agents.md:           <none>
+  Session:             01a2315b-f039-72e1-8fda-5e424740d817
+)"};
+  auto const fixture = std::string{
+      "/private/tmp/claude-501/-Users-someone-projects-a-very-long-path-that-wraps-in-the-status-panel/livecheck/fixture"};
+  auto const shown = activities::parse_status_screen(screen, fixture, "Local background server", "Workspace (Ask for approval)");
+  CHECK(shown.directory_);
+  CHECK(shown.server_);
+  CHECK(shown.permissions_);
+  CHECK(shown.session_ == "01a2315b-f039-72e1-8fda-5e424740d817");
+  CHECK(std::ranges::find(shown.lines_, std::format("Directory: {}", fixture)) != shown.lines_.end());
+  CHECK_FALSE(
+      activities::parse_status_screen(screen, "/private/tmp/claude-501/elsewhere", "Local background server", "x").directory_);
+}
