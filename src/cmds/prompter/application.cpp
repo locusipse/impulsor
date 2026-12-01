@@ -23,6 +23,7 @@ import centurion.engine.version;
 import prompter.activities;
 import prompter.backend;
 import prompter.backend.herdr;
+import prompter.evidence;
 import prompter.host.codex;
 import prompter.scenario;
 import prompter.store;
@@ -315,6 +316,67 @@ auto release_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
+// ---- prompter note and prompter export ---------------------------------------------------------------------------
+
+auto note_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto tables = store::tables::open(std::filesystem::path(*args.value(database_option)));
+  if (!tables) {
+    return fail(io, store::outcome::driver_error, tables.error().message());
+  }
+  auto const run_id = *args.value("run");
+  auto const known  = tables->run(run_id);
+  if (!known || !*known) {
+    return fail(io, store::outcome::driver_error, std::format("no prompter run {}", run_id));
+  }
+  auto ref = std::optional<std::int64_t>{};
+  if (auto const given = args.value("ref")) {
+    auto value = std::int64_t{};
+    if (std::from_chars(given->data(), given->data() + given->size(), value).ec != std::errc{} || value < 1) {
+      return fail(io, store::outcome::driver_error, std::format("--ref expects an event's seq, not {:?}", *given));
+    }
+    ref = value;
+  }
+  auto const author = args.value("author").value_or("operator");
+  if (author != "operator" && author != "human") {
+    return fail(io, store::outcome::driver_error, "--author is operator or human");
+  }
+  auto const added = tables->add_note(store::note{
+      .id_ = 0, .run_id_ = run_id, .ref_seq_ = ref, .author_ = author, .text_ = *args.value("text"), .created_at_ = now()});
+  if (!added) {
+    return fail(io, store::outcome::driver_error, added.error().message());
+  }
+  io.out_ << std::format("note {} on run {}\n", *added, run_id);
+  return 0;
+}
+
+auto export_command(cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = std::filesystem::path(*args.value(database_option));
+  auto       tables   = store::tables::open(database);
+  if (!tables) {
+    return fail(io, store::outcome::driver_error, tables.error().message());
+  }
+  auto host = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = database}});
+  if (!host) {
+    return fail(io, store::outcome::driver_error, host.error().message());
+  }
+  auto const lines = evidence::export_run(host->workflows(), host->activities(), *tables, *args.value("run"));
+  if (!lines) {
+    return fail(io, store::outcome::driver_error, lines.error());
+  }
+  auto file = std::ofstream{};
+  if (auto const out = args.value("out")) {
+    file.open(*out, std::ios::binary | std::ios::trunc);
+    if (!file) {
+      return fail(io, store::outcome::driver_error, std::format("cannot write {}", *out));
+    }
+  }
+  auto& target = file.is_open() ? static_cast<std::ostream&>(file) : io.out_;
+  for (auto const& entry : *lines) {
+    target << entry << '\n';
+  }
+  return 0;
+}
+
 } // namespace
 
 auto version() -> std::string_view {
@@ -461,6 +523,18 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .path_    = {"doctor"},
                .help_    = "check the engine, prompter's tables, the terminal backend and the host's sessions",
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
+           app.add(cli::command{.path_        = {"note"},
+                                .help_        = "add an operator's note to a run; notes never reach the run (R15)",
+                                .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},
+                                .options_     = {{.name_ = "ref", .help_ = "the seq of the event it is about"},
+                                                 {.name_ = "author", .help_ = "operator or human", .default_ = "operator"}},
+                                .handler_ = [](cli::arguments const& args, cli::streams& io) { return note_command(args, io); }}),
+           app.add(
+               cli::command{.path_        = {"export"},
+                            .help_        = "write a run's evidence for graders as JSONL (design 3.6)",
+                            .positionals_ = {{.name_ = "run", .help_ = "the run"}},
+                            .options_     = {{.name_ = "out", .help_ = "the file to write (default: standard output)"}},
+                            .handler_ = [](cli::arguments const& args, cli::streams& io) { return export_command(args, io); }}),
            app.add(
                cli::command{.path_        = {"release"},
                             .help_        = "release a campaign: unlock its fixtures and unregister its chats (panes stay open)",

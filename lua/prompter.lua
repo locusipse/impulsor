@@ -175,6 +175,9 @@ function chat_methods:launch()
   end
   local key = self.label .. ".launch"
   local input = { label = self.label, cwd = cfg.fixture.dir, command = cfg.fixture.launch }
+  if not self.grade then
+    input.grade = false
+  end
   if present(cfg.host) and present(cfg.host.kind) then
     input.agent = cfg.host.kind
   end

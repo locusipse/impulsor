@@ -1,6 +1,7 @@
 // The prompter binary's commands. `run` is exercised end to end: real activities over the fake backend, a synthetic
 // Codex rollout, the engine runtime and prompter's tables, with outcomes as exit codes (design 3.5, R8, R13, R22).
 #include <catch2/catch_test_macros.hpp>
+#include <glaze/json.hpp>
 
 import centurion.engine.runtime;
 import centurion.engine.store;
@@ -65,6 +66,11 @@ local t = A:turn(A:send("Hello.", { step = "A1" }))
 expect_kind(t, "run-idle")
 workflow.complete(json.encode({ outcome = "completed" }))
 )");
+    write("e2e/probe.lua", R"(local P = chat("P", { grade = false })
+P:launch()
+P:turn(P:send("Report PLANAR_HOME.", { step = "P1" }))
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
     write("e2e/second.lua", R"(precondition({ scenario = "e2e/first", outcome = "completed" })
 workflow.complete(json.encode({ outcome = "completed" }))
 )");
@@ -105,7 +111,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
 
   // Scripts pane @p pane as a Codex chat that becomes ready, and writes its thread's rollout with one turn that
   // starts a moment from now, so the first send opens it.
-  auto ready_chat(std::string_view pane, bool overlay = false) const -> void {
+  auto ready_chat(std::string_view pane, bool overlay = false) const -> std::string {
     auto const thread = thread_now();
     fake->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
     fake->script_screens(pane, backend::read_source::visible,
@@ -128,6 +134,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
 {{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_complete","turn_id":"t1","last_agent_message":"Hi."}}}}
 )",
             stamp(wall), thread, stamp(wall + std::chrono::seconds{2}), stamp(wall + std::chrono::milliseconds{2500})));
+    return thread;
   }
 
   auto run(std::string_view scenario, std::string_view campaign) const -> std::tuple<int, std::string, std::string> {
@@ -292,4 +299,125 @@ TEST_CASE("prompter doctor checks the engine, the tables, the backend and the se
   CHECK(failing == 2);
   CHECK(failing_out.contains("FAIL terminal backend: no herdr socket"));
   CHECK(failing_out.contains("FAIL codex sessions"));
+}
+
+namespace {
+
+auto json_lines(std::string const& text) -> std::vector<glz::generic> {
+  auto result = std::vector<glz::generic>{};
+  for (auto const part : std::views::split(text, '\n')) {
+    auto const line = std::string(part.begin(), part.end());
+    if (line.empty()) {
+      continue;
+    }
+    auto value = glz::generic{};
+    REQUIRE_FALSE(glz::read_json(value, line));
+    result.push_back(std::move(value));
+  }
+  return result;
+}
+
+auto field(glz::generic const& value, std::string_view name) -> glz::generic const& {
+  REQUIRE(value.is_object());
+  auto const found = value.get_object().find(name);
+  REQUIRE(found != value.get_object().end());
+  return found->second;
+}
+
+auto run_id_of(std::string const& out) -> std::string {
+  auto const at = out.find("run ");
+  REQUIRE(at != std::string::npos);
+  return out.substr(at + 4, 36);
+}
+
+} // namespace
+
+TEST_CASE("prompter export gives a grader the header and every step in the envelope, with notes (R14)", "[prompter][export]") {
+  auto const space = workspace{};
+  space.ready_chat("p2");
+  auto const [code, out, err] = space.run("e2e/first.lua", "c1");
+  REQUIRE(code == 0);
+  auto const run_id = run_id_of(out);
+
+  auto const [noted, note_out, note_err] =
+      run_app(space.environment(), {"--database", space.database(), "note", run_id, "A1 felt slow", "--ref", "3"});
+  INFO(note_err);
+  CHECK(noted == 0);
+  CHECK(std::get<0>(run_app(space.environment(), {"--database", space.database(), "note", run_id, "x", "--author", "engine"})) ==
+        2);
+  CHECK(std::get<0>(run_app(space.environment(), {"--database", space.database(), "note", "no-such-run", "x"})) == 2);
+
+  auto const exported_file = space.path("export.jsonl");
+  auto const [exported, export_out, export_err] =
+      run_app(space.environment(), {"--database", space.database(), "export", run_id, "--out", exported_file});
+  INFO(export_err);
+  REQUIRE(exported == 0);
+  auto file  = std::ifstream(exported_file, std::ios::binary);
+  auto lines = json_lines(std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()});
+  REQUIRE(lines.size() > 5U);
+
+  auto const& header = lines.front();
+  CHECK(field(header, "kind").get_string() == "header");
+  CHECK(field(header, "run").get_string() == run_id);
+  CHECK(field(header, "scenario").get_string() == "e2e/first");
+  CHECK(field(header, "campaign").get_string() == "c1");
+  CHECK(field(header, "outcome").get_string() == "completed");
+  CHECK(field(field(header, "definition"), "source_sha256").get_string().size() == 64U);
+  CHECK(field(header, "library_sha256").get_string().size() == 64U);
+  CHECK(field(field(header, "backend"), "name").get_string() == "herdr");
+  CHECK(field(field(field(header, "host"), "identity"), "cli_version").get_string() == "0.172.0");
+  CHECK(field(header, "send_method").get_string() == "herdr agent.prompt");
+  CHECK(field(header, "excluded_threads").get_array().empty());
+
+  auto kinds = std::vector<std::string>{};
+  for (auto const& entry : lines | std::views::drop(1)) {
+    kinds.push_back(field(entry, "kind").get_string());
+    for (auto const* name : {"seq", "t", "run", "chat", "author", "kind", "step", "refs", "data"}) {
+      CHECK(entry.get_object().contains(name));
+    }
+  }
+  for (auto const* expected : {"chat_launched", "sent", "turn_ended", "workflow.completed", "note"}) {
+    INFO(expected);
+    CHECK(std::ranges::find(kinds, expected) != kinds.end());
+  }
+  auto const sent = std::ranges::find_if(lines, [](auto const& entry) { return field(entry, "kind").get_string() == "sent"; });
+  REQUIRE(sent != lines.end());
+  CHECK(field(*sent, "chat").get_string() == "A");
+  CHECK(field(*sent, "step").get_string() == "A1");
+  CHECK(field(*sent, "author").get_string() == "backend:herdr");
+  CHECK(field(field(field(*sent, "data"), "result"), "turn_id").get_string() == "t1");
+  CHECK(field(*sent, "refs").get_array().size() == 1U); // the scheduling event
+  auto const& note = lines.back();
+  CHECK(field(note, "author").get_string() == "operator");
+  CHECK(field(field(note, "data"), "text").get_string() == "A1 felt slow");
+  CHECK(field(note, "refs").get_array().front().get_number() == 3.0);
+}
+
+TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[prompter][export]") {
+  auto const space            = workspace{};
+  auto const thread           = space.ready_chat("p2");
+  auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
+  INFO(out << err);
+  REQUIRE(code == 0);
+  auto const [exported, export_out, export_err] =
+      run_app(space.environment(), {"--database", space.database(), "export", run_id_of(out)});
+  REQUIRE(exported == 0);
+  auto const lines = json_lines(export_out);
+  REQUIRE_FALSE(lines.empty());
+  auto const& excluded = field(lines.front(), "excluded_threads").get_array();
+  REQUIRE(excluded.size() == 1U);
+  CHECK(excluded.front().get_string() == thread);
+  auto const sent = std::ranges::find_if(lines, [](auto const& entry) {
+    return entry.get_object().contains("kind") && field(entry, "kind").get_string() == "sent";
+  });
+  REQUIRE(sent != lines.end());
+  CHECK(field(*sent, "excluded").get_boolean());
+}
+
+TEST_CASE("exporting a run that doesn't exist is a driver error", "[prompter][export]") {
+  auto const space = workspace{};
+  auto const [code, out, err] =
+      run_app(space.environment(), {"--database", space.database(), "export", "01a22800-0000-7000-8000-000000000000"});
+  CHECK(code == 2);
+  CHECK(err.contains("no run"));
 }

@@ -9,6 +9,7 @@ herdr_prompter_add_executable(prompter
     herdr_prompter::activities
     herdr_prompter::backend
     herdr_prompter::backend_herdr
+    herdr_prompter::evidence
     herdr_prompter::host_codex
     herdr_prompter::scenario
     herdr_prompter::store

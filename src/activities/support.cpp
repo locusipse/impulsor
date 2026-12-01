@@ -26,11 +26,11 @@ namespace {
 namespace codex = host::codex;
 
 // The input schemas. Times are epoch milliseconds; durations are milliseconds.
-constexpr auto launch_input =
-    std::string_view{R"({"type":"object","additionalProperties":false,"required":["label","cwd","command"],"properties":{)"
-                     R"("label":{"type":"string","minLength":1},"cwd":{"type":"string","minLength":1},)"
-                     R"("command":{"type":"string","minLength":1},"agent":{"type":"string"},"server":{"type":"string"},)"
-                     R"("permissions":{"type":"string"},"ready_timeout_ms":{"type":"integer","minimum":1}}})"};
+constexpr auto launch_input = std::string_view{
+    R"({"type":"object","additionalProperties":false,"required":["label","cwd","command"],"properties":{)"
+    R"("label":{"type":"string","minLength":1},"cwd":{"type":"string","minLength":1},)"
+    R"("command":{"type":"string","minLength":1},"agent":{"type":"string"},"server":{"type":"string"},)"
+    R"("permissions":{"type":"string"},"ready_timeout_ms":{"type":"integer","minimum":1},"grade":{"type":"boolean"}}})"};
 constexpr auto send_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id","text"],"properties":{)"
     R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
