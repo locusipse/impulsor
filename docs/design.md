@@ -90,10 +90,13 @@ directory (`bundle.json` and `main.lua`) on `lua-5.5-v5`, with an input
 contract for the run configuration. `lua-5.5-v5` has no Lua patterns, so
 reply text is matched with `regex` (RE2).
 
-Runs need a budget the engine doesn't yet let a consumer set (engine gap
-G10, proposed as engine ADR-0012). Every run gets the compiled default of
-16 activity attempts and a 30-minute deadline. That stops T-071's B, which
-needs 18 attempts, and every real run, which waits on agents for longer.
+A run needs a larger resource budget than the engine's compiled default of
+16 activity attempts and a 30-minute deadline: T-071's B needs 18 attempts
+before any repeat, and real runs wait on agents for longer. Since engine
+ADR-0012, whoever starts a run can set its budget (`runtime::run_budget`,
+up to 65,536 attempts and 24 hours). `prompter run` (C5) will set one for
+each scenario run. A run that exhausts its budget fails with
+`resource_exhausted` or `run_deadline_exceeded`.
 
 ### 3.2 Activities
 

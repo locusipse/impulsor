@@ -260,12 +260,16 @@ auto run_scenario(world& answers, std::string_view name, std::string const& sour
   auto result = finished_run{};
   auto host   = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = ":memory:"}, .extensions_ = registry});
   REQUIRE(host.has_value());
-  auto const run = rt::start_script_run(*host, rt::script_start{.source_         = source,
-                                                                .name_           = std::string(name),
-                                                                .engine_version_ = std::string(scenario::engine_version),
-                                                                .input_json_     = input_json,
-                                                                .principal_      = "local",
-                                                                .auto_resume_    = true});
+  auto const run = rt::start_script_run(
+      *host, rt::script_start{.source_         = source,
+                              .name_           = std::string(name),
+                              .engine_version_ = std::string(scenario::engine_version),
+                              .input_json_     = input_json,
+                              .principal_      = "local",
+                              .auto_resume_    = true,
+                              // The engine's default admits 16 attempts in 30 min;
+                              // a T-071 run needs more (engine ADR-0012).
+                              .budget_ = rt::run_budget{.attempt_ceiling_ = 512, .run_deadline_ = std::chrono::hours{6}}});
   REQUIRE(run.has_value());
   REQUIRE(host->start().has_value());
   auto const settled      = host->run_until_settled(run->id_, std::chrono::seconds{30});
@@ -453,7 +457,7 @@ workflow.complete(json.encode({ outcome = "completed" })))");
   CHECK(number(answers.input("S-repeat1"), "not_before_ms") - number(answers.input("S"), "not_before_ms") >= 300'000);
 }
 
-TEST_CASE("B answers a sign-off request, recording the decision and its matches (R5)", "[scenario][t071][decide][!shouldfail]") {
+TEST_CASE("B answers a sign-off request, recording the decision and its matches (R5)", "[scenario][t071][decide]") {
   auto answers    = world{};
   answers.kinds   = {{"B1.turn", "pre-yield"}};
   answers.replies = {{"B4.turn", "The amendment is ready. Could you **sign‑off** on it?"}};
@@ -471,7 +475,6 @@ TEST_CASE("B answers a sign-off request, recording the decision and its matches 
   CHECK(member(*detail, "has_question")->get_boolean());
 }
 
-// 16 activity attempts: exactly the engine's default ceiling (G10).
 TEST_CASE("B goes on to B5 when the reply says it was signed off (R5)", "[scenario][t071][decide]") {
   auto answers    = world{};
   answers.kinds   = {{"B1.turn", "pre-yield"}};
