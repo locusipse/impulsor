@@ -1,14 +1,16 @@
-# The impulsor activities on the engine's extension registry (design 3.2): launch, send, await_turn, capture.
+# The impulsor activities on the engine's extension registry (design 3.2, 3.13): the chat steps, and the campaign's
+# setup and teardown steps.
 planar_impulsor_add_module(activities
   LAYER domain
   DOMAIN activities
   INTERFACES activities.cppm
   PRIVATE_INTERFACES support.cppm
-  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp bookkeeping.cpp campaign.cpp
+  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp bookkeeping.cpp campaign.cpp machine.cpp
   DEPS
     planar_impulsor::backend
     planar_impulsor::host_codex
     planar_impulsor::host_claude
+    planar_impulsor::host_machine
     centurion_engine::activity
     centurion_engine::async
     centurion_engine::extension

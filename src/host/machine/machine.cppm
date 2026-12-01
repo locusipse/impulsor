@@ -58,6 +58,11 @@ export auto codex_set_trust(std::string_view config, std::string_view project, b
 /// @return Its `enabled` value, or nothing when the config doesn't name it.
 export auto codex_plugin_enabled(std::string_view config, std::string_view plugin) -> std::optional<bool>;
 
+/// Lists the plugins a config names, with their `enabled` values.
+/// @param config The file's text.
+/// @return Each `[plugins."<name>"]` table that has an `enabled` line, in file order.
+export auto codex_plugins(std::string_view config) -> std::vector<std::pair<std::string, bool>>;
+
 /// Sets a plugin's `enabled` value, which must already be in the config.
 /// @param config The file's text.
 /// @param plugin The plugin.

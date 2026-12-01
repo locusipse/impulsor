@@ -279,6 +279,22 @@ auto codex_plugin_enabled(std::string_view config, std::string_view plugin) -> s
   return std::nullopt;
 }
 
+auto codex_plugins(std::string_view config) -> std::vector<std::pair<std::string, bool>> {
+  auto result = std::vector<std::pair<std::string, bool>>{};
+  for (auto const line : lines_of(config)) {
+    auto const header = header_name(line);
+    // `plugins."<name>"`, with no escapes inside the name
+    if (!header || !header->starts_with("plugins.\"") || !header->ends_with('"') || header->size() < 11U) {
+      continue;
+    }
+    auto const name = header->substr(9, header->size() - 10);
+    if (auto const enabled = codex_plugin_enabled(config, name)) {
+      result.emplace_back(std::string(name), *enabled);
+    }
+  }
+  return result;
+}
+
 auto codex_set_plugin(std::string_view config, std::string_view plugin, bool enabled) -> std::expected<std::string, std::string> {
   auto const lines = lines_of(config);
   auto const range = table_range(lines, std::format("plugins.{}", quote_toml(plugin)));

@@ -102,6 +102,8 @@ TEST_CASE("a Codex plugin is switched off and back on in place", "[machine][code
   CHECK(machine::codex_plugin_enabled(*off, "planar@planar") == false);
   CHECK(machine::codex_set_plugin(*off, "planar@planar", true) == std::string(codex_config));
   CHECK_FALSE(machine::codex_set_plugin(codex_config, "other@x", false).has_value());
+  CHECK(machine::codex_plugins(codex_config) == std::vector<std::pair<std::string, bool>>{{"planar@planar", true}});
+  CHECK(machine::codex_plugins("[tui]\nx = 1\n").empty());
 }
 
 TEST_CASE("a Claude trust entry is added and removed, and nothing changes when it is already so", "[machine][claude]") {
