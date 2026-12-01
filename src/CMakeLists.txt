@@ -2,6 +2,7 @@
 # them. Module names are prompter.<domain>[.<name>]; see docs/design.md for the
 # components.
 
+add_subdirectory(store)
 add_subdirectory(backend)
 add_subdirectory(host/codex)
 add_subdirectory(activities)
