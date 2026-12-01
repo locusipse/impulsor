@@ -482,7 +482,7 @@ write the database file can add a note.
   process belongs to a registered run, and this run's chats are exactly the
   ones it launched (R13). Chats stay registered after their run ends,
   including after `completed`, until they are released
-  (`impulsor.release` or `impulsor release <run>`), because later runs of the
+  (`impulsor.release` or `impulsor release <campaign>`), because later runs of the
   same campaign expect earlier chats to keep running.
 - **Preconditions across runs** (R22): a scenario can require that the
   latest run of another scenario in the same campaign ended with a given
@@ -566,8 +566,14 @@ commands added:
   - that Codex's sessions folder exists.
 
   Claude and the toolchain aren't checked yet.
+- **`impulsor campaign <folder> [--from RUN] [--teardown]`** runs the
+  folder's `campaign.json` in order through `impulsor run`, with the same
+  `--set`, `--attempts` and `--deadline-minutes`, and stops at the first
+  run that doesn't complete, with its exit code. `--teardown` runs the
+  teardown alone (design 3.13).
 - **`impulsor release <campaign>`** unregisters the campaign's chats and
-  unlocks its fixtures. It closes no panes (R8).
+  unlocks its fixtures. It closes no panes (R8); the `impulsor.release`
+  activity a teardown runs closes them first.
 - **Impulsor's tables** (`impulsor.store`) are their own migration series
   in the engine's file (`_impulsor_migrations`, engine ADR-0005). They
   hold runs by campaign and scenario with their outcomes, which
@@ -613,25 +619,42 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
 A campaign has steps around its chats that change the machine rather than
 talk to an agent. In T-071: rebuild the fixture from its snapshot and verify
 its digests, add the trust entry and disable the installed plugin; and at
-the end, wait for quiet, archive the fixture, quit the chats and confirm
-they are gone, close the tabs, re-enable the plugin, remove the trust entry
-and delete the fixture, in that order.
+the end, quit the chats and confirm they are gone, close their workspaces,
+re-enable the plugin, remove the trust entry and archive the fixture, in
+that order.
 
 These are **ordinary scenarios**, not a lifecycle built into the engine or
 the library: `t071/setup.lua` runs first, `t071/teardown.lua` last, and the
-others reach them through `precondition` like any other run. The reasons:
+others reach them through `precondition` like any other run (the probe
+requires setup). The reasons:
 
-- teardown belongs to the campaign, after every run has been graded, not to
-  one run;
+- teardown belongs to the campaign, after every run has ended, not to one
+  run;
 - a run that stops must leave its chats for a human (R8), so teardown can
   never be a `finally` that runs on a stop. The operator starts the
   teardown run when ready;
 - each change to the host is then a recorded activity with what it saw
   before and after, so setup and teardown get evidence and replay for free.
 
-They need a few narrow activities (restore and verify a fixture, set or
-remove one host-config entry, quit a chat and confirm the process is gone),
-not a general shell command, so a scenario's reach stays reviewable.
+They use three narrow activities under the `impulsor.machine` capability,
+not a general shell command, so a scenario's reach stays reviewable:
+
+| Activity | What it does | What it refuses |
+|---|---|---|
+| `impulsor.fixture` | `restore`: copies a snapshot to the fixture byte for byte (links and `.git` included), then compares the copy with the snapshot and checks a digest listing (`<sha256>  <path>` lines). `archive`: moves the fixture to a new folder; across file systems it copies, compares, and only then removes. | Any folder but the run's locked fixture (it takes no path for it). An existing fixture or archive folder: nothing is overwritten. Archiving while any process's working directory is inside the fixture. |
+| `impulsor.host_config` | Trusts or untrusts the fixture in Codex's `config.toml` or Claude Code's `~/.claude.json`, or switches one Codex plugin. Before the campaign's first change to a file it copies the original to `backups/<campaign>/` in the data folder; `restore` later puts the fixture's trust and every plugin switch back as that copy has them, so a plugin that was off before the campaign stays off. | Trusting another folder. A plugin the config doesn't name. A trust table for the fixture it didn't write. |
+| `impulsor.release` | Checks every other run of the campaign has ended, closes each of their workspaces, waits for the agents' processes to exit, then releases the campaign (chats and fixture lock, as `impulsor release` does). | Starting while any run of the campaign is still going. Closing a workspace whose label isn't `impulsor-<run>` any more, because herdr reuses IDs. Signalling a process: if an agent outlives its terminal, the step stops with `needs_session` and the campaign stays registered. |
+
+Codex's config is edited as text, one table at a time, so the rest of the
+file stays byte for byte; Claude Code rewrites `~/.claude.json` itself, so
+it is parsed and written back whole. Every edit replaces the file
+atomically, and only when the text changes.
+
+`impulsor campaign <folder>` runs a campaign folder's `campaign.json`
+(`{"runs": ["setup", "probe", "a", "b", "cd"], "teardown": "teardown"}`)
+in order and stops at the first run that doesn't complete, leaving its
+chats open; `--from b` starts later, after a fix; `--teardown` runs the
+teardown alone.
 
 A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign
 and needs the same isolation check; whether planar-impulsor drives it is

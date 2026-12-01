@@ -341,4 +341,61 @@ local function continue_while_running(c, text, opts)
   return ended
 end
 
+-- ---- Campaign setup and teardown (design 3.13) -------------------------------------------------------------------
+-- These act on the campaign's locked fixture (`fixture.dir`) and nothing else; each is one recorded step.
+
+-- Copies `opts.snapshot` (default `fixture.snapshot`) to the fixture, which must not exist, and checks the copy against
+-- the snapshot and against `opts.listing` (default `fixture.listing`, if any), a file of `<sha256>  <path>` lines.
+local function fixture_restore(opts)
+  opts = opts or {}
+  local fixture = config().fixture
+  local input = { action = "restore", snapshot = opts.snapshot or fixture.snapshot }
+  if opts.listing or present(fixture.listing) then
+    input.listing = opts.listing or fixture.listing
+  end
+  if not present(input.snapshot) then
+    error("fixture_restore: no snapshot: give opts.snapshot or set fixture.snapshot", 2)
+  end
+  return checked("fixture.restore", call("fixture.restore", "fixture", input))
+end
+
+-- Moves the fixture to `to` (default `fixture.archive`), which must not exist, once no process works in it.
+local function fixture_archive(to)
+  to = to or config().fixture.archive
+  if not present(to) then
+    error("fixture_archive: no destination: give one or set fixture.archive", 2)
+  end
+  return checked("fixture.archive", call("fixture.archive", "fixture", { action = "archive", to = to }))
+end
+
+-- Trusts the fixture in `host`'s settings (`codex` or `claude`), or stops trusting it.
+local function trust(host, value)
+  local key = "trust." .. host .. "." .. (value and "on" or "off")
+  return checked(key, call(key, "host_config", { host = host, trust = value }))
+end
+
+-- Switches a Codex plugin on or off, such as `plugin("planar@planar", false)`.
+local function plugin(name, enabled)
+  local key = "plugin." .. name .. "." .. (enabled and "on" or "off")
+  return checked(key, call(key, "host_config", { host = "codex", plugin = name, enabled = enabled }))
+end
+
+-- Puts `host`'s settings back as they were before this campaign first changed them: the fixture's trust and, for
+-- Codex, every plugin switch.
+local function restore_settings(host)
+  local key = "restore." .. host
+  return checked(key, call(key, "host_config", { host = host, restore = true }))
+end
+
+-- Closes the chats of every earlier run in the campaign, waits for their agents to exit, and releases the campaign
+-- (R23). Stops while any run of the campaign is still going.
+local function release_campaign(opts)
+  opts = opts or {}
+  local input = {}
+  if opts.timeout then
+    input.timeout_ms = opts.timeout
+  end
+  return checked("release", call("release", "release", input))
+end
+
 -- ---- End of the impulsor library; the scenario follows. ----------------------------------------------------------

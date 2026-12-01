@@ -22,6 +22,7 @@ import centurion.engine.extension;
 import centurion.engine.store;
 import impulsor.backend;
 import impulsor.host.codex;
+import impulsor.host.machine;
 import std;
 
 namespace impulsor::activities {
@@ -38,6 +39,10 @@ export inline constexpr std::string_view terminal_capability = "impulsor.termina
 /// The capability to read the host's session files (Codex rollouts).
 export inline constexpr std::string_view host_capability = "impulsor.host.codex";
 
+/// The capability to change the machine around the chats: the campaign's fixture and the agents' trust and plugin
+/// settings (design 3.13).
+export inline constexpr std::string_view machine_capability = "impulsor.machine";
+
 /// The activities.
 export enum class kind : std::uint8_t {
   launch,       ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
@@ -48,11 +53,15 @@ export enum class kind : std::uint8_t {
   stop,         ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
   precondition, ///< Checks that the latest run of another scenario in the campaign ended as required (R22).
   await_quiet,  ///< Waits until no subagent in a chat's scope is running (R23).
+  fixture,      ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it (design 3.13).
+  host_config,  ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both (design 3.13).
+  release,      ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign (R23).
 };
 
 /// Every activity, in registration order.
-export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn,   kind::capture,
-                                             kind::decide, kind::stop, kind::precondition, kind::await_quiet};
+export inline constexpr std::array all_kinds{kind::launch,  kind::send,        kind::await_turn,   kind::capture,
+                                             kind::decide,  kind::stop,        kind::precondition, kind::await_quiet,
+                                             kind::fixture, kind::host_config, kind::release};
 
 /// Returns an activity's name within the namespace, such as `await_turn`.
 /// @param which The activity.
@@ -151,6 +160,29 @@ export struct services {
   centurion::engine::store::activity_repository* evidence_{};
   /// Identifiers for evidence records; required with `evidence_`.
   std::function<std::string()> identifiers_{};
+
+  // ---- The machine around the chats (design 3.13) ----
+
+  /// The campaign this process runs. `release` acts on it alone.
+  std::string campaign_{};
+  /// The campaign's fixture, locked by the run: the only folder `fixture` and `host_config` act on.
+  std::filesystem::path fixture_{};
+  /// Codex's settings (`$CODEX_HOME/config.toml`).
+  std::filesystem::path codex_config_{};
+  /// Claude Code's settings (`~/.claude.json`).
+  std::filesystem::path claude_config_{};
+  /// Where each settings file's original is copied before its first change in the campaign.
+  std::filesystem::path backups_{};
+  /// Reads this user's process table.
+  std::function<std::expected<std::vector<host::machine::process>, std::string>()> processes_{};
+  /// The runs of a campaign, oldest first.
+  std::function<std::expected<std::vector<earlier_run>, std::string>(std::string_view campaign)> campaign_runs_{};
+  /// The chats a run launched that are still registered.
+  std::function<std::expected<std::vector<launched_chat>, std::string>(std::string_view run_id)> registered_chats_{};
+  /// Lets the ownership guard close a workspace an earlier run created, once its label was checked.
+  std::function<void(std::string_view workspace_id)> adopt_workspace_{};
+  /// Releases a campaign: its chats and its fixture lock.
+  std::function<std::expected<std::size_t, std::string>(std::string_view campaign)> release_campaign_{};
 };
 
 /// Where an operation records effect evidence. A send records its intent before it types anything and its outcome
@@ -285,6 +317,9 @@ auto start_decide(request call) -> std::unique_ptr<operation>;
 auto start_stop(request call) -> std::unique_ptr<operation>;
 auto start_precondition(request call, services& with) -> std::unique_ptr<operation>;
 auto start_await_quiet(request call, services& with) -> std::unique_ptr<operation>;
+auto start_fixture(request call, services& with) -> std::unique_ptr<operation>;
+auto start_host_config(request call, services& with) -> std::unique_ptr<operation>;
+auto start_release(request call, services& with) -> std::unique_ptr<operation>;
 
 // An operation that fails at once, for input that didn't parse.
 class refused final : public operation {

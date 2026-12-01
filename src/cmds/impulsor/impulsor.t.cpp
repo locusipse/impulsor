@@ -8,6 +8,7 @@ import centurion.engine.store;
 import centurion.engine.workflow;
 import impulsor.backend;
 import impulsor.host.claude;
+import impulsor.host.machine;
 import impulsor.cmd.impulsor.application;
 import impulsor.store;
 import std;
@@ -91,6 +92,9 @@ workflow.complete(json.encode({ outcome = "completed" }))
   [[nodiscard]] auto path(std::string_view relative) const -> std::string {
     return (_root / relative).string();
   }
+  [[nodiscard]] auto root() const -> std::filesystem::path const& {
+    return _root;
+  }
   [[nodiscard]] auto database() const -> std::string {
     return path("impulsor.db");
   }
@@ -112,29 +116,29 @@ workflow.complete(json.encode({ outcome = "completed" }))
 
   // Scripts pane @p pane as a Codex chat that becomes ready, and writes its thread's rollout with one turn that
   // starts a moment from now, so the first send opens it.
-  auto ready_chat(std::string_view pane, bool overlay = false) const -> std::string {
+  auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> std::string {
     auto const thread = thread_now();
     fake->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
     fake->script_screens(pane, backend::read_source::visible,
                          {overlay ? "Would you like to run the following command?\n› 1. Yes, just this once" : "› "});
-    fake->script_screens(
-        pane, backend::read_source::recent,
-        {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
-                     "  Directory:    /FIXTURE\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
-                     thread)});
+    fake->script_screens(pane, backend::read_source::recent,
+                         {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
+                                      "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
+                                      directory, thread)});
     fake->script_processes(backend::processes{
         .pane_id_    = std::string(pane),
         .shell_pid_  = 100,
-        .foreground_ = {backend::process{.pid_ = 4242, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = "/FIXTURE"}}});
+        .foreground_ = {backend::process{.pid_ = 4242, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = std::string(directory)}}});
     auto const wall = std::chrono::system_clock::now();
     write(
         std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread),
         std::format(
-            R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"/FIXTURE"}}}}
+            R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
 {{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
 {{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_complete","turn_id":"t1","last_agent_message":"Hi."}}}}
 )",
-            stamp(wall), thread, stamp(wall + std::chrono::seconds{2}), stamp(wall + std::chrono::milliseconds{2500})));
+            stamp(wall), thread, directory, stamp(wall + std::chrono::seconds{2}),
+            stamp(wall + std::chrono::milliseconds{2500})));
     return thread;
   }
 
@@ -272,6 +276,95 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
   auto const [after, after_out, after_err] = space.run("e2e/second.lua", "c2");
   CHECK(after == 3);
   CHECK(after_out.contains("no run of e2e/first in campaign c2"));
+}
+
+TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (design 3.13)", "[impulsor][campaign]") {
+  auto const space   = workspace{};
+  auto const root    = space.root();
+  auto const fixture = (root / "fixture").string();
+  std::filesystem::create_directories(root / "camp");
+  std::filesystem::create_directories(root / "snapshot/home");
+  space.write("snapshot/home/a.md", "alpha\n");
+  auto const codex_config = std::string{"[plugins.\"planar@planar\"]\nenabled = true\n"};
+  space.write("codex.toml", codex_config);
+  space.write(
+      "camp/config.json",
+      std::format(
+          R"({{"campaign":"${{CAMPAIGN}}","fixture":{{"dir":"{}","snapshot":"{}","archive":"{}",)"
+          R"("launch":"codex -s workspace-write -a on-request"}},)"
+          R"("host":{{"kind":"codex","require":{{"source":"vscode","originator":"codex-tui","cli_version":"0.172.0"}}}},)"
+          R"json("precheck":{{"status":{{"server":"Local background server","permissions":"Workspace (Ask for approval)"}}}},)json"
+          R"("isolation":{{"opening_context_excludes":[]}},"vars":{{}},"resume":null}})",
+          fixture, (root / "snapshot").string(), (root / "archive").string()));
+  space.write("camp/campaign.json", R"({"runs": ["setup", "chat"], "teardown": "teardown"})");
+  space.write("camp/setup.lua", R"(fixture_restore()
+trust("codex", true)
+plugin("planar@planar", false)
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  space.write("camp/chat.lua", R"(precondition({ scenario = "camp/setup", outcome = "completed" })
+local A = chat("A")
+A:launch()
+A:turn(A:send("Hello.", { step = "A1" }))
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  space.write("camp/teardown.lua", R"(release_campaign()
+restore_settings("codex")
+fixture_archive()
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  auto env          = space.environment();
+  env.codex_config_ = root / "codex.toml";
+  // The chat's agent is running until its workspace closes.
+  auto fake      = space.fake;
+  env.processes_ = [fake]() -> std::expected<std::vector<impulsor::host::machine::process>, std::string> {
+    auto const calls = fake->calls();
+    if (std::ranges::any_of(calls, [](auto const& call) { return call.starts_with("close_workspace"); })) {
+      return std::vector<impulsor::host::machine::process>{};
+    }
+    return std::vector<impulsor::host::machine::process>{{.pid_ = 4242, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = std::nullopt}};
+  };
+  auto const campaign =
+      std::vector<std::string>{"--database", space.database(), "campaign", (root / "camp").string(), "--set", "CAMPAIGN=k1"};
+
+  // setup runs in a workspace of its own and opens none; the chat's run opens w1 and pane p2.
+  space.ready_chat("p2", false, fixture);
+  auto const [code, out, err] = run_app(env, campaign);
+  INFO(out << err);
+  REQUIRE(code == 0);
+  CHECK(out.contains("== setup\n"));
+  CHECK(out.contains("campaign completed: 2 run(s)"));
+  CHECK(std::filesystem::exists(root / "fixture/home/a.md"));
+  auto const during = [&] {
+    auto in = std::ifstream(root / "codex.toml");
+    return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  }();
+  CHECK(during.contains(std::format("[projects.\"{}\"]", fixture)));
+  CHECK(during.contains("enabled = false"));
+
+  // Setting up again over a fixture that still exists stops at setup; the chat isn't run again.
+  auto const [again, again_out, again_err] = run_app(env, campaign);
+  CHECK(again == 3);
+  CHECK(again_out.contains("campaign stopped at setup"));
+  CHECK_FALSE(again_out.contains("== chat"));
+
+  auto teardown = campaign;
+  teardown.emplace_back("--teardown");
+  auto const [down, down_out, down_err] = run_app(env, teardown);
+  INFO(down_out << down_err);
+  CHECK(down == 0);
+  CHECK(down_out.contains("campaign torn down"));
+  CHECK(std::ranges::count(space.fake->calls(), std::string{"close_workspace w1"}) == 1);
+  auto const after = [&] {
+    auto in = std::ifstream(root / "codex.toml");
+    return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  }();
+  CHECK(after == codex_config);
+  CHECK_FALSE(std::filesystem::exists(root / "fixture"));
+  CHECK(std::filesystem::exists(root / "archive/home/a.md"));
+  auto tables = store::tables::open(space.database());
+  REQUIRE(tables.has_value());
+  CHECK(tables->registered_chats()->empty());
 }
 
 TEST_CASE("impulsor run refuses a configuration with a placeholder it can't fill", "[impulsor][run]") {
@@ -593,6 +686,9 @@ public:
   }
   auto close_workspace(std::string_view ws) -> backend::result<void> override {
     return _fake.close_workspace(ws);
+  }
+  auto workspace_label(std::string_view ws) -> backend::result<std::string> override {
+    return _fake.workspace_label(ws);
   }
   auto run(std::string_view pane, std::string_view command) -> backend::result<void> override {
     auto const mark = command.find("--settings '");

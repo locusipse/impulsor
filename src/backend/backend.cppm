@@ -162,6 +162,11 @@ public:
   /// @return Success, or why not.
   virtual auto close_workspace(std::string_view workspace_id) -> result<void> = 0;
 
+  /// Returns a workspace's label, so a later run can check a workspace is still the one it recorded.
+  /// @param workspace_id The workspace.
+  /// @return Its label, or `rejected` when it doesn't exist.
+  virtual auto workspace_label(std::string_view workspace_id) -> result<std::string> = 0;
+
   /// Types a command line into a pane's shell and presses Enter: how a chat is launched, with the exact command
   /// line (prototype finding 1: never a launcher that may add arguments).
   /// @param pane_id The pane.
@@ -241,12 +246,18 @@ public:
   /// @return Whether it may be touched.
   [[nodiscard]] auto owns_pane(std::string_view pane_id) const -> bool;
 
+  /// Takes over a workspace an earlier run of the campaign created, after its label was checked against the run's
+  /// records: it can then be closed. Reading a label is allowed for any workspace; nothing else is.
+  /// @param workspace_id The workspace.
+  auto adopt(std::string_view workspace_id) -> void;
+
   auto ping() -> result<server_info> override;
   auto create_workspace(std::string_view label, std::filesystem::path const& cwd) -> result<workspace> override;
   auto create_tab(std::string_view workspace_id, std::string_view label, std::filesystem::path const& cwd)
       -> result<tab> override;
   auto close_tab(std::string_view tab_id) -> result<void> override;
   auto close_workspace(std::string_view workspace_id) -> result<void> override;
+  auto workspace_label(std::string_view workspace_id) -> result<std::string> override;
   auto run(std::string_view pane_id, std::string_view command) -> result<void> override;
   auto send_text(std::string_view pane_id, std::string_view text) -> result<void> override;
   auto send_keys(std::string_view pane_id, std::span<std::string const> keys) -> result<void> override;
@@ -267,6 +278,7 @@ export class fake final : public terminal {
   std::map<std::string, processes, std::less<>>                           _processes;
   std::map<std::string, std::deque<error>, std::less<>>                   _failures;
   std::map<std::string, std::pair<std::string, std::string>, std::less<>> _open_panes; // pane -> tab, workspace
+  std::map<std::string, std::string, std::less<>>                         _labels;     // workspace -> label
   server_info                                                             _server{.version_ = "fake", .protocol_ = 0};
   std::size_t                                                             _next{1};
 
@@ -312,12 +324,18 @@ public:
   /// @param failure The error.
   auto fail_next(std::string_view method, error failure) -> void;
 
+  /// Gives a workspace another label, as herdr does when it reuses a closed workspace's ID for a new one.
+  /// @param workspace_id The workspace.
+  /// @param label Its new label.
+  auto set_workspace_label(std::string_view workspace_id, std::string label) -> void;
+
   auto ping() -> result<server_info> override;
   auto create_workspace(std::string_view label, std::filesystem::path const& cwd) -> result<workspace> override;
   auto create_tab(std::string_view workspace_id, std::string_view label, std::filesystem::path const& cwd)
       -> result<tab> override;
   auto close_tab(std::string_view tab_id) -> result<void> override;
   auto close_workspace(std::string_view workspace_id) -> result<void> override;
+  auto workspace_label(std::string_view workspace_id) -> result<std::string> override;
   auto run(std::string_view pane_id, std::string_view command) -> result<void> override;
   auto send_text(std::string_view pane_id, std::string_view text) -> result<void> override;
   auto send_keys(std::string_view pane_id, std::span<std::string const> keys) -> result<void> override;

@@ -32,7 +32,9 @@ These are the engine's rules, stated for scenario authors:
 ```json
 {
   "campaign": "t071-rerun-2",
-  "fixture": {"dir": "/path/to/fixture", "launch": "codex -s workspace-write -a on-request"},
+  "fixture": {"dir": "/path/to/fixture", "launch": "codex -s workspace-write -a on-request",
+              "snapshot": "/path/to/pristine", "listing": "/path/to/listing.txt",
+              "archive": "/path/to/evidence/fixture"},
   "host": {"kind": "codex",
            "require": {"source": "vscode", "originator": "codex-tui", "cli_version": "0.172.0"}},
   "precheck": {
@@ -64,6 +66,10 @@ These are the engine's rules, stated for scenario authors:
   once that context has been written (R20, R21). A thread that lists an
   excluded string stops the run with `needs_session`.
 
+- `fixture.snapshot`, `fixture.listing` and `fixture.archive` are for the
+  campaign's setup and teardown steps (below): where a fresh fixture is
+  copied from, the digests it must match, and where it goes at the end.
+
 `impulsor run` builds this from the scenario's default config file plus
 command-line overrides. The run's frozen input records it.
 
@@ -86,6 +92,22 @@ command-line overrides. The run's frozen input records it.
 | `local t = A:turn(s)` | `impulsor.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`. `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
 | `A:quiesce({step=, timeout=})` | `impulsor.await_quiet`: waits until no subagent in the chat's classification scope is running. On timeout it records the ones still running and stops with `needs_session` (R23). |
 | `precondition({scenario=, outcome=})` | `impulsor.precondition` (key `pre.<scenario>`): the **latest** run of `scenario` in this campaign must have ended with `outcome`. Otherwise the run stops with `needs_session` before launching anything (R22). |
+
+### Campaign setup and teardown
+
+These act on the run's locked fixture (`fixture.dir`) and nothing else
+([design 3.13](design.md#313-campaign-setup-and-teardown)). Each is one
+recorded step that reports what it saw before and after, and stops the run
+on anything unexpected.
+
+| Function | Effect |
+|---|---|
+| `fixture_restore(opts?)` | `impulsor.fixture` (key `fixture.restore`): copies `opts.snapshot` (default `fixture.snapshot`) to the fixture, which must not exist, and checks the copy against the snapshot and `opts.listing` (default `fixture.listing`, if set). |
+| `fixture_archive(to?)` | `impulsor.fixture` (key `fixture.archive`): moves the fixture to `to` (default `fixture.archive`), which must not exist. Stops while any process works inside the fixture. |
+| `trust(host, value)` | `impulsor.host_config` (key `trust.<host>.on` or `.off`): trusts the fixture in `codex`'s or `claude`'s settings, or stops trusting it. The settings file's original is copied aside before the campaign first changes it. |
+| `plugin(name, enabled)` | `impulsor.host_config` (key `plugin.<name>.on` or `.off`): switches a Codex plugin, such as `plugin("planar@planar", false)`. |
+| `restore_settings(host)` | `impulsor.host_config` (key `restore.<host>`): puts the fixture's trust and every Codex plugin switch back as they were before the campaign's first change. |
+| `release_campaign(opts?)` | `impulsor.release` (key `release`): stops while any other run of the campaign is going; otherwise closes the workspaces of the campaign's chats, waits up to `opts.timeout` (15 s) for their agents to exit, and releases the campaign (R23). |
 
 ### Expectations and branches
 

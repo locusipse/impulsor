@@ -42,6 +42,9 @@ auto t071_config() -> std::string {
   auto text  = read_text(scenarios / "t071" / "config.json");
   text       = replace_all(text, "${T071_CAMPAIGN}", "t071-test");
   text       = replace_all(text, "${T071_FIXTURE}", "/FIXTURE");
+  text       = replace_all(text, "${T071_SNAPSHOT}", "/SNAPSHOT");
+  text       = replace_all(text, "${T071_LISTING}", "/SNAPSHOT.listing");
+  text       = replace_all(text, "${T071_ARCHIVE}", "/ARCHIVE");
   text       = replace_all(text, "${PLANAR_WORKTREE}", "/WORKTREE");
   auto value = node{};
   REQUIRE_FALSE(glz::read_json(value, text));
@@ -118,6 +121,9 @@ public:
                             text(input, "turn_id"), started, _clock, kind, glz::write_json(reply).value_or("\"\""), listed));
     }
     if (type == "impulsor.await_quiet@1") {
+      return ok(R"({"outcome":"ok"})");
+    }
+    if (type == "impulsor.fixture@1" || type == "impulsor.host_config@1" || type == "impulsor.release@1") {
       return ok(R"({"outcome":"ok"})");
     }
     if (type == "impulsor.precondition@1") {
@@ -239,7 +245,7 @@ auto run_scenario(world& answers, std::string_view name, std::string const& sour
                 .has_value());
     REQUIRE(registry->authorize(type, std::move(needs)).has_value());
   }
-  for (auto const* extra : {"precondition", "await_quiet"}) {
+  for (auto const* extra : {"precondition", "await_quiet", "fixture", "host_config", "release"}) {
     auto contract = extra_descriptor(extra);
     auto type     = contract.qualified_name();
     REQUIRE(registry
@@ -497,6 +503,70 @@ TEST_CASE("the probe passes when the fixture home is reported and no descendant 
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
+}
+
+TEST_CASE("the probe requires the campaign's setup run", "[scenario][t071][probe]") {
+  auto answers                 = world{};
+  answers.precondition_outcome = "needs_session";
+  auto const failure           = stopped(run_t071(answers, "probe"));
+  CHECK(text(failure, "outcome") == "needs_session");
+  CHECK(answers.keys() == std::vector<std::string>{"pre.t071/setup", "stop"});
+}
+
+TEST_CASE("T-071's campaign runs setup first and names only scenarios that exist", "[scenario][t071][campaign]") {
+  auto const  plan = parse(read_text(scenarios / "t071" / "campaign.json"));
+  auto const* runs = member(plan, "runs");
+  REQUIRE(runs != nullptr);
+  REQUIRE(runs->is_array());
+  CHECK(runs->get_array().front().get_string() == "setup");
+  for (auto const& run : runs->get_array()) {
+    INFO(run.get_string());
+    CHECK(std::filesystem::exists(scenarios / "t071" / std::format("{}.lua", run.get_string())));
+  }
+  CHECK(std::filesystem::exists(scenarios / "t071" / std::format("{}.lua", text(plan, "teardown"))));
+}
+
+TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off the installed plugin (design 3.13)",
+          "[scenario][t071][campaign]") {
+  auto       answers = world{};
+  auto const run     = run_t071(answers, "setup");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(run.replayed_);
+  CHECK(answers.keys() == std::vector<std::string>{"fixture.restore", "trust.codex.on", "plugin.planar@planar.off"});
+  auto const restore = answers.input("fixture.restore");
+  CHECK(text(restore, "action") == "restore");
+  CHECK(text(restore, "snapshot") == "/SNAPSHOT");
+  CHECK(text(restore, "listing") == "/SNAPSHOT.listing");
+  CHECK(member(answers.input("trust.codex.on"), "trust")->get_boolean());
+  CHECK(text(answers.input("plugin.planar@planar.off"), "plugin") == "planar@planar");
+  CHECK_FALSE(member(answers.input("plugin.planar@planar.off"), "enabled")->get_boolean());
+}
+
+TEST_CASE("a fixture that doesn't match its listing stops setup before any setting changes", "[scenario][t071][campaign]") {
+  auto answers       = world{};
+  answers.outcomes   = {{"fixture.restore", "needs_session"}};
+  auto const failure = stopped(run_t071(answers, "setup"));
+  CHECK(text(failure, "outcome") == "needs_session");
+  CHECK(answers.keys() == std::vector<std::string>{"fixture.restore", "stop"});
+}
+
+TEST_CASE("teardown releases the campaign, then restores Codex's settings, then archives the fixture (design 3.13)",
+          "[scenario][t071][campaign]") {
+  auto       answers = world{};
+  auto const run     = run_t071(answers, "teardown");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(run.replayed_);
+  CHECK(answers.keys() == std::vector<std::string>{"release", "restore.codex", "fixture.archive"});
+  CHECK(member(answers.input("restore.codex"), "restore")->get_boolean());
+  CHECK(text(answers.input("fixture.archive"), "to") == "/ARCHIVE");
+
+  // Chats still running after release keep everything else in place.
+  auto held     = world{};
+  held.outcomes = {{"release", "needs_session"}};
+  CHECK(text(stopped(run_t071(held, "teardown")), "outcome") == "needs_session");
+  CHECK(held.keys() == std::vector<std::string>{"release", "stop"});
 }
 
 TEST_CASE("the probe fails on a longer path, or on a descendant that lists the installed root (R21)", "[scenario][t071][probe]") {

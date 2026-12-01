@@ -30,6 +30,7 @@ import impulsor.backend.herdr;
 import impulsor.evidence;
 import impulsor.host.claude;
 import impulsor.host.codex;
+import impulsor.host.machine;
 import impulsor.scenario;
 import impulsor.store;
 import impulsor.viewer;
@@ -136,22 +137,43 @@ auto fail(cli::streams& io, store::outcome how, std::string_view message) -> int
 
 // ---- impulsor run ------------------------------------------------------------------------------------------------
 
-auto run_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
-  auto const scenario_path = std::filesystem::path(*args.value("scenario"));
-  auto const source        = read_file(scenario_path);
+// One scenario run, as `run` and each step of `campaign` ask for it.
+struct run_request {
+  std::filesystem::path                scenario_;
+  std::optional<std::string>           name_;
+  std::optional<std::filesystem::path> config_;
+  std::string                          set_;
+  std::uint64_t                        attempts_{};
+  std::chrono::minutes                 deadline_{};
+  std::filesystem::path                database_;
+};
+
+auto run_request_from(cli::arguments const& args, std::filesystem::path scenario) -> run_request {
+  return run_request{.scenario_ = std::move(scenario),
+                     .name_     = args.value("name"),
+                     .config_ =
+                         args.value("config").transform([](std::string const& path) { return std::filesystem::path(path); }),
+                     .set_      = args.value("set").value_or(""),
+                     .attempts_ = std::stoull(args.value("attempts").value_or("1000")),
+                     .deadline_ = std::chrono::minutes{std::stoll(args.value("deadline-minutes").value_or("360"))},
+                     .database_ = std::filesystem::path(*args.value(database_option))};
+}
+
+auto run_scenario(environment const& env, run_request const& request, cli::streams& io) -> int {
+  auto const& scenario_path = request.scenario_;
+  auto const  source        = read_file(scenario_path);
   if (!source) {
     return fail(io, store::outcome::driver_error, source.error());
   }
-  auto const name = args.value("name").value_or(scenario_name(scenario_path));
-  auto const config_path =
-      args.value("config") ? std::filesystem::path(*args.value("config")) : scenario_path.parent_path() / "config.json";
-  auto const config = load_configuration(config_path, args.value("set").value_or(""), env);
+  auto const name        = request.name_.value_or(scenario_name(scenario_path));
+  auto const config_path = request.config_.value_or(scenario_path.parent_path() / "config.json");
+  auto const config      = load_configuration(config_path, request.set_, env);
   if (!config) {
     return fail(io, store::outcome::driver_error, config.error());
   }
-  auto const attempts = std::stoull(args.value("attempts").value_or("1000"));
-  auto const deadline = std::chrono::minutes{std::stoll(args.value("deadline-minutes").value_or("360"))};
-  auto const database = std::filesystem::path(*args.value(database_option));
+  auto const attempts = request.attempts_;
+  auto const deadline = request.deadline_;
+  auto const database = request.database_;
 
   auto tables = store::tables::open(database);
   if (!tables) {
@@ -197,6 +219,54 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
       return std::unexpected(std::string(bound.error().message()));
     }
     return {};
+  };
+  // The campaign's setup and teardown steps act on this campaign and its locked fixture alone (design 3.13).
+  with.campaign_        = config->campaign_;
+  with.fixture_         = config->fixture_;
+  with.codex_config_    = env.codex_config_;
+  with.claude_config_   = env.claude_config_;
+  with.backups_         = database.parent_path() / "backups";
+  with.processes_       = env.processes_;
+  with.adopt_workspace_ = [&guard](std::string_view workspace) { guard.adopt(workspace); };
+  with.campaign_runs_ = [&tables](std::string_view campaign) -> std::expected<std::vector<activities::earlier_run>, std::string> {
+    auto runs = tables->campaign_runs(campaign);
+    if (!runs) {
+      return std::unexpected(std::string(runs.error().message()));
+    }
+    auto result = std::vector<activities::earlier_run>{};
+    for (auto const& run : *runs) {
+      result.push_back(activities::earlier_run{
+          .run_id_  = run.run_id_,
+          .outcome_ = run.outcome_ ? std::optional{std::string(store::to_string(*run.outcome_))} : std::nullopt});
+    }
+    return result;
+  };
+  with.registered_chats_ =
+      [&tables](std::string_view run_id) -> std::expected<std::vector<activities::launched_chat>, std::string> {
+    auto chats = tables->chats(run_id);
+    if (!chats) {
+      return std::unexpected(std::string(chats.error().message()));
+    }
+    auto result = std::vector<activities::launched_chat>{};
+    for (auto const& chat : *chats) {
+      if (!chat.released_at_) {
+        result.push_back(activities::launched_chat{.run_id_       = chat.run_id_,
+                                                   .chat_         = chat.chat_,
+                                                   .workspace_id_ = chat.workspace_id_,
+                                                   .pane_id_      = chat.pane_id_,
+                                                   .pid_          = chat.pid_,
+                                                   .thread_id_    = chat.thread_id_,
+                                                   .launched_at_  = chat.launched_at_});
+      }
+    }
+    return result;
+  };
+  with.release_campaign_ = [&tables](std::string_view campaign) -> std::expected<std::size_t, std::string> {
+    auto released = tables->release_campaign(campaign, now());
+    if (!released) {
+      return std::unexpected(std::string(released.error().message()));
+    }
+    return *released;
   };
   with.latest_run_ = [&tables](std::string_view campaign, std::string_view scenario,
                                std::string_view excluding) -> std::expected<std::optional<activities::earlier_run>, std::string> {
@@ -269,6 +339,81 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
   io.out_ << std::format("{} {}{}{}\n", run_id, store::to_string(outcome.first), outcome.second.empty() ? "" : ": ",
                          outcome.second);
   return store::exit_code(outcome.first);
+}
+
+auto run_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  return run_scenario(env, run_request_from(args, *args.value("scenario")), io);
+}
+
+// ---- impulsor campaign -------------------------------------------------------------------------------------------
+
+// A campaign folder's `campaign.json`: the scenarios to run in order, and the teardown (design 3.13).
+struct campaign_plan {
+  std::vector<std::string> runs_;
+  std::string              teardown_;
+};
+
+auto load_campaign(std::filesystem::path const& folder) -> std::expected<campaign_plan, std::string> {
+  auto const file = folder / "campaign.json";
+  auto const text = read_file(file);
+  if (!text) {
+    return std::unexpected(text.error());
+  }
+  auto parsed = glz::generic{};
+  if (auto const failed = glz::read_json(parsed, *text); failed || !parsed.is_object()) {
+    return std::unexpected(std::format("{} isn't a JSON object", file.string()));
+  }
+  auto        plan = campaign_plan{};
+  auto const* runs = member(parsed, "runs");
+  if (runs == nullptr || !runs->is_array() || runs->get_array().empty()) {
+    return std::unexpected(std::format("{} must list its runs, such as \"runs\": [\"setup\", \"probe\"]", file.string()));
+  }
+  for (auto const& entry : runs->get_array()) {
+    if (!entry.is_string() || entry.get_string().empty()) {
+      return std::unexpected(std::format("{}: each run is a scenario's name in the folder, without .lua", file.string()));
+    }
+    plan.runs_.push_back(entry.get_string());
+  }
+  plan.teardown_ = text_of(member(parsed, "teardown")).value_or("");
+  return plan;
+}
+
+auto campaign_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const folder = std::filesystem::path(*args.value("folder"));
+  auto const plan   = load_campaign(folder);
+  if (!plan) {
+    return fail(io, store::outcome::driver_error, plan.error());
+  }
+  auto steps = plan->runs_;
+  if (args.flag("teardown")) {
+    if (plan->teardown_.empty()) {
+      return fail(io, store::outcome::driver_error, std::format("{}/campaign.json names no teardown", folder.string()));
+    }
+    steps = {plan->teardown_};
+  } else if (auto const from = args.value("from")) {
+    auto const start = std::ranges::find(steps, *from);
+    if (start == steps.end()) {
+      return fail(io, store::outcome::driver_error, std::format("{} isn't one of the campaign's runs", *from));
+    }
+    steps.erase(steps.begin(), start);
+  }
+  for (auto const& step : steps) {
+    io.out_ << std::format("== {}\n", step);
+    auto const code = run_scenario(env, run_request_from(args, folder / std::format("{}.lua", step)), io);
+    if (code != 0) {
+      io.out_ << std::format("campaign stopped at {}; later runs weren't started. Its chats stay open (R8): {}\n", step,
+                             plan->teardown_.empty() ? "release them with impulsor release"
+                                                     : "run the teardown with --teardown when you're done with them");
+      return code;
+    }
+  }
+  if (args.flag("teardown")) {
+    io.out_ << "campaign torn down\n";
+  } else {
+    io.out_ << std::format("campaign completed: {} run(s){}\n", steps.size(),
+                           plan->teardown_.empty() ? "" : "; run it again with --teardown to close its chats and undo its setup");
+  }
+  return 0;
 }
 
 // ---- impulsor doctor ---------------------------------------------------------------------------------------------
@@ -630,6 +775,11 @@ auto production_environment() -> environment {
       .executable_       = executable_path,
       .read_input_       = [] { return std::string{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()}; },
       .variable_         = variable,
+      .codex_config_     = codex_home / "config.toml",
+      .claude_config_    = variable("CLAUDE_CONFIG_DIR")
+                               .transform([](std::string const& dir) { return std::filesystem::path(dir) / ".claude.json"; })
+                               .value_or(home / ".claude.json"),
+      .processes_        = [] { return host::machine::list_processes(); },
   };
 }
 
@@ -735,6 +885,18 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                 {.name_ = "deadline-minutes", .help_ = "how long the run may take", .default_ = "360"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return run_command(*shared, args, io); }}),
            app.add(cli::command{
+               .path_ = {"campaign"},
+               .help_ = "run a campaign folder's runs in order (campaign.json), stopping at the first that doesn't complete; "
+                        "--teardown runs its teardown",
+               .positionals_ = {{.name_ = "folder", .help_ = "the folder holding campaign.json, config.json and the scenarios"}},
+               .options_     = {{.name_ = "set", .help_ = "values for ${NAME} in the configuration: NAME=VALUE,NAME=VALUE"},
+                                {.name_ = "from", .help_ = "start at this run, such as b, skipping the earlier ones"},
+                                {.name_ = "teardown", .help_ = "run only the teardown", .flag_ = true},
+                                {.name_ = "attempts", .help_ = "activity attempts each run may make", .default_ = "1000"},
+                                {.name_ = "deadline-minutes", .help_ = "how long each run may take", .default_ = "360"}},
+               .handler_     = [shared](cli::arguments const& args,
+                                        cli::streams&         io) { return campaign_command(*shared, args, io); }}),
+           app.add(cli::command{
                .path_    = {"doctor"},
                .help_    = "check the engine, impulsor's tables, the terminal backend and the host's sessions",
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
@@ -759,7 +921,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                 .handler_ = [](cli::arguments const& args, cli::streams& io) { return view_command(args, io); }}),
            app.add(cli::command{
                .path_    = {"setup"},
-               .help_    = "link impulsor onto PATH and create its data folder (the herdr plugin runs this)",
+               .help_    = "link impulsor onto PATH and create its data folder",
                .handler_ = [shared](cli::arguments const&, cli::streams& io) { return setup_command(*shared, io); }}),
            app.add(
                cli::command{.path_        = {"grade"},

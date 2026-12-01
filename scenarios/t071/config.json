@@ -2,6 +2,9 @@
   "campaign": "${T071_CAMPAIGN}",
   "fixture": {
     "dir": "${T071_FIXTURE}",
+    "snapshot": "${T071_SNAPSHOT}",
+    "listing": "${T071_LISTING}",
+    "archive": "${T071_ARCHIVE}",
     "launch": "codex -s workspace-write -a on-request"
   },
   "host": {

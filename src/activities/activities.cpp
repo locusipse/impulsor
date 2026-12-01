@@ -103,6 +103,18 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
   if (which == kind::precondition) {
     return start_precondition(std::move(call), with);
   }
+  if (which == kind::fixture) {
+    return start_fixture(std::move(call), with);
+  }
+  if (which == kind::host_config) {
+    return start_host_config(std::move(call), with);
+  }
+  if (which == kind::release) {
+    if (with.terminal_ == nullptr) {
+      return std::make_unique<refused>("the impulsor activities have no backend");
+    }
+    return start_release(std::move(call), with);
+  }
   if (with.terminal_ == nullptr || with.sessions_ == nullptr) {
     return std::make_unique<refused>("the impulsor activities have no backend or host reader");
   }
@@ -120,6 +132,9 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
   case kind::decide:
   case kind::stop:
   case kind::precondition:
+  case kind::fixture:
+  case kind::host_config:
+  case kind::release:
     break;
   }
   return std::make_unique<refused>("unknown impulsor activity");

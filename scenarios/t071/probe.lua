@@ -1,10 +1,13 @@
 -- Planar T-071 probe: a launched chat and its subagent must see the fixture's
 -- PLANAR_HOME, and no thread in the tree may list the installed plugin.
 -- Checked against operator-brief.md addenda 1 to 17 (step 0: addenda 4, 14
--- and 15). The brief is the authority. A, B and CD require this run to have
--- completed (precondition in each of them).
+-- and 15). The brief is the authority. It requires the campaign's setup run;
+-- A, B and CD require this run to have completed (precondition in each).
 local cfg = config()
 local home = cfg.fixture.dir .. "/home"
+
+-- The fixture must be the fresh one setup.lua restored and checked (design 3.13).
+precondition({ scenario = "t071/setup", outcome = "completed" })
 
 -- The probe's threads are evidence of the environment, not of Planar:
 -- they are excluded from grading (addendum 14, F4).

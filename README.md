@@ -53,6 +53,23 @@ release's `checksums.txt`, unpack it, and run `bin/impulsor setup`, which
 links `impulsor` into `~/.local/bin` and creates its data folder. To make an
 archive for your own platform, run `make release`.
 
+## Running a campaign
+
+A campaign folder holds `campaign.json`, `config.json` and its scenarios.
+For T-071:
+
+```sh
+export T071_CAMPAIGN=t071-live-1 T071_FIXTURE=/private/tmp/t071-fixture \
+       T071_SNAPSHOT=... T071_LISTING=... T071_ARCHIVE=... PLANAR_WORKTREE=...
+impulsor campaign scenarios/t071             # setup, probe, a, b, cd; stops at the first that doesn't complete
+impulsor campaign scenarios/t071 --teardown  # when done: close the chats, restore settings, archive the fixture
+```
+
+Setup restores the fixture from its snapshot, trusts it in Codex and turns
+the installed plugin off; teardown undoes exactly that, back to the
+settings file's original bytes. A run that stops leaves its chats open for
+you; run the teardown once you've looked.
+
 ## Planned features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.

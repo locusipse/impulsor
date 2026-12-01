@@ -12,6 +12,7 @@ planar_impulsor_add_executable(impulsor
     planar_impulsor::evidence
     planar_impulsor::host_claude
     planar_impulsor::host_codex
+    planar_impulsor::host_machine
     planar_impulsor::scenario
     planar_impulsor::store
     planar_impulsor::viewer

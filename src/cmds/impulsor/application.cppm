@@ -12,6 +12,7 @@ import centurion.engine.cli;
 import centurion.engine.store;
 import impulsor.activities;
 import impulsor.backend;
+import impulsor.host.machine;
 import impulsor.store;
 
 namespace impulsor::cmd::impulsor {
@@ -46,6 +47,12 @@ export struct environment {
   std::function<std::string()> read_input_{};
   /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
   std::function<std::optional<std::string>(std::string_view)> variable_{};
+  /// Codex's settings (`$CODEX_HOME/config.toml`), which campaign steps may change (design 3.13).
+  std::filesystem::path codex_config_{};
+  /// Claude Code's settings (`$CLAUDE_CONFIG_DIR/.claude.json` or `~/.claude.json`).
+  std::filesystem::path claude_config_{};
+  /// Reads this user's process table.
+  std::function<std::expected<std::vector<host::machine::process>, std::string>()> processes_{};
 };
 
 /// The environment of the installed binary: herdr at `$HERDR_SOCKET_PATH` or `~/.config/herdr/herdr.sock`, and

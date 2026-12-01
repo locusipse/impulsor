@@ -67,6 +67,17 @@ constexpr auto await_quiet_input =
                      R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
                      R"("scope":{"type":"array","items":{"type":"string"}},"timeout_ms":{"type":"integer","minimum":1}}})"};
 
+constexpr auto fixture_input =
+    std::string_view{R"({"type":"object","additionalProperties":false,"required":["action"],"properties":{)"
+                     R"("action":{"enum":["restore","archive"]},"snapshot":{"type":"string","minLength":1},)"
+                     R"("listing":{"type":"string","minLength":1},"to":{"type":"string","minLength":1}}})"};
+constexpr auto host_config_input = std::string_view{
+    R"({"type":"object","additionalProperties":false,"required":["host"],"properties":{)"
+    R"("host":{"enum":["codex","claude"]},"restore":{"type":"boolean"},"trust":{"type":"boolean"},"plugin":{"type":"string","minLength":1},)"
+    R"("enabled":{"type":"boolean"}}})"};
+constexpr auto release_input = std::string_view{
+    R"({"type":"object","additionalProperties":false,"properties":{"timeout_ms":{"type":"integer","minimum":1}}})"};
+
 // Every result names its outcome; the members beyond that are each activity's own (docs/design.md 3.2).
 constexpr auto any_result =
     std::string_view{R"({"type":"object","required":["outcome"],"properties":{"outcome":{"enum":["ok","blocked","missed_window",)"
@@ -114,6 +125,12 @@ auto to_string(kind which) noexcept -> std::string_view {
     return "precondition";
   case kind::await_quiet:
     return "await_quiet";
+  case kind::fixture:
+    return "fixture";
+  case kind::host_config:
+    return "host_config";
+  case kind::release:
+    return "release";
   }
   return "unknown";
 }
@@ -140,6 +157,12 @@ auto input_schema(kind which) noexcept -> std::string_view {
     return precondition_input;
   case kind::await_quiet:
     return await_quiet_input;
+  case kind::fixture:
+    return fixture_input;
+  case kind::host_config:
+    return host_config_input;
+  case kind::release:
+    return release_input;
   }
   return {};
 }
@@ -177,6 +200,21 @@ auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor
   case kind::await_quiet:
     // Observation only, like await_turn.
     needs.emplace_back(host_capability);
+    break;
+  case kind::fixture:
+    // A restore refuses an existing fixture, so an ambiguous one isn't repeated blindly either.
+    effect = store::activity_effect::at_most_once;
+    needs  = {std::string(machine_capability)};
+    break;
+  case kind::host_config:
+    // Setting a value it already has changes nothing.
+    effect = store::activity_effect::idempotent;
+    needs  = {std::string(machine_capability)};
+    break;
+  case kind::release:
+    // A closed workspace reads as closed, and a released campaign has nothing more to release.
+    effect = store::activity_effect::idempotent;
+    needs.emplace_back(machine_capability);
     break;
   }
   return centurion::engine::extension::activity_descriptor{
