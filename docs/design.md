@@ -448,6 +448,24 @@ plugin pane. It can be built in C++ (FTXUI, as Centurion's CLI is) or as a
 separate Rust (ratatui) binary, since its only contract is the schema and
 its version.
 
+**As built** (`prompter.viewer`, C7). The owner chose FTXUI in C++ (handoff
+open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
+- **`prompter view`** opens the overview of runs, newest first, with
+  scenario, campaign, and outcome or engine status. Enter opens a run.
+- **A run view** has one lane for the run and one per chat. Each step and
+  note sits in its lane, summarized from the same export a grader reads.
+  The step the run waits on is shown with its window: "opens in" or
+  "closes in".
+- **Replay:** Left and Right step through the history, and End returns to
+  live. The screen redraws every second and rereads the database, so
+  other processes' runs show as they happen.
+- **`prompter view [run] --once [--width W] [--height H]`** prints one
+  screen, for scripts and tests.
+- **Not built yet:**
+  - the herdr viewer pane (C8);
+  - repeat counters;
+  - the full-screen loop under test (the drawing it uses is tested).
+
 ### 3.11 CLI
 
 `prompter` is the engine CLI with prompter's activities, bundles and

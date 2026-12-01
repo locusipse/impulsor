@@ -283,6 +283,30 @@ auto tables::run(std::string_view run_id) const -> std::expected<std::optional<r
   return std::optional{read_run(query.get())};
 }
 
+auto tables::runs(std::size_t limit) const -> std::expected<std::vector<run_record>, error> {
+  auto*     connection = _database.native_handle();
+  statement query;
+  if (auto ready = query.prepare(
+          connection, std::format("SELECT {} FROM prompter_runs ORDER BY started_at DESC, run_id DESC LIMIT ?1", run_columns));
+      !ready) {
+    return std::unexpected(std::move(ready.error()));
+  }
+  if (auto bound = bind_all(connection, query, {static_cast<std::int64_t>(limit)}); !bound) {
+    return std::unexpected(std::move(bound.error()));
+  }
+  auto result = std::vector<run_record>{};
+  while (true) {
+    auto const status = sqlite3_step(query.get());
+    if (status == SQLITE_DONE) {
+      return result;
+    }
+    if (status != SQLITE_ROW) {
+      return std::unexpected(sqlite_error(connection, "list prompter runs"));
+    }
+    result.push_back(read_run(query.get()));
+  }
+}
+
 auto tables::bind_chat(chat_binding const& binding) -> std::expected<void, error> {
   auto*     connection = _database.native_handle();
   statement insert;

@@ -69,6 +69,24 @@ if(NOT TARGET zstd::zstd)
   message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
 endif()
 
+# FTXUI: the terminal UI of `prompter view` (design 3.10; the owner chose FTXUI over a Rust viewer).
+CPMAddPackage(
+  NAME ftxui
+  VERSION 7.0.3
+  URL "https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3"
+  URL_HASH "SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88"
+  EXCLUDE_FROM_ALL YES
+  SYSTEM YES
+  OPTIONS
+    "FTXUI_ENABLE_INSTALL OFF"
+    "FTXUI_QUIET ON"
+    "FTXUI_BUILD_EXAMPLES OFF"
+    "FTXUI_BUILD_TESTS OFF"
+    "FTXUI_BUILD_DOCS OFF")
+if(NOT TARGET ftxui::component)
+  message(FATAL_ERROR "ftxui::component was not provided by vendor/.")
+endif()
+
 if(BUILD_TESTING)
   CPMAddPackage(
     NAME Catch2

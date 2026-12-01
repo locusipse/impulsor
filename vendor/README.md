@@ -12,6 +12,7 @@ pinned archive, and nothing here is ever modified.
 | `glaze/30c4/` | Glaze 9.1.0 | `https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v9.1.0` |
 | `catch2/2535/` | Catch2 3.16.1 | `https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1` |
 | `zstd/fb4c/` | Zstandard 1.6.0 | `https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz` |
+| `ftxui/9266/` | FTXUI 7.0.3 (MIT) | `https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3` |
 
 Check a tree with:
 
