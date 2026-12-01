@@ -141,6 +141,10 @@ export struct services {
   std::function<std::expected<std::optional<earlier_run>, std::string>(std::string_view campaign, std::string_view scenario,
                                                                        std::string_view excluding)>
       latest_run_{};
+  /// Claude Code chats (design 3.4): where each chat's hook settings file and spool are written.
+  std::filesystem::path claude_dir_{};
+  /// The command a Claude hook runs, up to `--spool`, such as `'/path/prompter' claude-hook`.
+  std::string claude_hook_command_{};
   /// Each run's workspace, created at its first launch. Held in memory until the prompter tables arrive (G6).
   std::map<std::string, std::string, std::less<>> workspaces_{};
   /// Where a send records its intent and outcome as effect evidence; none in unit tests.

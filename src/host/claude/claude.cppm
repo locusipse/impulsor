@@ -88,6 +88,8 @@ export struct hook_event {
   std::optional<std::string> prompt_id_{};             ///< The prompt it belongs to, once there is one.
   std::optional<std::string> last_message_{};          ///< Stop and SubagentStop: `last_assistant_message`, the reply.
   std::optional<std::string> agent_transcript_path_{}; ///< SubagentStop: the subagent's own transcript.
+  std::optional<std::size_t> background_tasks_{};      ///< Stop and SubagentStop: background tasks still running.
+  std::optional<std::string> model_{};                 ///< SessionStart: the model.
 };
 
 /// Parses one spool line, `{"received_at": "<time>", "event": {<the hook's stdin>}}`.

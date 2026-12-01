@@ -38,6 +38,7 @@ constexpr auto send_input = std::string_view{
     R"("first":{"type":"boolean"},"host":{"type":"object","additionalProperties":false,"properties":{)"
     R"("source":{"type":"string"},"originator":{"type":"string"},"cli_version":{"type":"string"}}},)"
     R"("isolation":{"type":"object","additionalProperties":false,"properties":{"absent":{"type":"array","items":{"type":"string"}}}},)"
+    R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{"spool":{"type":"string"},"transcript":{"type":"string"}}},)"
     R"("confirm_timeout_ms":{"type":"integer","minimum":1}}})"};
 constexpr auto await_turn_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id","turn_id"],"properties":{)"
@@ -45,6 +46,7 @@ constexpr auto await_turn_input = std::string_view{
     R"("turn_id":{"type":"string","minLength":1},"scope":{"type":"array","items":{"type":"string"}},)"
     R"("watch_panes":{"type":"array","items":{"type":"string"}},)"
     R"("isolation":{"type":"object","additionalProperties":false,"properties":{"absent":{"type":"array","items":{"type":"string"}}}},)"
+    R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{"spool":{"type":"string"},"transcript":{"type":"string"}}},)"
     R"("timeout_ms":{"type":"integer","minimum":1}}})"};
 constexpr auto capture_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["pane_id"],"properties":{)"

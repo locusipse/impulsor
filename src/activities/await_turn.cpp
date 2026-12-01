@@ -12,6 +12,7 @@ module prompter.activities;
 
 import :support;
 import prompter.backend;
+import prompter.host.claude;
 import prompter.host.codex;
 import std;
 
@@ -31,6 +32,7 @@ struct await_input {
   std::vector<std::string>       watch_panes_;
   std::optional<await_isolation> isolation_;
   std::optional<std::int64_t>    timeout_ms_;
+  std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
 };
 
 struct call_record {
@@ -245,6 +247,134 @@ public:
   }
 };
 
+// Waits for a Claude Code turn (design 3.4): the Stop after the UserPromptSubmit that opened it. The reply is the
+// Stop's last message; tool calls come from the transcript's turn; SubagentStops are its subagents. Background tasks
+// still running at the Stop make the turn pre-yield: the parent yielded while work it started goes on.
+class claude_await_operation final : public operation {
+  await_input         _input;
+  services*           _services;
+  bool                _started{};
+  clock_point         _began;
+  await_result        _result;
+  watcher             _watcher;
+  host::claude::spool _spool;
+
+  auto finish(outcome how, std::optional<std::string> reason = std::nullopt) -> step {
+    _result.outcome_      = std::string(to_string(how));
+    _result.reason_       = std::move(reason);
+    _result.watch_        = _watcher.record();
+    _result.final_status_ = _watcher.last_status();
+    if (how != outcome::ok) {
+      _result.capture_ = _watcher.last_screen();
+    }
+    return step{.done_ = succeed(write_result(_result)), .wait_ = {}};
+  }
+
+  static auto ms(host::claude::timestamp at) -> std::int64_t {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(at.time_since_epoch()).count();
+  }
+
+  // The transcript's turn that began with this submit: the first one that started no earlier than a second before it.
+  auto transcript_turn(host::claude::timestamp submitted) -> std::optional<host::claude::turn> {
+    if (!_input.claude_->transcript_) {
+      return std::nullopt;
+    }
+    auto tail = host::claude::line_tail(*_input.claude_->transcript_);
+    tail.poll();
+    auto records = std::vector<host::claude::transcript_record>{};
+    for (auto const [index, line] : std::views::enumerate(tail.lines())) {
+      if (auto record = host::claude::parse_transcript_line(line, static_cast<std::size_t>(index) + 1)) {
+        records.push_back(std::move(*record));
+      }
+    }
+    for (auto const& found : host::claude::read_turns(records)) {
+      if (found.started_ >= submitted - std::chrono::seconds{1}) {
+        return found;
+      }
+    }
+    return std::nullopt;
+  }
+
+public:
+  claude_await_operation(await_input input, services& with)
+      : _input(std::move(input)), _services(&with), _watcher(*with.terminal_, _input.pane_id_, _input.watch_panes_),
+        _spool(_input.claude_->spool_) {
+    _result.thread_id_ = _input.thread_id_;
+    _result.turn_id_   = _input.turn_id_;
+  }
+
+  auto advance() -> step override {
+    auto const at = _services->now_();
+    if (!_started) {
+      _began   = at;
+      _started = true;
+    }
+    _spool.poll();
+    auto const& events = _spool.events();
+    auto const  submit = std::ranges::find_if(events, [&](host::claude::hook_event const& event) {
+      return event.event_ == "UserPromptSubmit" && event.session_id_ == _input.thread_id_ &&
+             claude_turn_id(event) == _input.turn_id_;
+    });
+    if (submit != events.end()) {
+      _result.started_at_    = std::format("{:%Y-%m-%dT%H:%M:%S}Z", submit->received_at_);
+      _result.started_at_ms_ = ms(submit->received_at_);
+      auto const state       = host::claude::observe_hooks(events, _input.thread_id_, submit->received_at_);
+      if (state.approval_pending_) {
+        auto const& pending = *state.approval_pending_;
+        _result.blocked_ =
+            blocked_info{.pane_id_  = _input.pane_id_,
+                         .evidence_ = "host",
+                         .signal_   = pending.event_ == "PermissionRequest" ? "permission_request" : "permission_prompt",
+                         .matched_  = pending.tool_name_.value_or(pending.event_),
+                         .screen_   = std::nullopt};
+        return finish(outcome::blocked, "Claude is waiting for a permission");
+      }
+      if (state.stopped_) {
+        auto const& stop     = *state.stopped_;
+        _result.ended_at_    = std::format("{:%Y-%m-%dT%H:%M:%S}Z", stop.received_at_);
+        _result.ended_at_ms_ = ms(stop.received_at_);
+        _result.end_type_    = "stop";
+        _result.reply_       = stop.last_message_;
+        if (stop.last_message_) {
+          _result.reply_sha256_ = sha256(*stop.last_message_);
+        }
+        _result.kind_ = stop.background_tasks_.value_or(0) > 0 ? "pre-yield" : "run-idle";
+        for (auto const& child : state.subagents_stopped_) {
+          if (child.received_at_ <= stop.received_at_) {
+            _result.subagents_.push_back(child_record{.thread_id_          = child.agent_id_.value_or(""),
+                                                      .parent_             = _input.thread_id_,
+                                                      .running_            = false,
+                                                      .last_started_at_ms_ = std::nullopt});
+          }
+        }
+        if (auto const turn = transcript_turn(submit->received_at_)) {
+          for (auto const& name : turn->tool_uses_) {
+            _result.tool_calls_.push_back(call_record{.name_ = name, .kind_ = "tool_use", .call_id_ = {}, .timestamp_ = {}});
+          }
+        }
+        // Background tasks don't block a wait; the same watching as a running turn applies to everything after.
+        static_cast<void>(_watcher.check());
+        return finish(outcome::ok);
+      }
+    }
+    auto const watched = _watcher.check();
+    if (watched.error_) {
+      return finish(outcome::driver_error, std::format("cannot watch the chat: {}", describe(*watched.error_)));
+    }
+    if (watched.blocked_) {
+      _result.blocked_ = watched.blocked_;
+      return finish(outcome::blocked, "an approval or question is showing");
+    }
+    auto const timeout = _input.timeout_ms_ ? milliseconds{*_input.timeout_ms_} : _services->timing_.turn_timeout_;
+    if (at - _began >= timeout) {
+      return finish(outcome::driver_error, std::format("turn {} {} after {} s", _input.turn_id_,
+                                                       submit == events.end() ? "never appeared" : "didn't end",
+                                                       std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
+    }
+    return step{.done_ = std::nullopt, .wait_ = _services->timing_.poll_};
+  }
+};
+
 } // namespace
 
 auto start_await_turn(request call, services& with) -> std::unique_ptr<operation> {
@@ -254,6 +384,9 @@ auto start_await_turn(request call, services& with) -> std::unique_ptr<operation
   }
   if (input->pane_id_.empty() || input->thread_id_.empty() || input->turn_id_.empty()) {
     return std::make_unique<refused>("prompter.await_turn input: pane_id, thread_id and turn_id are required");
+  }
+  if (input->claude_) {
+    return std::make_unique<claude_await_operation>(std::move(*input), with);
   }
   return std::make_unique<await_operation>(std::move(*input), with);
 }

@@ -155,6 +155,10 @@ auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<h
   result.prompt_id_             = text_of(*event, "prompt_id");
   result.last_message_          = text_of(*event, "last_assistant_message");
   result.agent_transcript_path_ = text_of(*event, "agent_transcript_path");
+  result.model_                 = text_of(*event, "model");
+  if (auto const* tasks = member(*event, "background_tasks"); tasks != nullptr && tasks->is_array()) {
+    result.background_tasks_ = tasks->get_array().size();
+  }
   // The prompt is the driver's own text, or a person's: only its digest is kept.
   result.prompt_sha256_ = text_of(*event, "prompt").transform([](std::string const& prompt) {
     return centurion::engine::crypto::sha256_hex(prompt);

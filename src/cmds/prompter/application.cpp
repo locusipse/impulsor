@@ -44,6 +44,8 @@ namespace engine = centurion::engine::store;
 
 constexpr auto database_option = std::string_view{"database"};
 
+auto quote_argument(std::string_view text) -> std::string;
+
 auto read_file(std::filesystem::path const& path) -> std::expected<std::string, std::string> {
   auto file = std::ifstream(path, std::ios::binary);
   if (!file) {
@@ -170,12 +172,17 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
   if (!terminal) {
     return fail(io, store::outcome::driver_error, terminal.error());
   }
-  auto guard      = backend::owned{**terminal};
-  auto sessions   = host::codex::session_index(env.sessions_, env.sessions_max_age_);
-  auto with       = activities::services{};
-  with.terminal_  = &guard;
-  with.sessions_  = &sessions;
-  with.timing_    = env.timing_;
+  auto guard     = backend::owned{**terminal};
+  auto sessions  = host::codex::session_index(env.sessions_, env.sessions_max_age_);
+  auto with      = activities::services{};
+  with.terminal_ = &guard;
+  with.sessions_ = &sessions;
+  with.timing_   = env.timing_;
+  // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary (design 3.4).
+  with.claude_dir_ = database.parent_path() / "claude";
+  if (auto const self = env.executable_ ? env.executable_() : std::nullopt) {
+    with.claude_hook_command_ = std::format("{} claude-hook", quote_argument(self->string()));
+  }
   with.bind_chat_ = [&tables](activities::launched_chat const& chat) -> std::expected<void, std::string> {
     auto bound = tables->bind_chat(
         store::chat_binding{.run_id_       = chat.run_id_,

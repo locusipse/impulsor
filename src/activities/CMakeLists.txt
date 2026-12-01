@@ -8,6 +8,7 @@ herdr_prompter_add_module(activities
   DEPS
     herdr_prompter::backend
     herdr_prompter::host_codex
+    herdr_prompter::host_claude
     centurion_engine::activity
     centurion_engine::async
     centurion_engine::extension

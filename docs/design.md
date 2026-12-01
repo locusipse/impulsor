@@ -298,8 +298,36 @@ carry. Not verified yet.
   fixture must be trusted beforehand. Hooks passed through `--settings`
   are documented only indirectly, so the settings belong in the fixture's
   `.claude/settings.json`.
-- **Not built yet.** The activities still drive Codex only: a `host.kind`
-  of `claude` for launch, send and await_turn, and `pane.report_agent`.
+- **Claude chats in the activities.** A scenario whose `host.kind` is
+  `claude` drives Claude Code chats:
+  - **`prompter.launch`** writes the chat's own hook settings file and
+    spool. They live in a `claude/` folder beside the database, never in
+    the fixture. It starts the launch command with `--settings <file>`, and
+    waits for herdr to report agent `claude` ready. It then binds the
+    session from the `SessionStart` hook, which must report the fixture as
+    its cwd. There is no `/status` step.
+  - **`prompter.send`** keeps the Codex window and idle rules; the host is
+    idle once the session's last hook was a `Stop`. A `PermissionRequest`,
+    or a `permission_prompt` notification, stops the send as `blocked` with
+    host evidence before anything is typed. The send is confirmed by the
+    `UserPromptSubmit` carrying the sent text's digest. The turn ID is
+    Claude's `prompt_id`, or else the session and the submit time.
+  - **`prompter.await_turn`** ends at the `Stop` after that submit, taking
+    the reply from `last_assistant_message`. The turn is `pre-yield` when
+    background tasks are still running at the `Stop`, `run-idle`
+    otherwise. Tool calls come from the transcript's turn, and subagents
+    from `SubagentStop`.
+  - **The library** carries the chat's spool and transcript from its
+    launch to its sends and waits.
+- **Not built yet for Claude:**
+  - isolation checks of the opening context;
+  - `quiesce`;
+  - an identity requirement;
+  - `pane.report_agent`.
+
+  None of this is checked against a live Claude Code yet. In particular,
+  it isn't known whether hooks from `--settings` fire in an interactive
+  session.
 
 **Approval detection**, in order of preference: a host signal, then herdr's
 `blocked` status, then exact overlay strings on the visible screen. A
