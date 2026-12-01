@@ -1,9 +1,18 @@
 /// @file
-/// @brief Assembles the `prompter` command tree.
+/// @brief Assembles the `prompter` command tree: `version`, `run`, `doctor` and `release` (design 3.11).
+///
+/// `run` builds a scenario's bundle source from the embedded library, starts it as an engine run with the prompter
+/// activities registered over the terminal backend, waits for it, records it in prompter's tables, and exits with
+/// its outcome's code (design 3.5). What the commands act on comes from an `environment`, so the tests drive them over
+/// the fake backend.
 export module prompter.cmd.prompter.application;
 
 import std;
 import centurion.engine.cli;
+import centurion.engine.store;
+import prompter.activities;
+import prompter.backend;
+import prompter.store;
 
 namespace prompter::cmd::prompter {
 
@@ -15,8 +24,43 @@ export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 /// @return `major.minor.patch`, from the top-level `project(VERSION)`.
 export auto version() -> std::string_view;
 
+/// What the commands act on.
+export struct environment {
+  /// Opens the terminal backend; herdr over its socket in production. The result may be shared between runs.
+  std::function<std::expected<std::shared_ptr<backend::terminal>, std::string>()> open_terminal_{};
+  /// The host's sessions folder (`~/.codex/sessions`).
+  std::filesystem::path sessions_{};
+  /// How far back the session index looks; nothing for every day folder.
+  std::optional<std::chrono::seconds> sessions_max_age_{std::chrono::hours{48}};
+  /// The activities' delays and bounds.
+  activities::timing timing_{};
+  /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
+  std::function<std::optional<std::string>(std::string_view)> variable_{};
+};
+
+/// The environment of the installed binary: herdr at `$HERDR_SOCKET_PATH` or `~/.config/herdr/herdr.sock`, and
+/// Codex's sessions under `$CODEX_HOME` or `~/.codex`.
+/// @return The environment.
+export auto production_environment() -> environment;
+
+/// How a run ended, from its engine record (design 3.5).
+/// @param run The engine run, once settled.
+/// @return The outcome and its reason.
+export auto run_outcome(centurion::engine::store::workflow_run const& run) -> std::pair<store::outcome, std::string>;
+
+/// Fills `${NAME}` placeholders in a configuration from @p values, then from @p variable.
+/// @param text The configuration.
+/// @param values Values given on the command line.
+/// @param variable Environment lookup.
+/// @return The text, or the first name that has no value.
+export auto fill_placeholders(std::string_view text, std::map<std::string, std::string, std::less<>> const& values,
+                              std::function<std::optional<std::string>(std::string_view)> const& variable)
+    -> std::expected<std::string, std::string>;
+
 /// Builds the application.
+/// @param env What the commands act on.
 /// @return The application, or the first registration failure.
-export auto make_application() -> std::expected<centurion::engine::cli::application, std::string>;
+export auto make_application(environment env = production_environment())
+    -> std::expected<centurion::engine::cli::application, std::string>;
 
 } // namespace prompter::cmd::prompter

@@ -16,6 +16,7 @@ like centurion-engine.
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
 | The scenario library and bundle builder; writing scenarios | [lua/prompter.lua](lua/prompter.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
+| The `prompter` commands (run, doctor, release) and prompter's own tables | [src/cmds/prompter/application.cppm](src/cmds/prompter/application.cppm), [src/store/store.cppm](src/store/store.cppm), [design 3.11](docs/design.md#311-cli) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
