@@ -70,6 +70,13 @@ the installed plugin off; teardown undoes exactly that, back to the
 settings file's original bytes. A run that stops leaves its chats open for
 you; run the teardown once you've looked.
 
+`scenarios/claude-probe` is a short campaign for Claude Code. It opens one
+chat in a small fixture trusted in `~/.claude.json`, and checks the records
+impulsor reads for Claude: identity, the opening context of the chat and of
+one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
+`_SNAPSHOT`, `_LISTING`, `_ARCHIVE` and `_VERSION` (the expected
+`claude --version`).
+
 ## Planned features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.
@@ -94,6 +101,7 @@ you; run the teardown once you've looked.
 - [`docs/prior-art.md`](docs/prior-art.md): what exists already and how drivers compare
 - [`docs/engine.md`](docs/engine.md): the engine submodule; clone with `--recurse-submodules`
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
+- [`scenarios/claude-probe/`](scenarios/claude-probe/): a live check of the Claude Code host
 
 ## Name
 
