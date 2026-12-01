@@ -57,6 +57,14 @@ constexpr auto stop_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["outcome","reason"],"properties":{)"
                      R"("outcome":{"enum":["blocked","driver_error","needs_session"]},"reason":{"type":"string"},"detail":{}}})"};
 
+constexpr auto precondition_input = std::string_view{
+    R"({"type":"object","additionalProperties":false,"required":["campaign","scenario","outcome"],"properties":{)"
+    R"("campaign":{"type":"string"},"scenario":{"type":"string","minLength":1},"outcome":{"type":"string","minLength":1}}})"};
+constexpr auto await_quiet_input =
+    std::string_view{R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id"],"properties":{)"
+                     R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
+                     R"("scope":{"type":"array","items":{"type":"string"}},"timeout_ms":{"type":"integer","minimum":1}}})"};
+
 // Every result names its outcome; the members beyond that are each activity's own (docs/design.md 3.2).
 constexpr auto any_result =
     std::string_view{R"({"type":"object","required":["outcome"],"properties":{"outcome":{"enum":["ok","blocked","missed_window",)"
@@ -100,6 +108,10 @@ auto to_string(kind which) noexcept -> std::string_view {
     return "decide";
   case kind::stop:
     return "stop";
+  case kind::precondition:
+    return "precondition";
+  case kind::await_quiet:
+    return "await_quiet";
   }
   return "unknown";
 }
@@ -122,6 +134,10 @@ auto input_schema(kind which) noexcept -> std::string_view {
     return decide_input;
   case kind::stop:
     return stop_input;
+  case kind::precondition:
+    return precondition_input;
+  case kind::await_quiet:
+    return await_quiet_input;
   }
   return {};
 }
@@ -152,8 +168,13 @@ auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor
     break;
   case kind::decide:
   case kind::stop:
-    // Pure bookkeeping in the history: nothing outside the engine is touched.
+  case kind::precondition:
+    // Bookkeeping in the history, and a read of prompter's own records: nothing outside is touched.
     needs.clear();
+    break;
+  case kind::await_quiet:
+    // Observation only, like await_turn.
+    needs.emplace_back(host_capability);
     break;
   }
   return centurion::engine::extension::activity_descriptor{

@@ -40,16 +40,19 @@ export inline constexpr std::string_view host_capability = "prompter.host.codex"
 
 /// The activities.
 export enum class kind : std::uint8_t {
-  launch,     ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
-  send,       ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
-  await_turn, ///< Waits for one turn to end and classifies it (R1).
-  capture,    ///< Reads the screen, the agent status and the processes of a chat.
-  decide,     ///< Records a reply-driven decision and its deciding values in the history (R5). Touches nothing.
-  stop,       ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
+  launch,       ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
+  send,         ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
+  await_turn,   ///< Waits for one turn to end and classifies it (R1).
+  capture,      ///< Reads the screen, the agent status and the processes of a chat.
+  decide,       ///< Records a reply-driven decision and its deciding values in the history (R5). Touches nothing.
+  stop,         ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
+  precondition, ///< Checks that the latest run of another scenario in the campaign ended as required (R22).
+  await_quiet,  ///< Waits until no subagent in a chat's scope is running (R23).
 };
 
 /// Every activity, in registration order.
-export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn, kind::capture, kind::decide, kind::stop};
+export inline constexpr std::array all_kinds{kind::launch, kind::send, kind::await_turn,   kind::capture,
+                                             kind::decide, kind::stop, kind::precondition, kind::await_quiet};
 
 /// Returns an activity's name within the namespace, such as `await_turn`.
 /// @param which The activity.
@@ -107,6 +110,23 @@ export struct timing {
   std::uint32_t             status_lines_{200};                         ///< Launch: scrollback lines read for `/status`.
 };
 
+/// A chat a launch bound to its run, for the run's records (design 3.8).
+export struct launched_chat {
+  std::string                           run_id_;       ///< The run.
+  std::string                           chat_;         ///< Its label.
+  std::string                           workspace_id_; ///< Its workspace.
+  std::string                           pane_id_;      ///< Its pane.
+  std::optional<std::int64_t>           pid_{};        ///< The agent's process.
+  std::optional<std::string>            thread_id_{};  ///< Its host thread.
+  std::chrono::system_clock::time_point launched_at_;  ///< When it was started.
+};
+
+/// The latest run of a scenario, as a precondition sees it.
+export struct earlier_run {
+  std::string                run_id_;    ///< The run.
+  std::optional<std::string> outcome_{}; ///< How it ended (`completed`, `needs_session`, ...), or nothing while it runs.
+};
+
 /// What the activities act on. The handlers of one process share it, and the engine adapter runs them all on one
 /// executor thread, so none of it needs locking.
 export struct services {
@@ -115,6 +135,12 @@ export struct services {
   std::function<std::chrono::system_clock::time_point()> now_{[] { return std::chrono::system_clock::now(); }}; ///< The clock.
   timing                                                 timing_{};              ///< Delays and bounds.
   std::string                                            backend_name_{"herdr"}; ///< Recorded with each launch.
+  /// Records each chat a launch binds; none in unit tests.
+  std::function<std::expected<void, std::string>(launched_chat const&)> bind_chat_{};
+  /// Finds the latest run of a scenario in a campaign, other than the asking run (R22).
+  std::function<std::expected<std::optional<earlier_run>, std::string>(std::string_view campaign, std::string_view scenario,
+                                                                       std::string_view excluding)>
+      latest_run_{};
   /// Each run's workspace, created at its first launch. Held in memory until the prompter tables arrive (G6).
   std::map<std::string, std::string, std::less<>> workspaces_{};
   /// Where a send records its intent and outcome as effect evidence; none in unit tests.
@@ -253,6 +279,8 @@ auto start_await_turn(request call, services& with) -> std::unique_ptr<operation
 auto start_capture(request call, services& with) -> std::unique_ptr<operation>;
 auto start_decide(request call) -> std::unique_ptr<operation>;
 auto start_stop(request call) -> std::unique_ptr<operation>;
+auto start_precondition(request call, services& with) -> std::unique_ptr<operation>;
+auto start_await_quiet(request call, services& with) -> std::unique_ptr<operation>;
 
 // An operation that fails at once, for input that didn't parse.
 class refused final : public operation {

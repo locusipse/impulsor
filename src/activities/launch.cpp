@@ -291,6 +291,21 @@ class launch_operation final : public operation {
       }
       return finish(outcome::needs_session, std::format("chat {}: precheck failed: {}", _input.label_, names));
     }
+    // The run's records keep the binding, so later runs of the campaign and a resume can find the chat (design 3.8).
+    if (_services->bind_chat_) {
+      auto const bound =
+          _services->bind_chat_(launched_chat{.run_id_       = _call.run_id_,
+                                              .chat_         = _input.label_,
+                                              .workspace_id_ = _result.workspace_id_.value_or(""),
+                                              .pane_id_      = *_result.pane_id_,
+                                              .pid_ = _result.pid_ ? std::optional<std::int64_t>{*_result.pid_} : std::nullopt,
+                                              .thread_id_   = _result.thread_id_,
+                                              .launched_at_ = _launched_at});
+      if (!bound) {
+        return finish(outcome::driver_error,
+                      std::format("chat {}: launched, but its binding wasn't recorded: {}", _input.label_, bound.error()));
+      }
+    }
     return finish(outcome::ok);
   }
 
