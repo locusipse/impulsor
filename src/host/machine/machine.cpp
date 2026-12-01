@@ -11,6 +11,7 @@ module;
 #include <signal.h>
 #include <unistd.h>
 #if defined(__APPLE__)
+#include <libproc.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #endif
@@ -142,8 +143,13 @@ auto list_processes() -> std::expected<std::vector<process>, std::string> {
   }
   table.resize(size / sizeof(kinfo_proc));
   for (auto const& entry : table) {
-    auto const pid = entry.kp_proc.p_pid;
-    result.push_back(process{.pid_ = pid, .ppid_ = entry.kp_eproc.e_ppid, .argv_ = arguments_of(pid)});
+    auto const pid   = entry.kp_proc.p_pid;
+    auto       found = process{.pid_ = pid, .ppid_ = entry.kp_eproc.e_ppid, .argv_ = arguments_of(pid)};
+    auto       paths = proc_vnodepathinfo{};
+    if (proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &paths, sizeof(paths)) == static_cast<int>(sizeof(paths))) {
+      found.cwd_ = std::filesystem::path(static_cast<char const*>(paths.pvi_cdir.vip_path));
+    }
+    result.push_back(std::move(found));
   }
 #else
   auto error = std::error_code{};
@@ -170,10 +176,30 @@ auto list_processes() -> std::expected<std::vector<process>, std::string> {
         }
       }
     }
+    if (auto const cwd = std::filesystem::read_symlink(entry.path() / "cwd", error); !error) {
+      found.cwd_ = cwd;
+    }
+    error.clear();
     result.push_back(std::move(found));
   }
 #endif
   return result;
+}
+
+auto within(std::filesystem::path const& path, std::filesystem::path const& folder) -> bool {
+  auto const inner = path.lexically_normal();
+  auto const outer = folder.lexically_normal();
+  auto       a     = inner.begin();
+  for (auto b = outer.begin(); b != outer.end(); ++b) {
+    if (b->empty() && std::next(b) == outer.end()) {
+      break; // a trailing separator
+    }
+    if (a == inner.end() || *a != *b) {
+      return false;
+    }
+    ++a;
+  }
+  return true;
 }
 
 auto alive(std::int64_t pid) -> bool {

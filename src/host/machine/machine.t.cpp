@@ -66,8 +66,18 @@ TEST_CASE("the process table lists this process with its parent and arguments", 
   REQUIRE_FALSE(self->argv_.empty());
   CHECK(self->argv_.front().contains("host_machine_tests"));
   CHECK(self->ppid_ > 0);
+  REQUIRE(self->cwd_.has_value());
+  CHECK(std::filesystem::equivalent(*self->cwd_, std::filesystem::current_path()));
   CHECK(machine::alive(self->pid_));
   CHECK_FALSE(machine::alive(0));
+}
+
+TEST_CASE("a path is within a folder only on whole components", "[machine]") {
+  CHECK(machine::within("/tmp/fixture", "/tmp/fixture"));
+  CHECK(machine::within("/tmp/fixture/home/x", "/tmp/fixture/"));
+  CHECK(machine::within("/tmp/fixture/a/../b", "/tmp/fixture"));
+  CHECK_FALSE(machine::within("/tmp/fixture2", "/tmp/fixture"));
+  CHECK_FALSE(machine::within("/tmp", "/tmp/fixture"));
 }
 
 TEST_CASE("a Codex trust entry is added before the first other table, and removed whole", "[machine][codex]") {

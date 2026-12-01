@@ -118,6 +118,11 @@ public:
   /// @return The runs, or the store's error.
   [[nodiscard]] auto runs(std::size_t limit) const -> std::expected<std::vector<run_record>, error>;
 
+  /// Returns every run of a campaign, oldest first.
+  /// @param campaign The campaign.
+  /// @return Its runs, or the store's error.
+  [[nodiscard]] auto campaign_runs(std::string_view campaign) const -> std::expected<std::vector<run_record>, error>;
+
   /// Binds a chat to its run.
   /// @param binding The chat.
   /// @return Nothing, or the store's error (`conflict` if the run already has that chat).
