@@ -123,7 +123,7 @@ on anything unexpected.
 | Function | Effect |
 |---|---|
 | `fixture_restore(opts?)` | `impulsor.fixture` (key `fixture.restore`): copies `opts.snapshot` (default `fixture.snapshot`) to the fixture, which must not exist, and checks the copy against the snapshot and `opts.listing` (default `fixture.listing`, if set). |
-| `fixture_archive(to?)` | `impulsor.fixture` (key `fixture.archive`): moves the fixture to `to` (default `fixture.archive`), which must not exist. Stops while any process works inside the fixture. |
+| `fixture_archive(to?)` | `impulsor.fixture` (key `fixture.archive`): moves the fixture to `to` (default `fixture.archive`), which must not exist. Stops while an agent, or a process descended from one, works inside the fixture; other processes there (a shared daemon's helpers) are recorded in `helpers_inside`. |
 | `trust(host, value)` | `impulsor.host_config` (key `trust.<host>.on` or `.off`): trusts the fixture in `codex`'s or `claude`'s settings, or stops trusting it. The settings file's original is copied aside before the campaign first changes it. |
 | `plugin(name, enabled)` | `impulsor.host_config` (key `plugin.<name>.on` or `.off`): switches a Codex plugin, such as `plugin("planar@planar", false)`. |
 | `restore_settings(host)` | `impulsor.host_config` (key `restore.<host>`): puts the fixture's trust and every Codex plugin switch back as they were before the campaign's first change. |

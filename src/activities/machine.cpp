@@ -41,7 +41,8 @@ struct fixture_result {
   std::optional<std::uint64_t> listed_{};
   std::vector<std::string>     problems_;
   std::optional<std::string>   archived_to_{};
-  std::vector<std::int64_t>    processes_inside_;
+  std::vector<std::int64_t>    processes_inside_; ///< Agents in the fixture, and their descendants: these block an archive.
+  std::vector<std::string>     helpers_inside_;   ///< Other processes in the fixture, as `<pid> <command>`: recorded only.
 };
 
 struct host_config_input {
@@ -133,8 +134,16 @@ auto read_text(std::filesystem::path const& file) -> std::optional<std::string> 
   return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-// The processes whose working directory is inside @p folder.
-auto inside(services const& with, std::filesystem::path const& folder) -> std::expected<std::vector<std::int64_t>, std::string> {
+// The processes working inside @p folder, split in two. An agent (`codex` or `claude` by argv[0]) working there, or
+// a process descended from one, blocks an archive: its chat would lose its folder. Anything else there was started
+// on the chats' behalf by a process outside the fixture, such as the shared Codex app-server's tool helpers, which
+// outlive the chats; it is recorded and doesn't block. Moving the folder keeps its working directory valid.
+struct fixture_occupants {
+  std::vector<std::int64_t> blocking_;
+  std::vector<std::string>  helpers_;
+};
+
+auto inside(services const& with, std::filesystem::path const& folder) -> std::expected<fixture_occupants, std::string> {
   if (!with.processes_) {
     return std::unexpected(std::string{"this process can't read the process table"});
   }
@@ -142,10 +151,35 @@ auto inside(services const& with, std::filesystem::path const& folder) -> std::e
   if (!table) {
     return std::unexpected(table.error());
   }
-  auto result = std::vector<std::int64_t>{};
+  auto by_pid = std::map<std::int64_t, machine::process const*>{};
   for (auto const& entry : *table) {
-    if (entry.cwd_ && machine::within(*entry.cwd_, folder)) {
-      result.push_back(entry.pid_);
+    by_pid.emplace(entry.pid_, &entry);
+  }
+  auto const in_folder = [&](machine::process const& entry) { return entry.cwd_ && machine::within(*entry.cwd_, folder); };
+  auto const agent     = [](machine::process const& entry) {
+    if (entry.argv_.empty()) {
+      return false;
+    }
+    auto const name = std::filesystem::path(entry.argv_.front()).filename();
+    return name == "codex" || name == "claude";
+  };
+  auto result = fixture_occupants{};
+  for (auto const& entry : *table) {
+    if (!in_folder(entry)) {
+      continue;
+    }
+    auto blocks = agent(entry);
+    // An ancestor that is an agent working in the fixture: its chat's own work.
+    auto seen = std::set<std::int64_t>{entry.pid_};
+    for (auto parent = by_pid.find(entry.ppid_); !blocks && parent != by_pid.end() && seen.insert(parent->first).second;
+         parent      = by_pid.find(parent->second->ppid_)) {
+      blocks = agent(*parent->second) && in_folder(*parent->second);
+    }
+    if (blocks) {
+      result.blocking_.push_back(entry.pid_);
+    } else {
+      auto command = entry.argv_.empty() ? std::string{"?"} : entry.argv_.front();
+      result.helpers_.push_back(std::format("{} {}", entry.pid_, command));
     }
   }
   return result;
@@ -217,10 +251,12 @@ class fixture_operation final : public operation {
     if (!busy) {
       return finish(result, outcome::driver_error, busy.error());
     }
-    if (!busy->empty()) {
-      result.processes_inside_ = *busy;
-      return finish(result, outcome::needs_session,
-                    std::format("{} process(es) still work in the fixture; release the campaign first", busy->size()));
+    result.helpers_inside_ = busy->helpers_;
+    if (!busy->blocking_.empty()) {
+      result.processes_inside_ = busy->blocking_;
+      return finish(
+          result, outcome::needs_session,
+          std::format("{} agent process(es) still work in the fixture; release the campaign first", busy->blocking_.size()));
     }
     std::filesystem::create_directories(target.parent_path(), error);
     error.clear();
