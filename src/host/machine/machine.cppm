@@ -15,10 +15,12 @@ namespace impulsor::host::machine {
 
 /// One process in the table.
 export struct process {
-  std::int64_t                         pid_{};  ///< Its ID.
-  std::int64_t                         ppid_{}; ///< Its parent's.
-  std::vector<std::string>             argv_;   ///< Its arguments; empty when the table doesn't show them (another user's).
-  std::optional<std::filesystem::path> cwd_{};  ///< Its working directory, when the table shows it.
+  std::int64_t             pid_{};  ///< Its ID.
+  std::int64_t             ppid_{}; ///< Its parent's.
+  std::vector<std::string> argv_;   ///< Its arguments, empty ones included; none when the table doesn't show them (a zombie).
+  /// Its working directory, when the table shows it. After a rename it is the new path; after the folder is removed,
+  /// the path it had (Linux's " (deleted)" marker is dropped), so a process left in a removed fixture is still within it.
+  std::optional<std::filesystem::path> cwd_{};
 };
 
 /// Whether @p path is @p folder or inside it, compared lexically after normalizing both.
@@ -27,7 +29,8 @@ export struct process {
 /// @return Whether it is within.
 export auto within(std::filesystem::path const& path, std::filesystem::path const& folder) -> bool;
 
-/// Reads the process table: this user's processes, with their arguments.
+/// Reads the process table: this user's processes, with their arguments, from sysctl and libproc on macOS and
+/// /proc on Linux. A process that ends while the table is read may be left out.
 /// @return The processes, or why the table can't be read.
 export auto list_processes() -> std::expected<std::vector<process>, std::string>;
 

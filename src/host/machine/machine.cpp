@@ -14,6 +14,8 @@ module;
 #include <libproc.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
+#else
+#include <sys/stat.h>
 #endif
 
 module impulsor.host.machine;
@@ -66,6 +68,35 @@ auto read_text(std::filesystem::path const& file) -> std::optional<std::string> 
   }
   return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
+
+#if !defined(__APPLE__)
+// argv from /proc/<pid>/cmdline: each argument ends in a NUL, so an empty one is two NULs in a row. Empty for a
+// kernel thread or a zombie.
+auto arguments_of(std::filesystem::path const& folder) -> std::vector<std::string> {
+  auto const cmdline = read_text(folder / "cmdline");
+  auto       result  = std::vector<std::string>{};
+  if (!cmdline || cmdline->empty()) {
+    return result;
+  }
+  auto const text = std::string_view(*cmdline);
+  for (auto const part : std::views::split(text.ends_with('\0') ? text.substr(0, text.size() - 1) : text, '\0')) {
+    result.emplace_back(part.begin(), part.end());
+  }
+  return result;
+}
+
+// /proc shows a removed working directory as "<path> (deleted)"; give the path it had, as macOS does. A folder that
+// really has that name still exists, so it keeps it.
+auto without_deleted(std::filesystem::path const& cwd) -> std::filesystem::path {
+  constexpr auto marker = std::string_view{" (deleted)"};
+  auto const&    text   = cwd.native();
+  auto           error  = std::error_code{};
+  if (!text.ends_with(marker) || std::filesystem::exists(cwd, error)) {
+    return cwd;
+  }
+  return {text.substr(0, text.size() - marker.size())};
+}
+#endif
 
 // One TOML table header line: `[name]` or `[a."b"]`, nothing else on the line but a comment.
 auto header_name(std::string_view line) -> std::optional<std::string_view> {
@@ -159,25 +190,26 @@ auto list_processes() -> std::expected<std::vector<process>, std::string> {
     if (std::from_chars(name.data(), name.data() + name.size(), pid).ec != std::errc{}) {
       continue;
     }
-    auto found = process{.pid_ = pid};
-    if (auto const stat = read_text(entry.path() / "stat")) {
-      // pid (comm) state ppid ...: the command may hold spaces and parentheses, so read after the last ')'.
-      auto const close = stat->rfind(')');
-      if (close != std::string::npos) {
-        auto fields = std::istringstream(stat->substr(close + 1));
-        auto state  = std::string{};
-        fields >> state >> found.ppid_;
-      }
+    // This user's, as KERN_PROC_UID gives on macOS; one that has ended since is skipped.
+    struct stat owner{};
+    if (::stat(entry.path().c_str(), &owner) != 0 || owner.st_uid != ::getuid()) {
+      continue;
     }
-    if (auto const cmdline = read_text(entry.path() / "cmdline")) {
-      for (auto const part : std::views::split(*cmdline, '\0')) {
-        if (!std::ranges::empty(part)) {
-          found.argv_.emplace_back(part.begin(), part.end());
-        }
-      }
+    auto const fields_text = read_text(entry.path() / "stat");
+    if (!fields_text) {
+      continue;
     }
+    auto found = process{};
+    found.pid_ = pid;
+    // pid (comm) state ppid ...: the command may hold spaces and parentheses, so read after the last ')'.
+    if (auto const close = fields_text->rfind(')'); close != std::string::npos) {
+      auto fields = std::istringstream(fields_text->substr(close + 1));
+      auto state  = std::string{};
+      fields >> state >> found.ppid_;
+    }
+    found.argv_ = arguments_of(entry.path());
     if (auto const cwd = std::filesystem::read_symlink(entry.path() / "cwd", error); !error) {
-      found.cwd_ = cwd;
+      found.cwd_ = without_deleted(cwd);
     }
     error.clear();
     result.push_back(std::move(found));

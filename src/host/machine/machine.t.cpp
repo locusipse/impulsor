@@ -2,6 +2,11 @@
 // and fixture snapshots.
 #include <catch2/catch_test_macros.hpp>
 #include <unistd.h>
+#if defined(__linux__)
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#endif
 
 import impulsor.host.machine;
 import std;
@@ -55,6 +60,78 @@ enabled = true
 x = 1
 )";
 
+#if defined(__linux__)
+// A child of this test: `/bin/sh -c 'read -r line' impulsor-machine-test ""` in @p cwd, blocked reading its stdin
+// from a pipe this side holds. Closing the pipe ends it, and the destructor reaps it, so no signal is ever sent.
+class child {
+  pid_t _pid{-1};
+  int   _input{-1};
+
+public:
+  static constexpr auto argv = std::array<char const*, 5>{"/bin/sh", "-c", "read -r line", "impulsor-machine-test", ""};
+
+  explicit child(std::filesystem::path const& cwd) {
+    auto pipe_ends = std::array<int, 2>{};
+    REQUIRE(::pipe(pipe_ends.data()) == 0);
+    auto actions = posix_spawn_file_actions_t{};
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, pipe_ends[0], STDIN_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipe_ends[1]);
+    posix_spawn_file_actions_addchdir_np(&actions, cwd.c_str());
+    auto arguments = std::vector<char*>{};
+    for (auto const* argument : argv) {
+      arguments.push_back(const_cast<char*>(argument)); // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    }
+    arguments.push_back(nullptr);
+    auto const spawned = ::posix_spawn(&_pid, argv.front(), &actions, nullptr, arguments.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    ::close(pipe_ends[0]);
+    _input = pipe_ends[1];
+    REQUIRE(spawned == 0);
+  }
+  ~child() {
+    finish();
+  }
+  child(child const&)                    = delete;
+  auto operator=(child const&) -> child& = delete;
+  child(child&&)                         = delete;
+  auto operator=(child&&) -> child&      = delete;
+
+  [[nodiscard]] auto pid() const -> std::int64_t {
+    return _pid;
+  }
+
+  /// Ends the child by closing its stdin, and reaps it.
+  auto finish() -> void {
+    if (_input >= 0) {
+      ::close(_input);
+      _input = -1;
+    }
+    if (_pid > 0) {
+      auto status = 0;
+      while (::waitpid(_pid, &status, 0) < 0 && errno == EINTR) {
+      }
+      _pid = -1;
+    }
+  }
+
+  /// Its table entry, once it runs the shell (posix_spawn may return before the exec).
+  [[nodiscard]] auto entry() const -> std::optional<machine::process> {
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+      auto const table = machine::list_processes();
+      REQUIRE(table.has_value());
+      auto const found = std::ranges::find(*table, static_cast<std::int64_t>(_pid), &machine::process::pid_);
+      if (found != table->end() && !found->argv_.empty() && found->argv_.front() == argv.front()) {
+        return *found;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return std::nullopt;
+  }
+};
+#endif
+
 } // namespace
 
 TEST_CASE("the process table lists this process with its parent and arguments", "[machine][processes]") {
@@ -71,6 +148,74 @@ TEST_CASE("the process table lists this process with its parent and arguments", 
   CHECK(machine::alive(self->pid_));
   CHECK_FALSE(machine::alive(0));
 }
+
+#if defined(__linux__)
+TEST_CASE("on Linux, the process table shows a child's parent, arguments and working directory", "[machine][processes][linux]") {
+  auto const dir     = temp_dir{};
+  auto const folder  = std::filesystem::canonical(dir.path());
+  auto       spawned = child{folder};
+  auto const found   = spawned.entry();
+  REQUIRE(found.has_value());
+  CHECK(found->ppid_ == static_cast<std::int64_t>(::getpid()));
+  CHECK(found->argv_ == std::vector<std::string>(child::argv.begin(), child::argv.end())); // the empty one too
+  REQUIRE(found->cwd_.has_value());
+  CHECK(*found->cwd_ == folder);
+  CHECK(machine::within(*found->cwd_, folder));
+  CHECK_FALSE(machine::within(*found->cwd_, folder / "elsewhere"));
+  CHECK(machine::alive(spawned.pid()));
+
+  auto const pid = spawned.pid();
+  spawned.finish();
+  CHECK_FALSE(machine::alive(pid));
+  auto const after = machine::list_processes();
+  REQUIRE(after.has_value());
+  CHECK(std::ranges::find(*after, pid, &machine::process::pid_) == after->end());
+}
+
+TEST_CASE("on Linux, the process table holds only this user's processes, as on macOS", "[machine][processes][linux]") {
+  auto const table = machine::list_processes();
+  REQUIRE(table.has_value());
+  CHECK_FALSE(table->empty());
+  for (auto const& entry : *table) {
+    struct stat info{};
+    if (::stat(std::format("/proc/{}", entry.pid_).c_str(), &info) == 0) { // it may have ended since
+      INFO("pid " << entry.pid_);
+      CHECK(info.st_uid == ::getuid());
+    }
+  }
+}
+
+// A working directory follows a rename. One that was removed is shown where it was, without the " (deleted)" that
+// /proc adds, as macOS shows it: a process left in a removed fixture is still inside the fixture.
+TEST_CASE("on Linux, a renamed working directory shows its new path, and a removed one its last", "[machine][processes][linux]") {
+  auto const dir    = temp_dir{};
+  auto const folder = std::filesystem::canonical(dir.path());
+  std::filesystem::create_directory(folder / "held");
+  auto spawned = child{folder / "held"};
+  REQUIRE(spawned.entry().has_value());
+
+  std::filesystem::rename(folder / "held", folder / "moved");
+  auto const moved = spawned.entry();
+  REQUIRE(moved.has_value());
+  CHECK(moved->cwd_ == std::optional{folder / "moved"});
+
+  std::filesystem::remove(folder / "moved");
+  auto const removed = spawned.entry();
+  REQUIRE(removed.has_value());
+  CHECK(removed->cwd_ == std::optional{folder / "moved"});
+  CHECK(machine::within(removed->cwd_.value_or(""), folder));
+}
+
+TEST_CASE("on Linux, a directory whose name ends in \" (deleted)\" keeps it", "[machine][processes][linux]") {
+  auto const dir    = temp_dir{};
+  auto const folder = std::filesystem::canonical(dir.path()) / "kept (deleted)";
+  std::filesystem::create_directory(folder);
+  auto       spawned = child{folder};
+  auto const found   = spawned.entry();
+  REQUIRE(found.has_value());
+  CHECK(found->cwd_ == std::optional{folder});
+}
+#endif
 
 TEST_CASE("a path is within a folder only on whole components", "[machine]") {
   CHECK(machine::within("/tmp/fixture", "/tmp/fixture"));
