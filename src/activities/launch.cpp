@@ -13,6 +13,7 @@ module impulsor.activities;
 import :support;
 import impulsor.backend;
 import impulsor.host.claude;
+import impulsor.host.machine;
 import std;
 
 /// @cond internal
@@ -27,7 +28,15 @@ struct launch_input {
   std::string                 server_{"Local background server"};
   std::string                 permissions_{"Workspace (Ask for approval)"};
   std::optional<std::int64_t> ready_timeout_ms_;
-  bool                        grade_{true}; ///< False for a probe: its threads are excluded from grading (design 3.6).
+  bool                        grade_{true};       ///< False for a probe: its threads are excluded from grading (design 3.6).
+  bool                        only_registered_{}; ///< R13: no agent works in the fixture unless a run registered it.
+  bool                        no_children_{};     ///< The agent has no child processes once it is ready.
+  std::vector<std::string>    plugins_disabled_;  ///< R21: Codex plugins its settings must have switched off.
+};
+
+struct seen_process {
+  std::int64_t pid_{};
+  std::string  command_;
 };
 
 struct precheck_record {
@@ -40,6 +49,12 @@ struct precheck_record {
   bool                     thread_time_{}; ///< The thread was created between launch and ready.
   std::uint32_t            status_reads_{};
   std::vector<std::string> lines_;
+  // R13 and R21, when the scenario asks for them: what was read, so a grader sees the evidence, not only the verdict.
+  std::optional<std::vector<std::int64_t>>   registered_{};     ///< The registered chats' agent processes.
+  std::optional<std::vector<seen_process>>   fixture_agents_{}; ///< Agent processes working in the fixture.
+  std::optional<std::vector<std::int64_t>>   strays_{};         ///< Those no run registered.
+  std::optional<std::vector<seen_process>>   children_{};       ///< The agent's child processes.
+  std::optional<std::map<std::string, bool>> plugins_{};        ///< Each required plugin's `enabled`, if named.
 };
 
 struct backend_record {
@@ -80,6 +95,9 @@ struct launch_result {
 
 template <>
 struct glz::meta<impulsor::activities::launch_input> : impulsor::activities::underscore_keys<impulsor::activities::launch_input> {
+};
+template <>
+struct glz::meta<impulsor::activities::seen_process> : impulsor::activities::underscore_keys<impulsor::activities::seen_process> {
 };
 template <>
 struct glz::meta<impulsor::activities::precheck_record>
@@ -169,6 +187,114 @@ class launch_operation final : public operation {
     return std::nullopt;
   }
 
+  // Whether a process is this chat's kind of agent: by argv[0], since Claude Code titles its process with its version.
+  [[nodiscard]] auto agent_process(host::machine::process const& entry) const -> bool {
+    return !entry.argv_.empty() && std::filesystem::path(entry.argv_.front()).filename() == _input.agent_;
+  }
+
+  static auto command_of(host::machine::process const& entry) -> std::string {
+    auto text = std::string{};
+    for (auto const& part : entry.argv_) {
+      text += text.empty() ? part : " " + part;
+    }
+    return text;
+  }
+
+  // R21 and R13, before anything is created: the host's settings, and no agent in the fixture that no run registered.
+  auto check_environment() -> std::optional<step> {
+    if (!_input.plugins_disabled_.empty()) {
+      auto in = std::ifstream(_services->codex_config_, std::ios::binary);
+      if (_services->codex_config_.empty() || !in) {
+        return finish(outcome::driver_error,
+                      std::format("cannot read Codex's settings at {}", _services->codex_config_.string()));
+      }
+      auto const text    = std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      auto       plugins = std::map<std::string, bool>{};
+      auto       enabled = std::vector<std::string>{};
+      for (auto const& name : _input.plugins_disabled_) {
+        // A plugin the settings don't name isn't installed, so it can't load.
+        if (auto const value = host::machine::codex_plugin_enabled(text, name)) {
+          plugins.emplace(name, *value);
+          if (*value) {
+            enabled.push_back(name);
+          }
+        }
+      }
+      _result.precheck_.plugins_ = std::move(plugins);
+      if (!enabled.empty()) {
+        return finish(outcome::needs_session, std::format("chat {}: plugin {} is enabled in {}", _input.label_, enabled.front(),
+                                                          _services->codex_config_.string()));
+      }
+    }
+    if (_input.only_registered_) {
+      if (!_services->processes_ || !_services->all_registered_chats_) {
+        return finish(outcome::driver_error, "this process can't read the process table or the registered chats");
+      }
+      auto const table = _services->processes_();
+      if (!table) {
+        return finish(outcome::driver_error, std::format("cannot read the process table: {}", table.error()));
+      }
+      auto const chats = _services->all_registered_chats_();
+      if (!chats) {
+        return finish(outcome::driver_error, std::format("cannot read the registered chats: {}", chats.error()));
+      }
+      auto registered = std::vector<std::int64_t>{};
+      for (auto const& chat : *chats) {
+        if (chat.pid_) {
+          registered.push_back(*chat.pid_);
+        }
+      }
+      auto agents = std::vector<seen_process>{};
+      auto strays = std::vector<std::int64_t>{};
+      for (auto const& entry : *table) {
+        if (!agent_process(entry) || !entry.cwd_ || !host::machine::within(*entry.cwd_, _input.cwd_)) {
+          continue;
+        }
+        agents.push_back(seen_process{.pid_ = entry.pid_, .command_ = command_of(entry)});
+        if (std::ranges::find(registered, entry.pid_) == registered.end()) {
+          strays.push_back(entry.pid_);
+        }
+      }
+      _result.precheck_.registered_     = registered;
+      _result.precheck_.fixture_agents_ = std::move(agents);
+      _result.precheck_.strays_         = strays;
+      if (!strays.empty()) {
+        return finish(outcome::needs_session,
+                      std::format("chat {}: {} {} process(es) work in the fixture that no run registered, "
+                                  "such as pid {}",
+                                  _input.label_, strays.size(), _input.agent_, strays.front()));
+      }
+    }
+    return std::nullopt;
+  }
+
+  // The agent's children, once it is ready: a fresh agent has none.
+  auto check_children(std::int64_t pid) -> std::optional<step> {
+    if (!_input.no_children_) {
+      return std::nullopt;
+    }
+    if (!_services->processes_) {
+      return finish(outcome::driver_error, "this process can't read the process table");
+    }
+    auto const table = _services->processes_();
+    if (!table) {
+      return finish(outcome::driver_error, std::format("cannot read the process table: {}", table.error()));
+    }
+    auto children = std::vector<seen_process>{};
+    for (auto const& entry : *table) {
+      if (entry.ppid_ == pid) {
+        children.push_back(seen_process{.pid_ = entry.pid_, .command_ = command_of(entry)});
+      }
+    }
+    _result.precheck_.children_ = children;
+    if (!children.empty()) {
+      return finish(outcome::needs_session,
+                    std::format("chat {}: the {} process has {} child process(es), such as {:?}", _input.label_, _input.agent_,
+                                children.size(), children.front().command_));
+    }
+    return std::nullopt;
+  }
+
   auto open() -> step {
     auto& terminal = *_services->terminal_;
     auto  server   = terminal.ping();
@@ -177,6 +303,9 @@ class launch_operation final : public operation {
     }
     _result.backend_ =
         backend_record{.name_ = _services->backend_name_, .version_ = server->version_, .protocol_ = server->protocol_};
+    if (auto stop = check_environment()) {
+      return std::move(*stop);
+    }
 
     // Each run gets its own workspace (design 3.3); its first tab stays a plain shell, and each chat gets a tab.
     auto workspace = _services->workspaces_.find(_call.run_id_);
@@ -260,6 +389,9 @@ class launch_operation final : public operation {
     _result.process_cwd_   = agent.cwd_;
     _result.precheck_.cwd_ = agent.cwd_.has_value() && std::filesystem::path(*agent.cwd_).lexically_normal() ==
                                                            std::filesystem::path(_input.cwd_).lexically_normal();
+    if (auto stop = check_children(agent.pid_)) {
+      return std::move(*stop);
+    }
     if (claude()) {
       _phase = phase::claude_bind;
       return claude_bind();

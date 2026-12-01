@@ -3,10 +3,12 @@
 Status: draft v2, checked against the finished T-071 run 1, gate reviews 10
 to 14 and the operator brief through addendum 17. The validation report is
 kept privately with the Planar project
-(`scratch/planar-impulsor-validation.md`). With planar-impulsor built on
-centurion-engine, the observation requirements (R1 to R4, R6, R10 to R12, R18
-to R21) are implemented in the impulsor activities and host readers; R5, R14
-and R17 rely on the engine's history and replay.
+(`scratch/herdr-prompter-validation.md`, written under this project's former
+name). With planar-impulsor built on centurion-engine, the observation
+requirements (R1 to R4, R6, R10 to R12, R18 to R21) are implemented in the
+impulsor activities and host readers, and the campaign requirements (R13,
+R22, R23) in the activities and impulsor's tables; R5, R14 and R17 rely on
+the engine's history and replay.
 
 Each requirement gets at least one test. Where possible, tests run on
 **recorded host files** (real rollouts from prototype runs, reduced to their

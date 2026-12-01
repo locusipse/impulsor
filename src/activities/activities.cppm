@@ -177,6 +177,8 @@ export struct services {
   std::function<std::expected<std::vector<host::machine::process>, std::string>()> processes_{};
   /// The runs of a campaign, oldest first.
   std::function<std::expected<std::vector<earlier_run>, std::string>(std::string_view campaign)> campaign_runs_{};
+  /// Every chat still registered, in any run (R13).
+  std::function<std::expected<std::vector<launched_chat>, std::string>()> all_registered_chats_{};
   /// The chats a run launched that are still registered.
   std::function<std::expected<std::vector<launched_chat>, std::string>(std::string_view run_id)> registered_chats_{};
   /// Lets the ownership guard close a workspace an earlier run created, once its label was checked.

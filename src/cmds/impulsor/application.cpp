@@ -261,6 +261,23 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
     }
     return result;
   };
+  with.all_registered_chats_ = [&tables]() -> std::expected<std::vector<activities::launched_chat>, std::string> {
+    auto chats = tables->registered_chats();
+    if (!chats) {
+      return std::unexpected(std::string(chats.error().message()));
+    }
+    auto result = std::vector<activities::launched_chat>{};
+    for (auto const& chat : *chats) {
+      result.push_back(activities::launched_chat{.run_id_       = chat.run_id_,
+                                                 .chat_         = chat.chat_,
+                                                 .workspace_id_ = chat.workspace_id_,
+                                                 .pane_id_      = chat.pane_id_,
+                                                 .pid_          = chat.pid_,
+                                                 .thread_id_    = chat.thread_id_,
+                                                 .launched_at_  = chat.launched_at_});
+    }
+    return result;
+  };
   with.release_campaign_ = [&tables](std::string_view campaign) -> std::expected<std::size_t, std::string> {
     auto released = tables->release_campaign(campaign, now());
     if (!released) {

@@ -188,6 +188,21 @@ function chat_methods:launch()
   if present(status.permissions) then
     input.permissions = status.permissions
   end
+  -- R13 and R21: no stray agent in the fixture, no children at launch, and the host's plugins switched off.
+  local process = present(cfg.precheck) and present(cfg.precheck.process) and cfg.precheck.process or {}
+  if process.only_registered == true then
+    input.only_registered = true
+  end
+  if process.no_children == true then
+    input.no_children = true
+  end
+  local host_config = present(cfg.precheck) and present(cfg.precheck.host_config) and cfg.precheck.host_config or {}
+  if present(host_config.plugins_disabled) and #host_config.plugins_disabled > 0 then
+    if input.agent == "claude" then
+      stop("driver_error", key .. ": precheck.host_config.plugins_disabled is for Codex; Claude Code's plugins aren't checked")
+    end
+    input.plugins_disabled = host_config.plugins_disabled
+  end
   local launched = checked(key, call(key, "launch", input))
   self.pane, self.thread, self.pid = launched.pane_id, launched.thread_id, launched.pid
   if launched.host == "claude" then
