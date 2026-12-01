@@ -364,5 +364,35 @@ auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>
   return turns;
 }
 
+auto input_box_showing(std::string_view screen) -> bool {
+  constexpr auto prompt  = std::string_view{"\u276f"};
+  constexpr auto rule    = std::string_view{"\u2500"};
+  auto const     is_rule = [&](std::string_view line) {
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\r')) {
+      line.remove_suffix(1);
+    }
+    if (line.empty()) {
+      return false;
+    }
+    for (; !line.empty(); line.remove_prefix(rule.size())) {
+      if (!line.starts_with(rule)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  auto previous = std::string_view{};
+  for (auto const piece : std::views::split(screen, '\n')) {
+    auto const line = std::string_view(piece.begin(), piece.end());
+    if (line.starts_with(prompt) && is_rule(previous)) {
+      return true;
+    }
+    if (line.find_first_not_of(" \r") != std::string_view::npos) {
+      previous = line;
+    }
+  }
+  return false;
+}
+
 } // namespace impulsor::host::claude
 /// @endcond

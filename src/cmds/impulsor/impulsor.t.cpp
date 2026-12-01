@@ -798,7 +798,8 @@ workflow.complete(json.encode({ outcome = "completed" }))
 )");
   auto sim = std::make_shared<simulated_claude>();
   sim->fake().script_agent("p2", "claude", {backend::agent_status::working, backend::agent_status::idle});
-  sim->fake().script_screens("p2", backend::read_source::visible, {"> "});
+  sim->fake().script_screens("p2", backend::read_source::visible,
+                             {"\u2500\u2500\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\u2500\u2500\n"});
   sim->fake().script_processes(backend::processes{
       .pane_id_    = "p2",
       .shell_pid_  = 100,

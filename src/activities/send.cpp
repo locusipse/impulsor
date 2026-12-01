@@ -510,13 +510,22 @@ class claude_send_operation final : public operation {
     }
     auto const backend_ready = _status && backend::ready(_status->status_);
     auto const ready         = backend_ready || host_idle();
-    auto const at            = now();
+    // Typed text reaches Claude only through its input box: a dialog of Claude Code's own can replace the box while
+    // the chat is idle, and keys typed into it would answer it (R7).
+    auto const screen = _watcher.last_screen();
+    auto const box    = screen && host::claude::input_box_showing(*screen);
+    auto const at     = now();
     if (at > _deadline) {
+      if (ready && !box) {
+        _result.blocked_ = blocked_info{
+            .pane_id_ = _input.pane_id_, .evidence_ = "screen", .signal_ = "dialog", .matched_ = std::nullopt, .screen_ = screen};
+        return finish(outcome::blocked, "Claude Code is showing something other than its input box; nothing was typed");
+      }
       return finish(outcome::missed_window,
                     std::format("the chat was {} when the window closed",
                                 _status ? backend::to_string(_status->status_) : std::string_view{"unknown"}));
     }
-    if (!ready) {
+    if (!ready || !box) {
       return wait(std::min(_services->timing_.poll_, std::chrono::ceil<milliseconds>(_deadline - at) + milliseconds{1}));
     }
     if (!backend_ready && _status) {

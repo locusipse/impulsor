@@ -5,7 +5,7 @@
     "snapshot": "${CLAUDE_PROBE_SNAPSHOT}",
     "listing": "${CLAUDE_PROBE_LISTING}",
     "archive": "${CLAUDE_PROBE_ARCHIVE}",
-    "launch": "claude"
+    "launch": "claude --permission-mode default"
   },
   "host": {
     "kind": "claude",

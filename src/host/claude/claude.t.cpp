@@ -246,3 +246,26 @@ TEST_CASE("a subagent's own transcript is read on its own chain", "[claude][open
   CHECK_FALSE(context.lists("planar:run"));
   CHECK(context.records_before_ == 1U);
 }
+
+// Claude Code 2.1.334's screens, abridged: the input box between two rules, and its "Teach auto mode" dialog, which
+// replaced the box after the first turn of a live probe (2026-12-01).
+constexpr auto idle_screen   = std::string_view{"\u276f Reply with the word ready.\n\n\u23fa ready\n\n"
+                                                "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+                                                "\u276f \n"
+                                                "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n"
+                                                "  ? for shortcuts\n"};
+constexpr auto dialog_screen = std::string_view{"\u276f Reply with the word ready.\n\n\u23fa ready\n\n"
+                                                "\u2594\u2594\u2594\u2594\u2594\u2594\u2594\u2594\u2594\u2594\u2594\u2594\n"
+                                                "  Teach auto mode about your environment?\n\n"
+                                                "    How you use Claude here     Mixed\n"
+                                                "  \u276f Also scan shell history     on\n"
+                                                "    Continue\n\n"
+                                                "  \u2191/\u2193 to navigate \u00b7 Space to toggle \u00b7 Esc to cancel\n"};
+
+TEST_CASE("the input box shows only under a rule; a dialog replacing it doesn't count", "[claude][screen]") {
+  CHECK(claude::input_box_showing(idle_screen));
+  CHECK_FALSE(claude::input_box_showing(dialog_screen));
+  // A past prompt in the scrollback isn't the box.
+  CHECK_FALSE(claude::input_box_showing("\u276f Reply with the word ready.\n\n\u23fa ready\n"));
+  CHECK_FALSE(claude::input_box_showing(""));
+}

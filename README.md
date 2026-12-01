@@ -75,7 +75,8 @@ chat in a small fixture trusted in `~/.claude.json`, and checks the records
 impulsor reads for Claude: identity, the opening context of the chat and of
 one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
 `_SNAPSHOT`, `_LISTING`, `_ARCHIVE` and `_VERSION` (the expected
-`claude --version`).
+`claude --version`). Its chat starts in the `default` permission mode, so
+auto mode's own first-use dialog doesn't take over the input box.
 
 ## Planned features
 

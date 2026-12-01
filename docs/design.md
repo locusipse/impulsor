@@ -368,6 +368,15 @@ Codex 0.172.0 records model-initiated **questions** in the rollout (a
 `question_pending` from the host. No rollout record for a pending
 **approval** has been seen yet (open question 1).
 
+A Claude send also types only while Claude Code's **input box** shows: a
+line starting with `❯` right under a rule of `─`. Claude Code can replace
+the box with a dialog of its own while the chat is idle; in a live probe
+(2026-12-01, 2.1.334) its "Teach auto mode about your environment?" menu
+appeared after the first turn, herdr said `done`, and the prompt was typed
+into the menu. Now the send waits for the box, and if the window closes
+with the chat idle but no box, it stops `blocked` with `evidence: screen`,
+`signal: dialog` and the screen. Nothing is typed into a dialog.
+
 **Backend and host disagree.** herdr reports `done`, not `idle`, after a
 turn, and once in fourteen turn ends it still reported `working` at the
 host's `task_complete`. For timing, the host wins; the disagreement is
