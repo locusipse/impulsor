@@ -26,6 +26,7 @@ struct launch_input {
   std::string                 server_{"Local background server"};
   std::string                 permissions_{"Workspace (Ask for approval)"};
   std::optional<std::int64_t> ready_timeout_ms_;
+  bool                        grade_{true}; ///< False for a probe: its threads are excluded from grading (design 3.6).
 };
 
 struct precheck_record {
@@ -50,6 +51,7 @@ struct launch_result {
   std::string                   outcome_;
   std::optional<std::string>    reason_;
   std::string                   label_;
+  bool                          grade_{true};
   std::optional<std::string>    workspace_id_;
   std::optional<std::string>    tab_id_;
   std::optional<std::string>    pane_id_;
@@ -313,6 +315,7 @@ public:
   launch_operation(launch_input input, request call, services& with)
       : _input(std::move(input)), _call(std::move(call)), _services(&with) {
     _result.label_   = _input.label_;
+    _result.grade_   = _input.grade_;
     _result.command_ = _input.command_;
     _result.cwd_     = _input.cwd_;
   }

@@ -312,6 +312,38 @@ envelope:
 - Account fields (`creator_account_id`, `creator_user_id`, the account lines
   of `/status`) are never recorded.
 
+**As built** (`prompter.evidence`, C5b): `prompter export <run> [--out F]`
+writes the JSONL. The header (`"kind": "header"`, format 1) names:
+- the scenario, campaign, outcome and engine failure;
+- the definition's name, version, source SHA-256 and engine version;
+- the library's SHA-256;
+- the engine release and the activity contract version;
+- the host identity from the first send;
+- the backend from the first launch;
+- the send method;
+- the excluded threads: those of chats launched with `grade = false`, and
+  their subagents and descendants as their turns saw them.
+
+Every engine event follows in the envelope. A prompter activity's
+completion or failure becomes one line:
+
+| Activity | `kind` | `author` |
+|---|---|---|
+| launch | `chat_launched` | `backend:herdr` |
+| send | `sent` | `backend:herdr` |
+| await_turn | `turn_ended` | `host:codex` |
+| await_quiet | `quiet` | `host:codex` |
+| capture | `captured` | `backend:herdr` |
+| precondition | `precondition` | `scenario` |
+| decide | `decision` | `scenario` |
+| stop | `stop` | `scenario` |
+
+Its `data` is the recorded input, result and error, and `refs` holds the
+scheduling event's `seq`. Other events are `author: engine` with their
+payload. Lines of an ungraded chat carry `"excluded": true`. Notes come
+last, with `seq: null`. Turn starts and ends aren't split out of the send
+and await results yet.
+
 ### 3.7 Operator notes
 
 `prompter note --run <id> [--ref <seq>] "text"` writes to a prompter-owned
@@ -319,6 +351,10 @@ table (G6) that the engine never reads, so notes can't affect control flow
 (R15). Writing a note needs the run token, which the operator holds and the
 driven panes never see. A `self-report` author is reserved for agents that
 narrate themselves later.
+
+**As built:** `prompter note <run> <text> [--ref SEQ] [--author operator|human]`
+writes to `prompter_notes`. The run token isn't built yet: anyone who can
+write the database file can add a note.
 
 ### 3.8 Parallel runs
 
@@ -403,8 +439,10 @@ commands added:
   hold runs by campaign and scenario with their outcomes, which
   `prompter.precondition` reads (R22). They also hold chat bindings, which
   `prompter.launch` writes, and fixture locks and notes.
-- **Not built yet:** `note`, `export`, `view`, and the engine's own
-  commands under `prompter`.
+- **`prompter note`** and **`prompter export`** (C5b): sections 3.6 and
+  3.7.
+- **Not built yet:** `view`, and the engine's own commands under
+  `prompter`.
 
 ### 3.12 Packaging
 
