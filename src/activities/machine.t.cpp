@@ -182,9 +182,21 @@ TEST_CASE("a fixture is archived only once no process works in it, and never ove
   CHECK(busy.get_object().at("processes_inside").get_array().size() == 1U);
   CHECK(std::filesystem::exists(stage.services.fixture_));
 
-  stage.table.clear();
+  // An agent's own child working there blocks too.
+  stage.table = {{.pid_ = 42, .ppid_ = 1, .argv_ = {"/opt/bin/codex"}, .cwd_ = stage.services.fixture_},
+                 {.pid_ = 43, .ppid_ = 42, .argv_ = {"bash", "-c", "make"}, .cwd_ = stage.services.fixture_ / "repos"}};
+  CHECK(stage.run(activities::kind::fixture, input).get_object().at("processes_inside").get_array().size() == 2U);
+
+  // A shared daemon outside the fixture runs tool helpers there that outlive the chats (live, 2026-12-01: Codex's
+  // app-server and its node_repl processes). They are recorded, and the fixture moves.
+  stage.table = {
+      {.pid_ = 500, .ppid_ = 1, .argv_ = {"/x/bin/codex", "app-server"}, .cwd_ = std::filesystem::path{"/Users/someone"}},
+      {.pid_ = 501, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services.fixture_},
+      {.pid_ = 502, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services.fixture_ / "home"}};
   auto const moved = stage.run(activities::kind::fixture, input);
   CHECK(text(moved, "outcome") == "ok");
+  REQUIRE(moved.get_object().at("helpers_inside").get_array().size() == 2U);
+  CHECK(moved.get_object().at("helpers_inside").get_array().front().get_string() == "501 /x/node_repl");
   CHECK(number(moved, "files") == 2.0);
   CHECK_FALSE(std::filesystem::exists(stage.services.fixture_));
   CHECK(read_text(stage.root / "archive/fixture/home/a.md") == "alpha\n");
