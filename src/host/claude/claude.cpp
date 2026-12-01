@@ -1,0 +1,314 @@
+/**
+ * @file
+ * @brief Implements the Claude Code reader: the line tail, hook events and the spool, the settings file, and turns
+ * from the transcript.
+ * @see prompter.host.claude
+ */
+module;
+
+#include <glaze/json.hpp>
+
+module prompter.host.claude;
+
+import centurion.engine.crypto;
+import std;
+
+/// @cond internal
+namespace prompter::host::claude {
+namespace {
+
+using node = glz::generic;
+
+auto member(node const& value, std::string_view name) -> node const* {
+  if (!value.is_object()) {
+    return nullptr;
+  }
+  auto const& members = value.get_object();
+  auto const  found   = members.find(name);
+  return found == members.end() ? nullptr : &found->second;
+}
+
+auto text_of(node const& value, std::string_view name) -> std::optional<std::string> {
+  auto const* found = member(value, name);
+  return found != nullptr && found->is_string() ? std::optional{found->get_string()} : std::nullopt;
+}
+
+auto boolean_of(node const& value, std::string_view name) -> std::optional<bool> {
+  auto const* found = member(value, name);
+  return found != nullptr && found->is_boolean() ? std::optional{found->get_boolean()} : std::nullopt;
+}
+
+auto quote(std::string_view text) -> std::string {
+  return glz::write_json(std::string(text)).value_or(std::string{R"("")"});
+}
+
+} // namespace
+
+auto parse_time(std::string_view text) -> std::optional<timestamp> {
+  // YYYY-MM-DDTHH:MM:SS[.fff...]Z
+  if (text.size() < 20U || text[4] != '-' || text[7] != '-' || text[10] != 'T' || text[13] != ':' || text[16] != ':' ||
+      text.back() != 'Z') {
+    return std::nullopt;
+  }
+  auto number = [&](std::size_t at, std::size_t width) -> std::optional<int> {
+    auto value = 0;
+    if (std::from_chars(text.data() + at, text.data() + at + width, value).ec != std::errc{}) {
+      return std::nullopt;
+    }
+    return value;
+  };
+  auto const year = number(0, 4), month = number(5, 2), day = number(8, 2), hour = number(11, 2), minute = number(14, 2),
+             second = number(17, 2);
+  if (!year || !month || !day || !hour || !minute || !second) {
+    return std::nullopt;
+  }
+  auto const date = std::chrono::year{*year} / std::chrono::month{static_cast<unsigned>(*month)} /
+                    std::chrono::day{static_cast<unsigned>(*day)};
+  if (!date.ok()) {
+    return std::nullopt;
+  }
+  auto millis = 0;
+  if (text[19] == '.') {
+    auto digits = text.substr(20, text.size() - 21);
+    if (digits.empty() || !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
+      return std::nullopt;
+    }
+    auto padded = std::string(digits.substr(0, 3));
+    padded.resize(3, '0');
+    std::from_chars(padded.data(), padded.data() + 3, millis);
+  } else if (text.size() != 20U) {
+    return std::nullopt;
+  }
+  return std::chrono::sys_days{date} + std::chrono::hours{*hour} + std::chrono::minutes{*minute} + std::chrono::seconds{*second} +
+         std::chrono::milliseconds{millis};
+}
+
+// ---- line_tail -----------------------------------------------------------------------------------------------------
+
+line_tail::line_tail(std::filesystem::path path) : _path(std::move(path)) {
+}
+
+auto line_tail::poll() -> poll_status {
+  if (_truncated) {
+    return poll_status::truncated;
+  }
+  auto       error = std::error_code{};
+  auto const size  = std::filesystem::file_size(_path, error);
+  if (error) {
+    return poll_status::missing;
+  }
+  if (size < _offset) {
+    _truncated = true;
+    return poll_status::truncated;
+  }
+  if (size == _offset) {
+    return poll_status::unchanged;
+  }
+  auto file = std::ifstream(_path, std::ios::binary);
+  if (!file) {
+    return poll_status::missing;
+  }
+  file.seekg(static_cast<std::streamoff>(_offset));
+  auto chunk = std::string(static_cast<std::size_t>(size - _offset), '\0');
+  file.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+  chunk.resize(static_cast<std::size_t>(file.gcount()));
+  _offset += chunk.size();
+  _pending += chunk;
+  auto added = false;
+  for (auto newline = _pending.find('\n'); newline != std::string::npos; newline = _pending.find('\n')) {
+    _lines.push_back(_pending.substr(0, newline));
+    _pending.erase(0, newline + 1);
+    added = true;
+  }
+  return added ? poll_status::advanced : poll_status::unchanged;
+}
+
+// ---- Hook events ---------------------------------------------------------------------------------------------------
+
+auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<hook_event> {
+  auto root = node{};
+  if (glz::read_json(root, text) || !root.is_object()) {
+    return std::nullopt;
+  }
+  auto const  received = text_of(root, "received_at").and_then([](std::string const& time) { return parse_time(time); });
+  auto const* event    = member(root, "event");
+  if (!received || event == nullptr) {
+    return std::nullopt;
+  }
+  auto name    = text_of(*event, "hook_event_name");
+  auto session = text_of(*event, "session_id");
+  if (!name || !session) {
+    return std::nullopt;
+  }
+  auto result =
+      hook_event{.line_ = line, .received_at_ = *received, .event_ = std::move(*name), .session_id_ = std::move(*session)};
+  result.transcript_path_       = text_of(*event, "transcript_path");
+  result.cwd_                   = text_of(*event, "cwd");
+  result.permission_mode_       = text_of(*event, "permission_mode");
+  result.source_                = text_of(*event, "source");
+  result.stop_hook_active_      = boolean_of(*event, "stop_hook_active");
+  result.agent_id_              = text_of(*event, "agent_id");
+  result.agent_type_            = text_of(*event, "agent_type");
+  result.tool_name_             = text_of(*event, "tool_name");
+  result.notification_type_     = text_of(*event, "notification_type");
+  result.reason_                = text_of(*event, "reason");
+  result.prompt_id_             = text_of(*event, "prompt_id");
+  result.last_message_          = text_of(*event, "last_assistant_message");
+  result.agent_transcript_path_ = text_of(*event, "agent_transcript_path");
+  // The prompt is the driver's own text, or a person's: only its digest is kept.
+  result.prompt_sha256_ = text_of(*event, "prompt").transform([](std::string const& prompt) {
+    return centurion::engine::crypto::sha256_hex(prompt);
+  });
+  return result;
+}
+
+auto spool_line(std::string_view stdin_json, timestamp received_at) -> std::expected<std::string, std::string> {
+  auto event = node{};
+  if (glz::read_json(event, stdin_json) || !event.is_object()) {
+    return std::unexpected(std::string{"the hook's input isn't a JSON object"});
+  }
+  if (!text_of(event, "hook_event_name") || !text_of(event, "session_id")) {
+    return std::unexpected(std::string{"the hook's input has no hook_event_name or session_id"});
+  }
+  auto compact = glz::write_json(event);
+  if (!compact) {
+    return std::unexpected(std::string{"the hook's input can't be written back"});
+  }
+  return std::format(R"({{"received_at":"{:%Y-%m-%dT%H:%M:%S}Z","event":{}}})", received_at, *compact);
+}
+
+auto settings_json(std::string_view command) -> std::string {
+  auto hooks = std::string{};
+  for (auto const event : hooked_events) {
+    hooks += hooks.empty() ? "" : ",";
+    hooks += std::format(R"({}:[{{"hooks":[{{"type":"command","command":{},"timeout":10}}]}}])", quote(event), quote(command));
+  }
+  return std::format(R"({{"hooks":{{{}}}}})", hooks);
+}
+
+spool::spool(std::filesystem::path path) : _tail(std::move(path)) {
+}
+
+auto spool::poll() -> poll_status {
+  auto const status = _tail.poll();
+  auto const lines  = _tail.lines();
+  for (; _parsed < lines.size(); ++_parsed) {
+    if (auto event = parse_hook_line(lines[_parsed], _parsed + 1)) {
+      _events.push_back(std::move(*event));
+    } else {
+      ++_bad;
+    }
+  }
+  return status;
+}
+
+auto observe_hooks(std::span<hook_event const> events, std::string_view session, timestamp since) -> hook_state {
+  auto state = hook_state{};
+  for (auto const& event : events) {
+    if (event.session_id_ != session || event.received_at_ < since) {
+      continue;
+    }
+    if (event.event_ == "UserPromptSubmit") {
+      if (!state.prompt_submitted_) {
+        state.prompt_submitted_ = event;
+      }
+      state.approval_pending_.reset();
+    } else if (event.event_ == "Stop") {
+      if (!state.stopped_) {
+        state.stopped_ = event;
+      }
+      state.approval_pending_.reset();
+    } else if (event.event_ == "PermissionRequest" ||
+               (event.event_ == "Notification" && event.notification_type_ == "permission_prompt")) {
+      state.approval_pending_ = event;
+    } else if (event.event_ == "SubagentStop") {
+      state.subagents_stopped_.push_back(event);
+    } else if (event.event_ == "SessionEnd") {
+      state.session_end_ = event;
+    }
+  }
+  return state;
+}
+
+// ---- The transcript ------------------------------------------------------------------------------------------------
+
+auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std::optional<transcript_record> {
+  auto root = node{};
+  if (glz::read_json(root, line_text) || !root.is_object()) {
+    return std::nullopt;
+  }
+  auto type = text_of(root, "type");
+  // Only the conversation's records; session-owner (account IDs), api-request and the rest are never read.
+  if (!type || (*type != "user" && *type != "assistant" && *type != "system")) {
+    return std::nullopt;
+  }
+  auto result         = transcript_record{};
+  result.line_        = line;
+  result.type_        = std::move(*type);
+  result.uuid_        = text_of(root, "uuid").value_or("");
+  result.parent_uuid_ = text_of(root, "parentUuid");
+  result.session_id_  = text_of(root, "sessionId").value_or("");
+  result.time_        = text_of(root, "timestamp").and_then([](std::string const& time) { return parse_time(time); });
+  result.sidechain_   = boolean_of(root, "isSidechain").value_or(false);
+  if (auto const* message = member(root, "message"); message != nullptr) {
+    result.role_         = text_of(*message, "role").value_or("");
+    result.stop_reason_  = text_of(*message, "stop_reason");
+    auto const* content  = member(*message, "content");
+    auto        text     = std::string{};
+    auto        has_text = false;
+    if (content != nullptr && content->is_string()) {
+      text     = content->get_string();
+      has_text = true;
+    } else if (content != nullptr && content->is_array()) {
+      for (auto const& block : content->get_array()) {
+        auto const kind = text_of(block, "type").value_or("");
+        if (kind == "text") {
+          text += text.empty() ? "" : "\n";
+          text += text_of(block, "text").value_or("");
+          has_text = true;
+        } else if (kind == "tool_result") {
+          result.tool_result_ = true;
+        } else if (kind == "tool_use") {
+          result.tool_uses_.push_back(text_of(block, "name").value_or(""));
+        }
+      }
+    }
+    if (has_text) {
+      result.text_ = std::move(text);
+    }
+    result.prompt_ = result.type_ == "user" && has_text && !result.tool_result_;
+  }
+  return result;
+}
+
+auto read_turns(std::span<transcript_record const> records) -> std::vector<turn> {
+  auto turns = std::vector<turn>{};
+  for (auto const& record : records) {
+    if (record.sidechain_) {
+      if (!turns.empty()) {
+        ++turns.back().sidechain_records_;
+      }
+      continue;
+    }
+    if (record.prompt_ && record.time_) {
+      auto opened         = turn{};
+      opened.prompt_uuid_ = record.uuid_;
+      opened.started_     = *record.time_;
+      turns.push_back(std::move(opened));
+      continue;
+    }
+    if (turns.empty() || record.type_ != "assistant") {
+      continue;
+    }
+    auto& current = turns.back();
+    std::ranges::copy(record.tool_uses_, std::back_inserter(current.tool_uses_));
+    if (record.stop_reason_ == "end_turn") {
+      current.ended_ = record.time_.value_or(current.started_);
+      current.reply_ = record.text_;
+    }
+  }
+  return turns;
+}
+
+} // namespace prompter::host::claude
+/// @endcond

@@ -256,6 +256,39 @@ appending to a per-run spool, optionally reporting to herdr through
 `pane.report_agent`, with the transcript JSONL for anything the hooks don't
 carry. Not verified yet.
 
+**As built** (`prompter.host.claude`, C6):
+- **Hooking a run.** `prompter claude-settings --spool F` prints the
+  test-only settings file. It registers `prompter claude-hook --spool F`
+  for `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStop`,
+  `PermissionRequest`, `Notification` and `SessionEnd`. `claude-hook`
+  appends each event, stamped with its arrival time, as one spool line. It
+  prints nothing and always exits 0, so it never changes what Claude does.
+- **Reading the spool.** The reader tails the spool and the transcript by
+  offset (R4). `observe_hooks` gives, per session since a time:
+  - the first `UserPromptSubmit`, which confirms a send (R10);
+  - the `Stop` that ends the turn, with `last_assistant_message`;
+  - `SubagentStop` events;
+  - `SessionEnd`;
+  - a pending approval, from `PermissionRequest` or a `permission_prompt`
+    notification not yet followed by a submit or stop. This is the host
+    signal of R3, evidence `host`.
+- **Reading the transcript.** Turns run from a typed prompt (a `user`
+  record with text and no tool result) to an `assistant` record with
+  `stop_reason: end_turn`. Sidechain records count toward their turn but
+  never split it. `session-owner` records, which carry account IDs, are
+  never read.
+- **Where the formats come from.** The hook formats come from the hooks
+  reference. The transcript's layout comes from a local transcript's
+  record types and keys; no text was copied. Nothing was recorded from a
+  run yet.
+- **Two documented limits.** In an interactive session, hooks wait until
+  the folder-trust dialog is accepted, which the driver never does, so a
+  fixture must be trusted beforehand. Hooks passed through `--settings`
+  are documented only indirectly, so the settings belong in the fixture's
+  `.claude/settings.json`.
+- **Not built yet.** The activities still drive Codex only: a `host.kind`
+  of `claude` for launch, send and await_turn, and `pane.report_agent`.
+
 **Approval detection**, in order of preference: a host signal, then herdr's
 `blocked` status, then exact overlay strings on the visible screen. A
 screen-only match is labelled `evidence: screen` (R3). For a Codex TUI

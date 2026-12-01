@@ -6,6 +6,7 @@ add_subdirectory(store)
 add_subdirectory(evidence)
 add_subdirectory(backend)
 add_subdirectory(host/codex)
+add_subdirectory(host/claude)
 add_subdirectory(activities)
 add_subdirectory(scenario)
 

@@ -421,3 +421,43 @@ TEST_CASE("exporting a run that doesn't exist is a driver error", "[prompter][ex
   CHECK(code == 2);
   CHECK(err.contains("no run"));
 }
+
+TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0 (design 3.4)",
+          "[prompter][claude]") {
+  auto const space  = workspace{};
+  auto       env    = space.environment();
+  auto       inputs = std::deque<std::string>{
+      R"({"session_id":"s1","hook_event_name":"UserPromptSubmit","prompt":"Hello.","cwd":"/FIXTURE"})",
+      R"({"session_id":"s1","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Hi."})",
+      "not json",
+  };
+  env.read_input_ = [&inputs] {
+    auto next = inputs.front();
+    inputs.pop_front();
+    return next;
+  };
+  auto const spool = space.path("spool.jsonl");
+  for (auto round = 0; round < 3; ++round) {
+    auto const [code, out, err] = run_app(env, {"claude-hook", "--spool", spool});
+    CHECK(code == 0);
+    CHECK(out.empty());
+    CHECK(err.empty() == (round < 2));
+  }
+  auto       file  = std::ifstream(spool, std::ios::binary);
+  auto const lines = json_lines(std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()});
+  REQUIRE(lines.size() == 2U);
+  CHECK(field(field(lines[0], "event"), "hook_event_name").get_string() == "UserPromptSubmit");
+  CHECK(field(field(lines[1], "event"), "last_assistant_message").get_string() == "Hi.");
+  CHECK(field(lines[1], "received_at").get_string().ends_with("Z"));
+}
+
+TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on the run's spool", "[prompter][claude]") {
+  auto const [code, out, err] = run_app(
+      app::environment{}, {"claude-settings", "--spool", "/runs/it's here/spool.jsonl", "--prompter", "/opt/bin/prompter"});
+  REQUIRE(code == 0);
+  auto settings = glz::generic{};
+  REQUIRE_FALSE(glz::read_json(settings, out));
+  auto const& stop = field(field(settings, "hooks"), "Stop").get_array().front();
+  CHECK(field(field(stop, "hooks").get_array().front(), "command").get_string() ==
+        R"('/opt/bin/prompter' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
+}
