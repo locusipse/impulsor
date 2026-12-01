@@ -49,6 +49,7 @@ export struct run_record {
   centurion::engine::store::timestamp                started_at_; ///< When it was started.
   std::optional<outcome>                             outcome_{};  ///< How it ended, once known.
   std::optional<centurion::engine::store::timestamp> ended_at_{}; ///< When it ended.
+  std::string                                        fixture_{};  ///< Its fixture directory; empty if none was recorded.
 };
 
 /// One chat bound to a run: where it runs and which host thread it is.
@@ -136,6 +137,11 @@ public:
   /// Returns every chat still registered, in any run (R13).
   /// @return The chats not yet released, or the store's error.
   [[nodiscard]] auto registered_chats() const -> std::expected<std::vector<chat_binding>, error>;
+
+  /// Returns every fixture a run of this database used, even after its campaign was released, most recently used
+  /// first. Runs recorded before impulsor kept fixtures have none.
+  /// @return The fixture directories, or the store's error.
+  [[nodiscard]] auto fixtures() const -> std::expected<std::vector<std::string>, error>;
 
   /// Locks a fixture for a campaign: free, or already held by the same campaign (R13).
   /// @param fixture The fixture directory.

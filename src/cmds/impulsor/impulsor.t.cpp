@@ -365,6 +365,41 @@ workflow.complete(json.encode({ outcome = "completed" }))
   auto tables = store::tables::open(space.database());
   REQUIRE(tables.has_value());
   CHECK(tables->registered_chats()->empty());
+  CHECK(tables->fixtures() == std::vector<std::string>{fixture});
+
+  // After the campaign, doctor still knows its fixture and looks for processes left working there.
+  auto const [clean, clean_out, clean_err] = run_app(env, {"--database", space.database(), "doctor"});
+  INFO(clean_out);
+  CHECK(clean_out.contains(std::format("ok   fixture {}: no leftover processes", fixture)));
+
+  // A daemon's helper kept after its chat exited, and an agent no chat registered: warnings, not failures.
+  auto left       = space.environment();
+  left.processes_ = [fixture]() -> std::expected<std::vector<impulsor::host::machine::process>, std::string> {
+    return std::vector<impulsor::host::machine::process>{
+        {.pid_ = 900, .ppid_ = 1, .argv_ = {"/opt/codex/codex", "app-server"}, .cwd_ = std::filesystem::path("/")},
+        {.pid_ = 901, .ppid_ = 900, .argv_ = {"/opt/node/node_repl"}, .cwd_ = std::filesystem::path(fixture) / "repos"},
+        {.pid_ = 902, .ppid_ = 1, .argv_ = {"claude"}, .cwd_ = std::filesystem::path(fixture)},
+        {.pid_ = 903, .ppid_ = 1, .argv_ = {"node_repl"}, .cwd_ = std::filesystem::path("/elsewhere")}};
+  };
+  auto const [warned, warned_out, warned_err] = run_app(left, {"--database", space.database(), "doctor"});
+  INFO(warned_out);
+  CHECK(warned == 0);
+  CHECK(warned_out.contains(std::format("warn fixture {}: 2 leftover process(es); impulsor doesn't stop them", fixture)));
+  CHECK(warned_out.contains("902 claude (agent's work, no registered chat)"));
+  CHECK(warned_out.contains("901 /opt/node/node_repl (helper, parent 900)"));
+  CHECK_FALSE(warned_out.contains("903"));
+  // A folder no recorded run used can be named.
+  auto const [named, named_out, named_err] = run_app(left, {"--database", space.database(), "doctor", "--fixture", "/elsewhere"});
+  CHECK(named_out.contains("warn fixture /elsewhere: 1 leftover process(es)"));
+  CHECK(named_out.contains("903 node_repl (helper, parent 1)"));
+
+  auto blind       = space.environment();
+  blind.processes_ = []() -> std::expected<std::vector<impulsor::host::machine::process>, std::string> {
+    return std::unexpected(std::string{"no table"});
+  };
+  auto const [failed, failed_out, failed_err] = run_app(blind, {"--database", space.database(), "doctor"});
+  CHECK(failed == 2);
+  CHECK(failed_out.contains("FAIL process table: no table"));
 }
 
 TEST_CASE("impulsor run refuses a configuration with a placeholder it can't fill", "[impulsor][run]") {

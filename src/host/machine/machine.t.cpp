@@ -165,3 +165,24 @@ TEST_CASE("a fixture is copied from its snapshot, compared, and checked against 
   CHECK(differs.problems_.size() == 1U);
   CHECK(differs.problems_.front().contains("home/extra.md"));
 }
+
+TEST_CASE("occupants of a folder: agents and their descendants apart from helpers", "[machine]") {
+  using machine::process;
+  auto const table = std::vector<process>{
+      {.pid_ = 10, .ppid_ = 1, .argv_ = {"/usr/bin/codex", "app-server"}, .cwd_ = std::filesystem::path("/")},
+      {.pid_ = 11, .ppid_ = 10, .argv_ = {"node_repl"}, .cwd_ = std::filesystem::path("/fx/repos")},
+      {.pid_ = 20, .ppid_ = 1, .argv_ = {"claude"}, .cwd_ = std::filesystem::path("/fx")},
+      {.pid_ = 21, .ppid_ = 20, .argv_ = {"zsh"}, .cwd_ = std::filesystem::path("/fx/home")},
+      {.pid_ = 22, .ppid_ = 21, .argv_ = {"git"}, .cwd_ = std::filesystem::path("/fx/home")},
+      {.pid_ = 30, .ppid_ = 1, .argv_ = {"vim"}, .cwd_ = std::filesystem::path("/fx2")},
+      {.pid_ = 31, .ppid_ = 1, .argv_ = {}, .cwd_ = std::nullopt}};
+  auto const found = machine::occupants_of(table, "/fx");
+  auto const pids  = [](std::vector<process> const& list) {
+    return list | std::views::transform(&process::pid_) | std::ranges::to<std::vector>();
+  };
+  CHECK(pids(found.agents_) == std::vector<std::int64_t>{20, 21, 22});
+  CHECK(pids(found.helpers_) == std::vector<std::int64_t>{11});
+  CHECK(machine::is_agent(table[0]));
+  CHECK_FALSE(machine::is_agent(table[1]));
+  CHECK_FALSE(machine::is_agent(table[6]));
+}

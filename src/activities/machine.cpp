@@ -134,10 +134,9 @@ auto read_text(std::filesystem::path const& file) -> std::optional<std::string> 
   return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-// The processes working inside @p folder, split in two. An agent (`codex` or `claude` by argv[0]) working there, or
-// a process descended from one, blocks an archive: its chat would lose its folder. Anything else there was started
-// on the chats' behalf by a process outside the fixture, such as the shared Codex app-server's tool helpers, which
-// outlive the chats; it is recorded and doesn't block. Moving the folder keeps its working directory valid.
+// The processes working inside @p folder (machine::occupants_of). An agent working there, or a process descended from
+// one, blocks an archive: its chat would lose its folder. Anything else there, such as the shared Codex app-server's
+// tool helpers, is recorded and doesn't block. Moving the folder keeps its working directory valid.
 struct fixture_occupants {
   std::vector<std::int64_t> blocking_;
   std::vector<std::string>  helpers_;
@@ -151,36 +150,13 @@ auto inside(services const& with, std::filesystem::path const& folder) -> std::e
   if (!table) {
     return std::unexpected(table.error());
   }
-  auto by_pid = std::map<std::int64_t, machine::process const*>{};
-  for (auto const& entry : *table) {
-    by_pid.emplace(entry.pid_, &entry);
+  auto const found  = machine::occupants_of(*table, folder);
+  auto       result = fixture_occupants{};
+  for (auto const& entry : found.agents_) {
+    result.blocking_.push_back(entry.pid_);
   }
-  auto const in_folder = [&](machine::process const& entry) { return entry.cwd_ && machine::within(*entry.cwd_, folder); };
-  auto const agent     = [](machine::process const& entry) {
-    if (entry.argv_.empty()) {
-      return false;
-    }
-    auto const name = std::filesystem::path(entry.argv_.front()).filename();
-    return name == "codex" || name == "claude";
-  };
-  auto result = fixture_occupants{};
-  for (auto const& entry : *table) {
-    if (!in_folder(entry)) {
-      continue;
-    }
-    auto blocks = agent(entry);
-    // An ancestor that is an agent working in the fixture: its chat's own work.
-    auto seen = std::set<std::int64_t>{entry.pid_};
-    for (auto parent = by_pid.find(entry.ppid_); !blocks && parent != by_pid.end() && seen.insert(parent->first).second;
-         parent      = by_pid.find(parent->second->ppid_)) {
-      blocks = agent(*parent->second) && in_folder(*parent->second);
-    }
-    if (blocks) {
-      result.blocking_.push_back(entry.pid_);
-    } else {
-      auto command = entry.argv_.empty() ? std::string{"?"} : entry.argv_.front();
-      result.helpers_.push_back(std::format("{} {}", entry.pid_, command));
-    }
+  for (auto const& entry : found.helpers_) {
+    result.helpers_.push_back(std::format("{} {}", entry.pid_, entry.argv_.empty() ? std::string{"?"} : entry.argv_.front()));
   }
   return result;
 }
