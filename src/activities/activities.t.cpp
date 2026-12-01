@@ -1185,6 +1185,12 @@ auto append(std::filesystem::path const& file, std::string_view text) -> void {
   std::ofstream(file, std::ios::binary | std::ios::app) << text;
 }
 
+// Claude Code's idle screen: the input box between two rules. A send types only into it.
+auto show_input_box(stage& bench) -> void {
+  bench.fake.script_screens(bench.pane, backend::read_source::visible,
+                            {"\u2500\u2500\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\u2500\u2500\n"});
+}
+
 auto claude_input(std::string_view pane, std::filesystem::path const& spool, std::string_view rest) -> std::string {
   return std::format(R"({{"pane_id":"{}","thread_id":"{}",{}"claude":{{"spool":"{}"}}}})", pane, claude_session, rest,
                      spool.string());
@@ -1244,6 +1250,7 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   append(spool,
          spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Ready.")")));
   bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working}); // herdr lags; the Stop says idle
+  show_input_box(bench);
   auto const input  = claude_input(bench.pane, spool, R"("text":"Run T-001.","first":true,)");
   auto const result = parsed(bench.drive(*bench.start(activities::kind::send, input), [&](std::size_t) {
     if (bench.called("prompt") && bench.count("agent") < 100U) {
@@ -1260,6 +1267,7 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
     auto       other       = stage(at("2026-12-01T10:00:10.000Z"));
     auto const other_spool = other.folder.root() / "other.spool.jsonl";
     other.fake.script_agent(other.pane, "claude", {backend::agent_status::idle});
+    show_input_box(other);
     auto const failed = parsed(
         other.drive(*other.start(activities::kind::send, claude_input(other.pane, other_spool, R"("text":"Mine.",)")),
                     [&](std::size_t round) {
@@ -1359,6 +1367,7 @@ TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then
     auto const transcript = bench.folder.root() / "first.jsonl";
     append(spool, spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false)")));
     bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+    show_input_box(bench);
     auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","text":"Run T-001.","first":true,"host":{},)"
                                    R"("isolation":{{"absent":["planar:run"]}},"claude":{{"spool":"{}","transcript":"{}"}}}})",
                                    bench.pane, claude_session, require, spool.string(), transcript.string());
