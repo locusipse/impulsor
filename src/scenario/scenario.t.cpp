@@ -92,6 +92,7 @@ public:
   std::map<std::string, std::string, std::less<>> outcomes;    // step key -> outcome other than ok
   std::string                                     precondition_outcome{"ok"};
   std::string                                     launch_extra; // more members for every launch result
+  std::map<std::string, std::string, std::less<>> turn_extra;   // turn key -> more members for its result
 
   auto answer(std::string_view type, std::string const& key, std::string const& input_json)
       -> engine::activity::execution_result {
@@ -118,9 +119,11 @@ public:
       auto const kind   = kinds.contains(key) ? kinds.at(key) : std::string{"run-idle"};
       auto const reply  = replies.contains(key) ? replies.at(key) : std::string{"Done."};
       auto const listed = descendants.contains(key) ? descendants.at(key) : std::string{"[]"};
+      auto const extra  = turn_extra.contains(key) ? turn_extra.at(key) : std::string{};
       return ok(std::format(R"({{"outcome":"ok","turn_id":"{}","started_at_ms":{},"ended_at_ms":{},"end_type":"task_complete",)"
-                            R"("kind":"{}","reply":{},"descendants":{},"watch":{{"statuses":["working","done"]}}}})",
-                            text(input, "turn_id"), started, _clock, kind, glz::write_json(reply).value_or("\"\""), listed));
+                            R"("kind":"{}","reply":{},"descendants":{},"watch":{{"statuses":["working","done"]}}{}}})",
+                            text(input, "turn_id"), started, _clock, kind, glz::write_json(reply).value_or("\"\""), listed,
+                            extra));
     }
     if (type == "impulsor.await_quiet@1") {
       return ok(R"({"outcome":"ok"})");
@@ -795,11 +798,29 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
 TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state", "[scenario][t071-claude]") {
   auto answers         = world{};
   answers.launch_extra = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
-  auto const run       = run_t071_claude(answers, "a");
+  answers.turn_extra   = {
+      {"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"])"}};
+  auto const run = run_t071_claude(answers, "a");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
   CHECK(answers.keys() ==
         std::vector<std::string>{"pre.t071-claude/probe", "A.launch", "A1", "A1.turn", "A2", "A2.turn", "A.quiet"});
   CHECK(number(answers.input("A1.turn"), "timeout_ms") == 7200000);
+  CHECK(text(answers.input("A1"), "text").starts_with("This session runs on claude-sonnet-5-5 at effort medium"));
+
+  // A reply that only asks something, with no dispatch, isn't a finished round (live run 3).
+  auto asked          = world{};
+  asked.launch_extra  = answers.launch_extra;
+  asked.turn_extra    = {{"A1.turn", R"(,"efforts":["medium"])"}};
+  auto const question = stopped(run_t071_claude(asked, "a"));
+  CHECK(text(question, "outcome") == "needs_session");
+  CHECK(text(question, "reason").contains("dispatched no agent"));
+
+  // The stated effort is checked against what the hooks report.
+  auto high         = world{};
+  high.launch_extra = answers.launch_extra;
+  high.turn_extra  = {{"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["high"])"}};
+  auto const other = stopped(run_t071_claude(high, "a"));
+  CHECK(text(other, "reason").contains("effort high"));
 }

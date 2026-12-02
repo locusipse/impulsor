@@ -90,6 +90,7 @@ export struct hook_event {
   std::optional<std::string> agent_transcript_path_{}; ///< SubagentStop: the subagent's own transcript.
   std::optional<std::size_t> background_tasks_{};      ///< Stop and SubagentStop: background tasks still running.
   std::optional<std::string> model_{};                 ///< SessionStart: the model.
+  std::optional<std::string> effort_{};                ///< Stop and SubagentStop: `effort.level`, the effort in force.
   /// UserPromptSubmit: the task whose `<task-notification>` Claude Code submitted itself, when a background task
   /// (such as an Agent run in the background) finished. Nothing for a prompt someone typed.
   std::optional<std::string> task_id_{};

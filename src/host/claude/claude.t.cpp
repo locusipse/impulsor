@@ -299,6 +299,8 @@ TEST_CASE("a notification Claude Code submits names its task; a typed prompt nam
   CHECK_FALSE(parsed_hook("2026-12-01T10:00:00Z", "SubagentStop", R"(,"agent_id":"a","agent_type":"general-purpose")")
                   .internal_subagent());
   CHECK(std::ranges::contains(claude::hooked_events, std::string_view{"SubagentStart"}));
+  CHECK(parsed_hook("2026-12-01T10:00:00Z", "Stop", R"(,"effort":{"level":"medium"})").effort_ == "medium");
+  CHECK_FALSE(parsed_hook("2026-12-01T10:00:00Z", "Stop", "").effort_.has_value());
 }
 
 TEST_CASE("an Agent started in the background is read from its tool result", "[claude][background]") {

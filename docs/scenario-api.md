@@ -68,6 +68,8 @@ These are the engine's rules, stated for scenario authors:
   - **Turns with background agents:** a turn whose agents ran in the
     background ends only when Claude has answered their notifications;
     `t.reply` is that last answer.
+  - **Effort:** `t.efforts` lists the effort levels Claude's stops
+    reported during the turn.
 - `host.settings` (Claude only) is a JSON object added to the chat's own
   settings file beside impulsor's hooks, so a scenario can switch an
   installed plugin off (`enabledPlugins`), set environment variables
