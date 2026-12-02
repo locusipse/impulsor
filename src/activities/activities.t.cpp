@@ -1426,9 +1426,10 @@ TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidde
                        "\n",
                        subagent_listing));
     append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
-    append(spool,
-           spool_line(at("2026-12-01T10:00:25Z"),
-                      hook("SubagentStop", std::format(R"(,"agent_id":"ag-1","agent_transcript_path":"{}")", child.string()))));
+    append(spool, spool_line(at("2026-12-01T10:00:25Z"),
+                             hook("SubagentStop",
+                                  std::format(R"(,"agent_id":"ag-1","agent_type":"general-purpose","agent_transcript_path":"{}")",
+                                              child.string()))));
     append(spool,
            spool_line(at("2026-12-01T10:00:26Z"),
                       hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[])")));
@@ -1446,6 +1447,82 @@ TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidde
   auto const listed = run("- planar:run");
   CHECK(text(listed, "outcome") == "needs_session");
   CHECK(text(listed, "reason") == "isolation: subagent ag-1 lists planar:run");
+}
+
+TEST_CASE("a Claude turn that started an agent in the background ends with the answer to its notification",
+          "[activities][claude][background]") {
+  // Seen live (2.1.334): the Agent tool ran in the background, the turn stopped with "still running", then Claude Code
+  // submitted a <task-notification> itself and answered it in a turn of its own.
+  auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
+  auto const spool      = bench.folder.root() / "bg.spool.jsonl";
+  auto const transcript = bench.folder.root() / "bg.jsonl";
+  append(transcript,
+         R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:20.000Z","uuid":"u1",)"
+         R"("message":{"role":"user","content":"Start one."}})"
+         "\n"
+         R"({"type":"assistant","isSidechain":false,"timestamp":"2026-12-01T10:00:21.000Z","uuid":"a1","parentUuid":"u1",)"
+         R"("message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"Agent","id":"t1"}]}})"
+         "\n"
+         R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.500Z","uuid":"u2","parentUuid":"a1",)"
+         R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
+         R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})"
+         "\n");
+  append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Start one.","prompt_id":"pr-1")")));
+  append(spool,
+         spool_line(at("2026-12-01T10:00:21Z"), hook("SubagentStart", R"(,"agent_id":"ag-1","agent_type":"general-purpose")")));
+  append(spool, spool_line(at("2026-12-01T10:00:24Z"),
+                           hook("SubagentStop",
+                                R"(,"agent_id":"ag-1","agent_type":"general-purpose","background_tasks":[{"id":"ag-1"}])")));
+  append(spool, spool_line(at("2026-12-01T10:00:25Z"),
+                           hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"The subagent is still running.",)"
+                                        R"("background_tasks":[])")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  auto const input =
+      std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","claude":{{"spool":"{}","transcript":"{}"}}}})",
+                  bench.pane, claude_session, spool.string(), transcript.string());
+  auto const ended = parsed(bench.drive(*bench.start(activities::kind::await_turn, input), [&](std::size_t round) {
+    if (round == 3) {
+      append(spool,
+             spool_line(bench.now, hook("UserPromptSubmit",
+                                        R"(,"prompt":"<task-notification>\n<task-id>ag-1</task-id>\n</task-notification>",)"
+                                        R"("prompt_id":"pr-2")")));
+    } else if (round == 4) {
+      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+    } else if (round == 5) {
+      append(spool, spool_line(bench.now, hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"sub-ok",)"
+                                                       R"("background_tasks":[])")));
+    }
+  }));
+  INFO(glz::write_json(ended).value_or(""));
+  CHECK(text(ended, "outcome") == "ok");
+  CHECK(text(ended, "reply") == "sub-ok");
+  REQUIRE(size_of(ended, "continued_by") == 1U);
+  CHECK(member(ended, "continued_by")->get_array().front().get_string() == "ag-1");
+  REQUIRE(size_of(ended, "subagents") == 1U);
+  CHECK(text(member(ended, "subagents")->get_array().front(), "thread_id") == "ag-1");
+  REQUIRE(size_of(ended, "internal_subagents") == 1U);
+  CHECK(member(ended, "internal_subagents")->get_array().front().get_string() == "in-1");
+}
+
+TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included (R23)",
+          "[activities][claude][quiet]") {
+  auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
+  auto const spool = bench.folder.root() / "own.spool.jsonl";
+  append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
+  append(spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[])")));
+  append(spool, spool_line(at("2026-12-01T10:00:55Z"), hook("SubagentStart", R"(,"agent_id":"in-1","agent_type":"")")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  auto const input =
+      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  auto const quiet = parsed(bench.drive(*bench.start(activities::kind::await_quiet, input), [&](std::size_t round) {
+    if (round == 4) {
+      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+    }
+  }));
+  INFO(glz::write_json(quiet).value_or(""));
+  CHECK(text(quiet, "outcome") == "ok");
+  CHECK(size_of(quiet, "running") == 0U);
+  CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:04.000Z"))));
 }
 
 TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task (R23)",
