@@ -91,6 +91,15 @@ local function expect(cond, message)
   return cond
 end
 
+-- Claude Code: stops with `needs_session` unless the turn loaded a skill and read every skill it loaded from under
+-- `folder` (R21). The skill listing names skills, so only the load tells which copy of a plugin served one.
+local function expect_skills_from(t, folder)
+  expect(#t.skills > 0, t.step .. ": no skill was loaded")
+  for _, base in ipairs(t.skills) do
+    expect(string.sub(base, 1, #folder) == folder, t.step .. ": a skill was read from " .. base .. ", not under " .. folder)
+  end
+end
+
 -- Stops with `needs_session` unless the turn's kind is one of `...`.
 local function expect_kind(t, ...)
   local kinds = { ... }
@@ -323,6 +332,7 @@ function chat_methods:turn(s, opts)
     subagents = ended.subagents or {},
     continued_by = ended.continued_by or {},
     efforts = ended.efforts or {},
+    skills = ended.skills or {},
     descendants = descendants,
     statuses_seen = present(ended.watch) and ended.watch.statuses or {},
   }

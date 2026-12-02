@@ -79,6 +79,7 @@ struct await_result {
   std::vector<std::string>       continued_by_;       // Claude: background tasks whose notification turns continued it.
   std::vector<std::string>       internal_subagents_; // Claude: its own subagents (no type), kept out of subagents.
   std::vector<std::string>       efforts_;            // Claude: each distinct effort its Stops reported, in order.
+  std::vector<std::string>       skills_;             // Claude: the folder each skill loaded during it was read from.
   std::optional<std::string>     final_status_;
   std::optional<blocked_info>    blocked_;
   std::optional<watch_record>    watch_;
@@ -399,6 +400,30 @@ public:
         }
         if (auto stopped = check_subagents(during)) {
           return std::move(*stopped);
+        }
+        // The folder each skill was read from, the main conversation's and its subagents' (R21: which copy served it).
+        auto const note_skill = [&](host::claude::transcript_record const& record) {
+          if (record.skill_base_ && !std::ranges::contains(_result.skills_, *record.skill_base_)) {
+            _result.skills_.push_back(*record.skill_base_);
+          }
+        };
+        for (auto const& record : records) {
+          if (!record.sidechain_ && record.time_ && *record.time_ >= submit->received_at_ - std::chrono::seconds{1} &&
+              *record.time_ <= stop.received_at_) {
+            note_skill(record);
+          }
+        }
+        for (auto const& child : during) {
+          if (!child.agent_transcript_path_) {
+            continue;
+          }
+          auto tail = host::claude::line_tail(*child.agent_transcript_path_);
+          tail.poll();
+          for (auto const [index, line] : std::views::enumerate(tail.lines())) {
+            if (auto record = host::claude::parse_transcript_line(line, static_cast<std::size_t>(index) + 1)) {
+              note_skill(*record);
+            }
+          }
         }
         // The tools of every transcript turn it spans: its own and each notification turn.
         for (auto const& found : host::claude::read_turns(records)) {

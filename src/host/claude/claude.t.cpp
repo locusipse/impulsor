@@ -314,6 +314,17 @@ TEST_CASE("an Agent started in the background is read from its tool result", "[c
   CHECK(waited.async_agents_.empty());
 }
 
+TEST_CASE("a skill's load names the folder it was read from", "[claude][isolation]") {
+  auto const loaded = record(R"({"type":"user","isMeta":true,"isSidechain":false,"sourceToolUseID":"t1","message":)"
+                             R"({"role":"user","content":[{"type":"text","text":"Base directory for this skill: )"
+                             R"(/w/plugins/planar/skills/run\n\n# Run"}]}})");
+  CHECK(loaded.skill_base_ == "/w/plugins/planar/skills/run");
+  // The same words typed by a person aren't a load.
+  auto const typed = record(R"({"type":"user","isSidechain":false,"message":{"role":"user","content":)"
+                            R"("Base directory for this skill: /elsewhere"}})");
+  CHECK_FALSE(typed.skill_base_.has_value());
+}
+
 TEST_CASE("a turn with a background agent ends only after the notification turn stops", "[claude][background]") {
   auto const transcript = std::vector<claude::transcript_record>{record(
       R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.000Z","message":{"role":"user",)"

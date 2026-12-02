@@ -798,9 +798,10 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
 TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state", "[scenario][t071-claude]") {
   auto answers         = world{};
   answers.launch_extra = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
-  answers.turn_extra   = {
-      {"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"])"}};
-  auto const run = run_t071_claude(answers, "a");
+  answers.turn_extra   = {{"A1.turn",
+                           R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
+                           R"("skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  auto const run       = run_t071_claude(answers, "a");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -823,4 +824,18 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state
   high.turn_extra  = {{"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["high"])"}};
   auto const other = stopped(run_t071_claude(high, "a"));
   CHECK(text(other, "reason").contains("effort high"));
+
+  // The installed plugin's copy of the skill isn't the worktree's, whatever its name.
+  auto installed         = world{};
+  installed.launch_extra = answers.launch_extra;
+  installed.turn_extra   = {{"A1.turn",
+                             R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
+                             R"("skills":["/HOME/.claude/plugins/cache/planar/planar/1.0.0/skills/run"])"}};
+  auto const cached      = stopped(run_t071_claude(installed, "a"));
+  CHECK(text(cached, "reason").contains("plugins/cache/planar"));
+  auto none         = world{};
+  none.launch_extra = answers.launch_extra;
+  none.turn_extra   = {
+      {"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"])"}};
+  CHECK(text(stopped(run_t071_claude(none, "a")), "reason").contains("no skill was loaded"));
 }

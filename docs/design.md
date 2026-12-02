@@ -347,6 +347,12 @@ carry. Not verified yet.
     attachment, so a Claude scenario lists names such as `planar:run`.
     The subagent check is limited: one still running when its turn ends is
     checked only when a later wait sees its `SubagentStop`.
+    Names can't tell two copies of one plugin apart, but a skill's load
+    can: Claude Code writes a meta `user` record after the `Skill` tool's
+    result that opens with `Base directory for this skill: <folder>` (seen
+    with 2.1.334). `impulsor.await_turn` returns those folders as `skills`,
+    from the main conversation's records in the turn and from the
+    transcripts of the subagents that stopped in it.
   - **`impulsor.await_quiet` (R23)** waits until no turn is running, the
     latest `Stop` or `SubagentStop` reports no background task, and every
     subagent that started (`SubagentStart`) has stopped. The background

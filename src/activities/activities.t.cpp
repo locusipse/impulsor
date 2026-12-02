@@ -1500,13 +1500,23 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
          R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.500Z","uuid":"u2","parentUuid":"a1",)"
          R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
          R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})"
+         "\n"
+         R"({"type":"user","isMeta":true,"isSidechain":false,"timestamp":"2026-12-01T10:00:22.000Z","uuid":"u3",)"
+         R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/run\n"}]}})"
+         "\n");
+  auto const agent_transcript = bench.folder.root() / "agent-ag-1.jsonl";
+  append(agent_transcript,
+         R"({"type":"user","isMeta":true,"isSidechain":true,"timestamp":"2026-12-01T10:00:23.000Z","uuid":"s1",)"
+         R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/loop\n"}]}})"
          "\n");
   append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Start one.","prompt_id":"pr-1")")));
   append(spool,
          spool_line(at("2026-12-01T10:00:21Z"), hook("SubagentStart", R"(,"agent_id":"ag-1","agent_type":"general-purpose")")));
-  append(spool, spool_line(at("2026-12-01T10:00:24Z"),
-                           hook("SubagentStop",
-                                R"(,"agent_id":"ag-1","agent_type":"general-purpose","background_tasks":[{"id":"ag-1"}])")));
+  append(spool,
+         spool_line(at("2026-12-01T10:00:24Z"),
+                    hook("SubagentStop", std::format(R"(,"agent_id":"ag-1","agent_type":"general-purpose",)"
+                                                     R"("agent_transcript_path":"{}","background_tasks":[{{"id":"ag-1"}}])",
+                                                     agent_transcript.string()))));
   append(spool, spool_line(at("2026-12-01T10:00:25Z"),
                            hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"The subagent is still running.",)"
                                         R"("background_tasks":[])")));
@@ -1538,6 +1548,10 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
   CHECK(text(member(ended, "subagents")->get_array().front(), "thread_id") == "ag-1");
   REQUIRE(size_of(ended, "internal_subagents") == 1U);
   CHECK(member(ended, "internal_subagents")->get_array().front().get_string() == "in-1");
+  // Which copy served each skill: the main conversation's load, then the subagent's.
+  REQUIRE(size_of(ended, "skills") == 2U);
+  CHECK(member(ended, "skills")->get_array()[0].get_string() == "/w/skills/run");
+  CHECK(member(ended, "skills")->get_array()[1].get_string() == "/w/skills/loop");
 }
 
 TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included (R23)",

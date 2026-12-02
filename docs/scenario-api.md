@@ -59,8 +59,13 @@ These are the engine's rules, stated for scenario authors:
     from the transcript, where Claude Code writes them on every record.
   - **Isolation:** the opening context is the transcript's records before
     Claude's first answer, and each subagent's own transcript is read the
-    same way when it stops. Markers are plain text, so for Claude they are
-    usually skill names, such as `planar:run`, rather than paths.
+    same way when it stops. Markers are plain text, and Claude's skill
+    listing names skills, not paths, so a marker can't tell two copies of a
+    plugin apart. `t.skills` can: it lists the folder each skill loaded
+    during the turn was read from, by the main conversation or a subagent
+    that stopped in it, as Claude Code records it when the skill loads.
+    `scenarios/t071-claude` checks that each one is in the worktree's
+    plugin.
   - **`quiesce`:** waits until no turn is running and Claude's latest
     `Stop` or `SubagentStop` reports no background task still running,
     and every subagent that started has stopped, Claude Code's own
@@ -151,6 +156,7 @@ on anything unexpected.
 |---|---|
 | `expect(cond, message)` | if `cond` is false, stops with `needs_session` and the message |
 | `expect_kind(t, kinds...)` | `expect` on `t.kind`, naming the expected and actual kinds |
+| `expect_skills_from(t, folder)` | Claude: `expect` that the turn loaded a skill and read each one from under `folder` |
 | `decide(name, cond, detail)` | records a reply-driven decision (R5) through the `impulsor.decide` activity (key `decide.<name>`, so each name once per run) and returns `cond` as a boolean. Use it for every branch on reply text. `detail` holds the deciding values (for example the matched strings), so a grader can check the decision without rerunning it. |
 | `stop(outcome, reason, detail?)` | ends the run with a structured failure, `{"code": "stopped", "outcome": …, "reason": …}`, through the `impulsor.stop` activity (key `stop`). `outcome` is `needs_session`, `blocked` or `driver_error`. A step whose activity reports anything but `ok` stops the run this way: `blocked` → `blocked`; `missed_window`, `steered` and `needs_session` → `needs_session`; `driver_error` → `driver_error`. |
 

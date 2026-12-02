@@ -48,6 +48,6 @@
     "opening_context_excludes": ["plugins/cache/planar/"],
     "scope": "descendants"
   },
-  "vars": {},
+  "vars": { "plugin": "${PLANAR_WORKTREE}/plugins/planar/" },
   "resume": null
 }
