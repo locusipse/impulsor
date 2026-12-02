@@ -83,8 +83,14 @@ and A, with the same variables as T-071 plus `CLAUDE_VERSION`. Its fixture
 snapshot must say `driver: session` in `home/profiles/minimal.yaml`, the
 route Planar's run skill allows on Claude Code's interactive CLI. The chat
 loads the worktree's plugin with `--plugin-dir`, switches the installed one
-off in its own settings, and runs in `acceptEdits` mode with a command
-allowlist: any other permission prompt stops the run as `blocked`.
+off in its own settings, starts on the profile's session-driver model
+(`claude-sonnet-5-5`, medium effort: Planar refuses another), and runs in
+`acceptEdits` mode with Claude Code's
+Bash sandbox on (`autoAllowBashIfSandboxed`): shell commands run without a
+prompt but write only inside the fixture, like Codex's `workspace-write`.
+A command allowlist covers what runs outside it. Any other permission
+prompt stops the run as `blocked`; the first live run, with the allowlist
+alone, stopped at a read-only shell line starting `H=…;`.
 
 ## Planned features
 
