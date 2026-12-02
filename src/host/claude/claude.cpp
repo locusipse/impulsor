@@ -125,6 +125,26 @@ auto line_tail::poll() -> poll_status {
 
 // ---- Hook events ---------------------------------------------------------------------------------------------------
 
+// The task a prompt Claude Code submitted itself names: `<task-notification>` then `<task-id>ID</task-id>`.
+auto notified_task(std::string_view prompt) -> std::optional<std::string> {
+  constexpr auto opening = std::string_view{"<task-notification>"};
+  constexpr auto open_id = std::string_view{"<task-id>"};
+  constexpr auto shut_id = std::string_view{"</task-id>"};
+  auto const     start   = prompt.find_first_not_of(" \t\r\n");
+  if (start == std::string_view::npos || !prompt.substr(start).starts_with(opening)) {
+    return std::nullopt;
+  }
+  auto const from = prompt.find(open_id);
+  if (from == std::string_view::npos) {
+    return std::nullopt;
+  }
+  auto const to = prompt.find(shut_id, from + open_id.size());
+  if (to == std::string_view::npos || to == from + open_id.size()) {
+    return std::nullopt;
+  }
+  return std::string(prompt.substr(from + open_id.size(), to - from - open_id.size()));
+}
+
 auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<hook_event> {
   auto root = node{};
   if (glz::read_json(root, text) || !root.is_object()) {
@@ -159,10 +179,11 @@ auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<h
   if (auto const* tasks = member(*event, "background_tasks"); tasks != nullptr && tasks->is_array()) {
     result.background_tasks_ = tasks->get_array().size();
   }
-  // The prompt is the driver's own text, or a person's: only its digest is kept.
-  result.prompt_sha256_ = text_of(*event, "prompt").transform([](std::string const& prompt) {
-    return centurion::engine::crypto::sha256_hex(prompt);
-  });
+  // The prompt is the driver's own text, or a person's: only its digest is kept, and the task a notification names.
+  if (auto const prompt = text_of(*event, "prompt")) {
+    result.prompt_sha256_ = centurion::engine::crypto::sha256_hex(*prompt);
+    result.task_id_       = notified_task(*prompt);
+  }
   return result;
 }
 
@@ -227,6 +248,8 @@ auto observe_hooks(std::span<hook_event const> events, std::string_view session,
       state.approval_pending_ = event;
     } else if (event.event_ == "SubagentStop") {
       state.subagents_stopped_.push_back(event);
+    } else if (event.event_ == "SubagentStart") {
+      state.subagents_started_.push_back(event);
     } else if (event.event_ == "SessionEnd") {
       state.session_end_ = event;
     }
@@ -282,7 +305,61 @@ auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std:
     }
     result.prompt_ = result.type_ == "user" && has_text && !result.tool_result_;
   }
+  // An Agent the model started in the background: its tool result says so, with the agent's ID.
+  if (auto const* used = member(root, "toolUseResult"); used != nullptr && used->is_object()) {
+    if (boolean_of(*used, "isAsync").value_or(false)) {
+      if (auto agent = text_of(*used, "agentId")) {
+        result.async_agents_.push_back(std::move(*agent));
+      }
+    }
+  }
   return result;
+}
+
+auto follow_turn(std::span<hook_event const> events, std::string_view session, timestamp submitted,
+                 std::span<transcript_record const> transcript) -> turn_progress {
+  auto progress  = turn_progress{};
+  auto notified  = std::set<std::string>{};
+  auto own       = true; // The first submit at or after `submitted` is the turn's own.
+  auto until     = std::optional<timestamp>{};
+  auto stop_open = std::optional<hook_event>{};
+  for (auto const& event : events) {
+    if (event.session_id_ != session || event.received_at_ < submitted) {
+      continue;
+    }
+    if (event.event_ == "UserPromptSubmit") {
+      if (own) {
+        own = false;
+        continue;
+      }
+      if (!event.task_id_) {
+        until = event.received_at_; // Someone's prompt: a new turn, not this one.
+        break;
+      }
+      notified.insert(*event.task_id_);
+      progress.continued_by_.push_back(*event.task_id_);
+      stop_open.reset();
+    } else if (event.event_ == "Stop" && !stop_open) {
+      stop_open           = event;
+      progress.last_stop_ = event;
+    }
+  }
+  // The background agents the main conversation started during the turn, and not yet delivered.
+  for (auto const& record : transcript) {
+    if (record.sidechain_ || !record.time_ || *record.time_ < submitted - std::chrono::seconds{1} ||
+        (until && *record.time_ >= *until)) {
+      continue;
+    }
+    for (auto const& agent : record.async_agents_) {
+      if (!notified.contains(agent) && !std::ranges::contains(progress.pending_, agent)) {
+        progress.pending_.push_back(agent);
+      }
+    }
+  }
+  if (stop_open && progress.pending_.empty()) {
+    progress.stopped_ = stop_open;
+  }
+  return progress;
 }
 
 auto opening_context::lists(std::string_view marker) const -> bool {

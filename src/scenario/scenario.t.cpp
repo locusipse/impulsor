@@ -706,7 +706,7 @@ TEST_CASE("the Claude probe checks identity, the subagent's opening context and 
   CHECK(completed(run));
   CHECK(run.replayed_);
   CHECK(answers.keys() == std::vector<std::string>{"pre.claude-probe/setup", "C.launch", "C1", "C1.turn", "decide.C1.ready", "C2",
-                                                   "C2.turn", "C3.quiet"});
+                                                   "C2.turn", "decide.C2.reply", "C3.quiet"});
   auto const send = answers.input("C1");
   CHECK(text(*member(send, "host"), "cli_version") == "2.1.334");
   CHECK(text(*member(send, "host"), "entrypoint") == "cli");

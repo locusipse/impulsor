@@ -315,6 +315,7 @@ function chat_methods:turn(s, opts)
     reply_sha256 = ended.reply_sha256,
     calls = ended.tool_calls or {},
     subagents = ended.subagents or {},
+    continued_by = ended.continued_by or {},
     descendants = descendants,
     statuses_seen = present(ended.watch) and ended.watch.statuses or {},
   }

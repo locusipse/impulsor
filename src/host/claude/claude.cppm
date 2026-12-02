@@ -80,8 +80,8 @@ export struct hook_event {
   std::optional<std::string> source_{};                ///< SessionStart: `startup`, `resume`, `clear` or `compact`.
   std::optional<std::string> prompt_sha256_{};         ///< UserPromptSubmit: the prompt's digest; the text isn't kept.
   std::optional<bool>        stop_hook_active_{};      ///< Stop and SubagentStop.
-  std::optional<std::string> agent_id_{};              ///< SubagentStop: the subagent.
-  std::optional<std::string> agent_type_{};            ///< SubagentStop: its type.
+  std::optional<std::string> agent_id_{};              ///< SubagentStart and SubagentStop: the subagent.
+  std::optional<std::string> agent_type_{};            ///< SubagentStart and SubagentStop: its type; empty for Claude's own.
   std::optional<std::string> tool_name_{};             ///< PermissionRequest: the tool waiting for approval.
   std::optional<std::string> notification_type_{};     ///< Notification: such as `permission_prompt` or `idle_prompt`.
   std::optional<std::string> reason_{};                ///< SessionEnd: why it ended.
@@ -90,6 +90,16 @@ export struct hook_event {
   std::optional<std::string> agent_transcript_path_{}; ///< SubagentStop: the subagent's own transcript.
   std::optional<std::size_t> background_tasks_{};      ///< Stop and SubagentStop: background tasks still running.
   std::optional<std::string> model_{};                 ///< SessionStart: the model.
+  /// UserPromptSubmit: the task whose `<task-notification>` Claude Code submitted itself, when a background task
+  /// (such as an Agent run in the background) finished. Nothing for a prompt someone typed.
+  std::optional<std::string> task_id_{};
+
+  /// Whether this is a subagent Claude Code runs for itself, with no type and no transcript of its own (seen live
+  /// with 2.1.334), rather than one the conversation started.
+  /// @return True for SubagentStart or SubagentStop with an empty or missing `agent_type`.
+  [[nodiscard]] auto internal_subagent() const -> bool {
+    return (event_ == "SubagentStart" || event_ == "SubagentStop") && agent_type_.value_or("").empty();
+  }
 };
 
 /// Parses one spool line, `{"received_at": "<time>", "event": {<the hook's stdin>}}`.
@@ -105,8 +115,9 @@ export auto parse_hook_line(std::string_view text, std::size_t line) -> std::opt
 export auto spool_line(std::string_view stdin_json, timestamp received_at) -> std::expected<std::string, std::string>;
 
 /// The events a run registers hooks for.
-export inline constexpr std::array<std::string_view, 7> hooked_events{
-    "SessionStart", "UserPromptSubmit", "Stop", "SubagentStop", "PermissionRequest", "Notification", "SessionEnd"};
+export inline constexpr std::array<std::string_view, 8> hooked_events{"SessionStart",  "UserPromptSubmit", "Stop",
+                                                                      "SubagentStart", "SubagentStop",     "PermissionRequest",
+                                                                      "Notification",  "SessionEnd"};
 
 /// Builds the test-only settings file that registers @p command for every hooked event (design 3.4).
 /// @param command The hook command, such as `impulsor claude-hook --spool /run/x/spool.jsonl`.
@@ -149,6 +160,7 @@ export struct hook_state {
   std::optional<hook_event>
       approval_pending_{}; ///< A PermissionRequest or permission_prompt Notification not followed by a submit or Stop (R3).
   std::vector<hook_event>   subagents_stopped_; ///< SubagentStop events since then.
+  std::vector<hook_event>   subagents_started_; ///< SubagentStart events since then.
   std::optional<hook_event> session_end_{};     ///< SessionEnd, if the session ended.
 };
 
@@ -176,6 +188,7 @@ export struct transcript_record {
   std::vector<std::string>   tool_uses_;     ///< An assistant record's tool names, in order.
   std::optional<std::string> text_{};        ///< The text blocks, joined; for a reply.
   std::optional<std::string> stop_reason_{}; ///< An assistant record's `message.stop_reason`.
+  std::vector<std::string>   async_agents_;  ///< A tool result's agent started in the background (`isAsync`), by ID.
 };
 
 /// Parses one transcript line.
@@ -204,6 +217,26 @@ export struct turn {
 /// @param records The transcript, in order.
 /// @return The turns, in order.
 export auto read_turns(std::span<transcript_record const> records) -> std::vector<turn>;
+
+/// Where a turn has got to, counting the turns Claude Code starts itself to deliver a background task's result.
+export struct turn_progress {
+  std::optional<hook_event> stopped_{};    ///< The Stop that ends the turn; nothing while it, or a background task, runs.
+  std::optional<hook_event> last_stop_{};  ///< The latest Stop seen, final or not.
+  std::vector<std::string>  continued_by_; ///< The background tasks whose notification turns continued it, in order.
+  std::vector<std::string>  pending_;      ///< Background agents it started whose notification hasn't come yet.
+};
+
+/// Follows the turn that began with a submit at @p submitted. A turn that started agents in the background ends at
+/// its Stop only once each of them has delivered its `<task-notification>` and the turn that answers it has stopped:
+/// before that, the reply is only "still running" (seen live with 2.1.334). A prompt that isn't such a notification
+/// ends the following.
+/// @param events The spool's events.
+/// @param session The session.
+/// @param submitted When the turn's own UserPromptSubmit was received.
+/// @param transcript The session's transcript, for the background agents the main conversation started.
+/// @return Where the turn has got to.
+export auto follow_turn(std::span<hook_event const> events, std::string_view session, timestamp submitted,
+                        std::span<transcript_record const> transcript) -> turn_progress;
 
 // ---- The opening context and identity (R12, R20, R21) ---------------------------------------------------------
 

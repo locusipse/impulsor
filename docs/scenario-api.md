@@ -62,7 +62,12 @@ These are the engine's rules, stated for scenario authors:
     same way when it stops. Markers are plain text, so for Claude they are
     usually skill names, such as `planar:run`, rather than paths.
   - **`quiesce`:** waits until no turn is running and Claude's latest
-    `Stop` or `SubagentStop` reports no background task still running.
+    `Stop` or `SubagentStop` reports no background task still running,
+    and every subagent that started has stopped, Claude Code's own
+    included.
+  - **Turns with background agents:** a turn whose agents ran in the
+    background ends only when Claude has answered their notifications;
+    `t.reply` is that last answer.
 - `campaign` groups the runs that preconditions look at (R22). It replaces
   the prototype's log directory.
 - `host.require` is checked against the host's own identity record. For
