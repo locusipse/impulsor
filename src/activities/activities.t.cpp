@@ -1525,6 +1525,27 @@ TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stoppe
   CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:04.000Z"))));
 }
 
+TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment (R23)", "[activities][claude][quiet]") {
+  // Seen live (2.1.334): Claude Code's own subagents fire no SubagentStart, and their SubagentStop came up to 0.8 s
+  // after the turn's Stop.
+  auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
+  auto const spool = bench.folder.root() / "settle.spool.jsonl";
+  append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
+  append(spool, spool_line(at("2026-12-01T10:01:00Z"), hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[])")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  auto const input =
+      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  auto const quiet = parsed(bench.drive(*bench.start(activities::kind::await_quiet, input), [&](std::size_t round) {
+    if (round == 0) {
+      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+    }
+  }));
+  INFO(glz::write_json(quiet).value_or(""));
+  CHECK(text(quiet, "outcome") == "ok");
+  CHECK(number(quiet, "children_seen") == 1.0);
+  CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:02.000Z"))));
+}
+
 TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task (R23)",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));

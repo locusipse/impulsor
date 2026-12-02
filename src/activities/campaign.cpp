@@ -246,10 +246,12 @@ public:
     // Every subagent that started and hasn't stopped, Claude Code's own included: the background tasks a stop
     // reports leave those out (seen live with 2.1.334).
     auto started = std::vector<host::claude::hook_event>{};
+    auto last    = std::optional<host::claude::timestamp>{};
     for (auto const& event : _spool.events()) {
       if (event.session_id_ != _input.thread_id_) {
         continue;
       }
+      last = event.received_at_;
       if (event.event_ == "UserPromptSubmit") {
         running = true;
       } else if (event.event_ == "Stop") {
@@ -275,7 +277,12 @@ public:
       return finish(outcome::driver_error, "this Claude Code's stop hooks don't report background tasks, so quiet is unknown");
     }
     _result.background_tasks_ = latest ? static_cast<std::uint64_t>(*latest->background_tasks_) : std::uint64_t{0};
-    if (!running && _result.background_tasks_.value_or(0) == 0 && _result.running_.empty()) {
+    // Claude Code's own subagents fire no SubagentStart; their stops came up to 0.8 s after a turn's Stop (2.1.334).
+    // So the hooks must also have been silent a moment.
+    auto const settled = !last || std::chrono::duration_cast<milliseconds>(at.time_since_epoch()) -
+                                          std::chrono::duration_cast<milliseconds>(last->time_since_epoch()) >=
+                                      _services->timing_.quiet_settle_;
+    if (!running && _result.background_tasks_.value_or(0) == 0 && _result.running_.empty() && settled) {
       _result.quiet_at_ms_ = epoch_ms(at);
       return finish(outcome::ok);
     }
