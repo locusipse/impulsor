@@ -5,7 +5,7 @@
     "snapshot": "${T071_SNAPSHOT}",
     "listing": "${T071_LISTING}",
     "archive": "${T071_ARCHIVE}",
-    "launch": "claude --permission-mode acceptEdits --plugin-dir ${PLANAR_WORKTREE}/plugins/planar"
+    "launch": "claude --model claude-sonnet-5-5 --effort medium --permission-mode acceptEdits --plugin-dir ${PLANAR_WORKTREE}/plugins/planar"
   },
   "host": {
     "kind": "claude",
@@ -13,6 +13,7 @@
     "settings": {
       "enabledPlugins": { "planar@planar": false },
       "env": { "PLANAR_HOME": "${T071_FIXTURE}/home" },
+      "sandbox": { "enabled": true, "autoAllowBashIfSandboxed": true },
       "permissions": {
         "additionalDirectories": ["${PLANAR_WORKTREE}/plugins/planar"],
         "allow": [
