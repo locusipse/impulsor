@@ -373,10 +373,22 @@ public:
       if (ending) {
         auto const& stop = *ending;
         if (!follow) {
+          // Those already delivered aren't out: a notification can come mid-turn, before the first Stop.
+          auto delivered = std::vector<std::string>{};
+          for (auto const& event : events) {
+            if (event.session_id_ == _input.thread_id_ && event.event_ == "UserPromptSubmit" && event.task_id_ &&
+                event.received_at_ <= stop.received_at_) {
+              delivered.push_back(*event.task_id_);
+            }
+          }
           for (auto const& record : records) {
             if (!record.sidechain_ && record.time_ && *record.time_ >= submit->received_at_ - std::chrono::seconds{1} &&
                 *record.time_ <= stop.received_at_) {
-              std::ranges::copy(record.async_agents_, std::back_inserter(_result.pending_));
+              for (auto const& agent : record.async_agents_) {
+                if (!std::ranges::contains(delivered, agent)) {
+                  _result.pending_.push_back(agent);
+                }
+              }
             }
           }
         }
