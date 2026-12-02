@@ -348,7 +348,12 @@ carry. Not verified yet.
     subagent that started (`SubagentStart`) has stopped. The background
     task count leaves Claude Code's own subagents out: in the live probe
     one stopped after quiet had been declared. Those still running are
-    listed in `running`. A
+    listed in `running`. Claude Code's own subagents fire no
+    `SubagentStart` (2.1.334), and their `SubagentStop` came up to 0.8 s
+    after the turn's `Stop`, so the chat's hooks must also have been silent
+    for 2 s. One that starts later, such as minutes after the chat went
+    idle, can't be foreseen; it is recorded in a later turn's
+    `internal_subagents`. A
     Claude Code whose stops don't report background tasks can't be called
     quiet: that is a `driver_error`, not a guess.
   - **The library** carries the chat's spool and transcript from its

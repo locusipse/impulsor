@@ -116,6 +116,7 @@ export struct timing {
   std::chrono::milliseconds confirm_timeout_{std::chrono::seconds{30}}; ///< Send: until the new turn shows (R10).
   std::chrono::milliseconds opening_timeout_{std::chrono::seconds{30}}; ///< Send: until the opening context shows (R20).
   std::chrono::milliseconds turn_timeout_{std::chrono::hours{2}};       ///< Await: when the input gives none.
+  std::chrono::milliseconds quiet_settle_{std::chrono::seconds{2}};     ///< Claude quiet: hooks silent this long first.
   std::uint32_t             status_lines_{200};                         ///< Launch: scrollback lines read for `/status`.
 };
 
