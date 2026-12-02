@@ -494,8 +494,8 @@ completion or failure becomes one line:
 |---|---|---|
 | launch | `chat_launched` | `backend:herdr` |
 | send | `sent` | `backend:herdr` |
-| await_turn | `turn_ended` | `host:codex` |
-| await_quiet | `quiet` | `host:codex` |
+| await_turn | `turn_ended` | `host:codex` or `host:claude`, the run's host |
+| await_quiet | `quiet` | `host:codex` or `host:claude` |
 | capture | `captured` | `backend:herdr` |
 | precondition | `precondition` | `scenario` |
 | decide | `decision` | `scenario` |
