@@ -181,6 +181,12 @@ function chat_methods:launch()
   if present(cfg.host) and present(cfg.host.kind) then
     input.agent = cfg.host.kind
   end
+  if present(cfg.host) and present(cfg.host.settings) then
+    if input.agent ~= "claude" then
+      stop("driver_error", key .. ": host.settings is for Claude Code chats")
+    end
+    input.settings = cfg.host.settings
+  end
   local status = present(cfg.precheck) and present(cfg.precheck.status) and cfg.precheck.status or {}
   if present(status.server) then
     input.server = status.server

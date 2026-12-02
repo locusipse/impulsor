@@ -32,6 +32,7 @@ struct launch_input {
   bool                        only_registered_{}; ///< R13: no agent works in the fixture unless a run registered it.
   bool                        no_children_{};     ///< The agent has no child processes once it is ready.
   std::vector<std::string>    plugins_disabled_;  ///< R21: Codex plugins its settings must have switched off.
+  std::optional<glz::generic> settings_{};        ///< Claude: more settings for the chat's own file, beside the hooks.
 };
 
 struct seen_process {
@@ -144,8 +145,27 @@ class launch_operation final : public operation {
     auto const stem     = std::format("{}-{}", _call.run_id_, _input.label_);
     auto const spool    = _services->claude_dir_ / (stem + ".spool.jsonl");
     auto const settings = _services->claude_dir_ / (stem + ".settings.json");
-    auto       out      = std::ofstream(settings, std::ios::binary | std::ios::trunc);
-    out << host::claude::settings_json(std::format("{} --spool '{}'", _services->claude_hook_command_, spool.string()));
+    auto text = host::claude::settings_json(std::format("{} --spool '{}'", _services->claude_hook_command_, spool.string()));
+    // The scenario's own settings for the chat (such as a plugin switched off, a permission allowlist or an
+    // environment variable) go in the same file. The hooks are impulsor's: a scenario can't replace them.
+    if (_input.settings_) {
+      if (!_input.settings_->is_object()) {
+        return std::unexpected(std::string{"host.settings must be a JSON object"});
+      }
+      if (_input.settings_->get_object().contains("hooks")) {
+        return std::unexpected(std::string{"host.settings can't set hooks: the chat's hooks are impulsor's"});
+      }
+      auto merged = glz::generic{};
+      if (glz::read_json(merged, text)) {
+        return std::unexpected(std::string{"cannot read the generated hook settings"});
+      }
+      for (auto const& [key, value] : _input.settings_->get_object()) {
+        merged.get_object()[key] = value;
+      }
+      text = glz::write_json(merged).value_or(text);
+    }
+    auto out = std::ofstream(settings, std::ios::binary | std::ios::trunc);
+    out << text;
     if (!out) {
       return std::unexpected(std::format("cannot write {}", settings.string()));
     }
