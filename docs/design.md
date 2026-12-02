@@ -326,7 +326,13 @@ carry. Not verified yet.
       started background agents ends at a `Stop` only once each agent's
       notification has come and the turn answering it has stopped; the
       reply is that last `Stop`'s, and `continued_by` lists the tasks. A
-      prompt that isn't such a notification ends the following.
+      prompt that isn't such a notification ends the following. With
+      `follow: false` the turn ends instead at its own first `Stop`, where
+      it yielded, as `pre-yield`; `pending` lists the background agents it
+      started. Run 4's dispatch stops reported the running worker in
+      `background_tasks`, and so did the worker's own `SubagentStop`, with
+      its notification under 0.2 s later, so quiet holds until the
+      notification turn has stopped.
     - **Effort:** each `Stop` carries `effort.level`, the effort in force;
       the turn lists the distinct levels in `efforts`. A Claude session
       can't see its own effort, so a scenario that needs one states it in

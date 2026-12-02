@@ -1,4 +1,4 @@
 {
-  "runs": ["setup", "probe", "a"],
+  "runs": ["setup", "probe", "a", "b", "cd"],
   "teardown": "teardown"
 }

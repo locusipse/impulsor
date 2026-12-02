@@ -352,6 +352,9 @@ TEST_CASE("a turn with a background agent ends only after the notification turn 
   auto const done = claude::follow_turn(events, session, submitted, transcript);
   REQUIRE(done.stopped_.has_value());
   CHECK(done.stopped_->last_message_ == "sub-ok");
+  // Where the turn yielded stays its own first Stop.
+  REQUIRE(done.first_stop_.has_value());
+  CHECK(done.first_stop_->last_message_ == "still running");
 
   // A prompt someone typed ends the following: what it starts is another turn.
   auto typed = std::vector<claude::hook_event>{events.begin(), events.begin() + 2};

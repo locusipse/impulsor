@@ -752,14 +752,14 @@ TEST_CASE("the Claude probe checks identity, the subagent's opening context and 
 
 // ---- T-071 on Claude Code -------------------------------------------------------------------------------------------
 
-TEST_CASE("T-071 on Claude runs setup, the probe and A, and its teardown exists", "[scenario][t071-claude]") {
+TEST_CASE("T-071 on Claude runs setup, the probe, A, B and CD, and its teardown exists", "[scenario][t071-claude]") {
   auto const plan  = parse(read_text(scenarios / "t071-claude" / "campaign.json"));
   auto       names = std::vector<std::string>{};
   for (auto const& run : member(plan, "runs")->get_array()) {
     names.push_back(run.get_string());
     CHECK(std::filesystem::exists(scenarios / "t071-claude" / std::format("{}.lua", run.get_string())));
   }
-  CHECK(names == std::vector<std::string>{"setup", "probe", "a"});
+  CHECK(names == std::vector<std::string>{"setup", "probe", "a", "b", "cd"});
   CHECK(std::filesystem::exists(scenarios / "t071-claude" / std::format("{}.lua", text(plan, "teardown"))));
 
   auto       setup = world{};
@@ -795,20 +795,22 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
                                    "--plugin-dir /WORKTREE/plugins/planar");
 }
 
-TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state", "[scenario][t071-claude]") {
-  auto answers         = world{};
+TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks for the state", "[scenario][t071-claude]") {
+  auto const round = std::string{R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
+                                 R"("skills":["/WORKTREE/plugins/planar/skills/run"])"};
+  auto       answers   = world{};
   answers.launch_extra = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
-  answers.turn_extra   = {{"A1.turn",
-                           R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
-                           R"("skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  answers.turn_extra   = {{"A1.turn", round}, {"A2.turn", round}};
   auto const run       = run_t071_claude(answers, "a");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
-  CHECK(answers.keys() ==
-        std::vector<std::string>{"pre.t071-claude/probe", "A.launch", "A1", "A1.turn", "A2", "A2.turn", "A.quiet"});
+  CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe", "A.launch", "A1", "A1.turn", "A2", "A2.turn", "A3",
+                                                   "A3.turn", "A.quiet"});
   CHECK(number(answers.input("A1.turn"), "timeout_ms") == 7200000);
   CHECK(text(answers.input("A1"), "text").starts_with("This session runs on claude-sonnet-5-5 at effort medium"));
+  CHECK(text(answers.input("A2"), "text").ends_with("run T-002 of project colours-a."));
+  CHECK(member(answers.input("A1.turn"), "follow") == nullptr);
 
   // A reply that only asks something, with no dispatch, isn't a finished round (live run 3).
   auto asked          = world{};
@@ -816,26 +818,88 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state
   asked.turn_extra    = {{"A1.turn", R"(,"efforts":["medium"])"}};
   auto const question = stopped(run_t071_claude(asked, "a"));
   CHECK(text(question, "outcome") == "needs_session");
-  CHECK(text(question, "reason").contains("dispatched no agent"));
+  CHECK(text(question, "reason").contains("A1: the turn dispatched no agent"));
 
-  // The stated effort is checked against what the hooks report.
+  // The stated effort is checked against what the hooks report, for T-002's round too.
   auto high         = world{};
   high.launch_extra = answers.launch_extra;
-  high.turn_extra  = {{"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["high"])"}};
-  auto const other = stopped(run_t071_claude(high, "a"));
-  CHECK(text(other, "reason").contains("effort high"));
+  high.turn_extra   = {{"A1.turn", round}, {"A2.turn", replace_all(round, "medium", "high")}};
+  auto const other  = stopped(run_t071_claude(high, "a"));
+  CHECK(text(other, "reason").contains("A2: a turn ran at effort high"));
 
   // The installed plugin's copy of the skill isn't the worktree's, whatever its name.
   auto installed         = world{};
   installed.launch_extra = answers.launch_extra;
-  installed.turn_extra   = {{"A1.turn",
-                             R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
-                             R"("skills":["/HOME/.claude/plugins/cache/planar/planar/1.0.0/skills/run"])"}};
-  auto const cached      = stopped(run_t071_claude(installed, "a"));
+  installed.turn_extra   = {
+      {"A1.turn", replace_all(round, "/WORKTREE/plugins/planar/", "/HOME/.claude/plugins/cache/planar/planar/1.0.0/")}};
+  auto const cached = stopped(run_t071_claude(installed, "a"));
   CHECK(text(cached, "reason").contains("plugins/cache/planar"));
   auto none         = world{};
   none.launch_extra = answers.launch_extra;
   none.turn_extra   = {
       {"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"])"}};
   CHECK(text(stopped(run_t071_claude(none, "a")), "reason").contains("no skill was loaded"));
+}
+
+TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs off when asked", "[scenario][t071-claude]") {
+  auto const yielded   = std::string{R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"};
+  auto       answers   = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
+  answers.kinds        = {{"B1.turn", "pre-yield"}};
+  answers.turn_extra   = {{"B1.turn", yielded}};
+  answers.replies      = {{"B4.turn", "Sign off or run a full review?"}};
+  auto const run       = run_t071_claude(answers, "b");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe",
+                                                   "pre.t071-claude/a",
+                                                   "B.launch",
+                                                   "B1",
+                                                   "B1.turn",
+                                                   "B2",
+                                                   "B2.turn",
+                                                   "B2.quiet",
+                                                   "B3",
+                                                   "B3.turn",
+                                                   "B4",
+                                                   "B4.turn",
+                                                   "decide.B4.asks_sign_off",
+                                                   "B4-answer",
+                                                   "B4-answer.turn",
+                                                   "B5",
+                                                   "B5.turn",
+                                                   "B6",
+                                                   "B6.turn",
+                                                   "B.quiet"});
+  // B1 is taken where it yields; B2 goes in within 15 s of that.
+  CHECK(member(answers.input("B1.turn"), "follow")->get_boolean() == false);
+  auto const b2 = answers.input("B2");
+  CHECK(number(b2, "deadline_ms") - number(b2, "not_before_ms") == 15000);
+  CHECK(text(answers.input("B4-answer"), "text") == "Sign off");
+
+  // A yield with nothing running isn't the round's dispatch.
+  auto idle         = world{};
+  idle.launch_extra = answers.launch_extra;
+  idle.kinds        = {{"B1.turn", "pre-yield"}};
+  idle.turn_extra   = {{"B1.turn", R"(,"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  CHECK(text(stopped(run_t071_claude(idle, "b")), "reason").contains("B1: the turn yielded with no agent running"));
+}
+
+TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
+  auto answers         = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/cd.spool.jsonl","transcript":"/HOME/cd.jsonl")";
+  answers.kinds        = {{"C1.turn", "pre-yield"}};
+  answers.turn_extra   = {{"C1.turn", R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  auto const run       = run_t071_claude(answers, "cd");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe", "pre.t071-claude/b", "C.launch", "D.launch", "C1",
+                                                   "C1.turn", "D1", "D1.turn", "D1.quiet", "D2", "D2.turn", "C.quiet",
+                                                   "CD.quiet"});
+  CHECK(member(answers.input("C1.turn"), "follow")->get_boolean() == false);
+  auto const d1 = answers.input("D1");
+  CHECK(number(d1, "deadline_ms") - number(d1, "not_before_ms") == 30000);
+  CHECK(text(d1, "text").ends_with("continue the run of project colours-c."));
+  // D's waits are its own: C's subagents aren't D's scope on Claude.
+  CHECK(member(answers.input("D1.turn"), "scope") == nullptr);
 }
