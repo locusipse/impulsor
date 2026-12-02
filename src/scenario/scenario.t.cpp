@@ -322,6 +322,27 @@ auto run_claude_probe(world& answers, std::string_view file) -> finished_run {
                       claude_probe_config());
 }
 
+// T-071 on Claude Code: its configuration with the placeholders filled in.
+auto t071_claude_config() -> std::string {
+  auto text = read_text(scenarios / "t071-claude" / "config.json");
+  for (auto const& [from, to] : {std::pair{"${T071_CAMPAIGN}", "t071-claude-test"}, std::pair{"${T071_FIXTURE}", "/FIXTURE"},
+                                 std::pair{"${T071_SNAPSHOT}", "/SNAPSHOT"}, std::pair{"${T071_LISTING}", "/SNAPSHOT.listing"},
+                                 std::pair{"${T071_ARCHIVE}", "/ARCHIVE"}, std::pair{"${PLANAR_WORKTREE}", "/WORKTREE"},
+                                 std::pair{"${CLAUDE_VERSION}", "2.1.334"}}) {
+    text = replace_all(text, from, to);
+  }
+  REQUIRE_FALSE(text.contains("${"));
+  auto value = node{};
+  REQUIRE_FALSE(glz::read_json(value, text));
+  return glz::write_json(value).value_or("{}");
+}
+
+auto run_t071_claude(world& answers, std::string_view file) -> finished_run {
+  auto const name = std::format("t071-claude/{}", file);
+  return run_scenario(answers, name, scenario::compose(name, read_text(scenarios / "t071-claude" / std::format("{}.lua", file))),
+                      t071_claude_config());
+}
+
 auto completed(finished_run const& run) -> bool {
   return run.status_ == engine::store::run_status::completed && run.result_json_ == R"({"outcome":"completed"})";
 }
@@ -724,4 +745,57 @@ TEST_CASE("the Claude probe checks identity, the subagent's opening context and 
   unready.replies      = answers.replies;
   unready.descendants  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":false}])"}};
   CHECK(stopped(run_claude_probe(unready, "probe")).get_object().contains("reason"));
+}
+
+// ---- T-071 on Claude Code -------------------------------------------------------------------------------------------
+
+TEST_CASE("T-071 on Claude runs setup, the probe and A, and its teardown exists", "[scenario][t071-claude]") {
+  auto const plan  = parse(read_text(scenarios / "t071-claude" / "campaign.json"));
+  auto       names = std::vector<std::string>{};
+  for (auto const& run : member(plan, "runs")->get_array()) {
+    names.push_back(run.get_string());
+    CHECK(std::filesystem::exists(scenarios / "t071-claude" / std::format("{}.lua", run.get_string())));
+  }
+  CHECK(names == std::vector<std::string>{"setup", "probe", "a"});
+  CHECK(std::filesystem::exists(scenarios / "t071-claude" / std::format("{}.lua", text(plan, "teardown"))));
+
+  auto       setup = world{};
+  auto const set   = run_t071_claude(setup, "setup");
+  CHECK(completed(set));
+  CHECK(setup.keys() == std::vector<std::string>{"fixture.restore", "trust.claude.on"});
+  auto       teardown = world{};
+  auto const down     = run_t071_claude(teardown, "teardown");
+  CHECK(completed(down));
+  CHECK(teardown.keys() == std::vector<std::string>{"release", "restore.claude", "fixture.archive"});
+}
+
+TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its subagent", "[scenario][t071-claude]") {
+  auto answers         = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/p.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  answers.replies      = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
+  answers.descendants  = {{"P2.turn", R"([{"thread_id":"ag-1","depth":1,"parent":"thread-probe","opening_ready":true,)"
+                                      R"("found":{"plugins/cache/planar/":false}}])"}};
+  auto const run       = run_t071_claude(answers, "probe");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(run.replayed_);
+  // The chat's own settings switch the installed plugin off, set PLANAR_HOME and allow the loop's commands.
+  auto const launch   = answers.input("probe.launch");
+  auto const settings = member(launch, "settings");
+  REQUIRE(settings != nullptr);
+  CHECK_FALSE(member(*member(*settings, "enabledPlugins"), "planar@planar")->get_boolean());
+  CHECK(text(*member(*settings, "env"), "PLANAR_HOME") == "/FIXTURE/home");
+  CHECK(text(launch, "command") == "claude --permission-mode acceptEdits --plugin-dir /WORKTREE/plugins/planar");
+}
+
+TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state", "[scenario][t071-claude]") {
+  auto answers         = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
+  auto const run       = run_t071_claude(answers, "a");
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(run.replayed_);
+  CHECK(answers.keys() ==
+        std::vector<std::string>{"pre.t071-claude/probe", "A.launch", "A1", "A1.turn", "A2", "A2.turn", "A.quiet"});
+  CHECK(number(answers.input("A1.turn"), "timeout_ms") == 7200000);
 }

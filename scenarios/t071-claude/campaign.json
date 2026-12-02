@@ -1,0 +1,4 @@
+{
+  "runs": ["setup", "probe", "a"],
+  "teardown": "teardown"
+}

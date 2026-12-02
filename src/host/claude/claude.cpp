@@ -234,7 +234,8 @@ auto observe_hooks(std::span<hook_event const> events, std::string_view session,
       continue;
     }
     if (event.event_ == "UserPromptSubmit") {
-      if (!state.prompt_submitted_) {
+      // A notification Claude Code submitted itself is never the prompt a send is waiting for.
+      if (!state.prompt_submitted_ && !event.task_id_) {
         state.prompt_submitted_ = event;
       }
       state.approval_pending_.reset();

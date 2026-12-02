@@ -155,7 +155,7 @@ public:
 
 /// What the hooks say about one session since a time.
 export struct hook_state {
-  std::optional<hook_event> prompt_submitted_{}; ///< The first UserPromptSubmit since then (R10).
+  std::optional<hook_event> prompt_submitted_{}; ///< The first UserPromptSubmit since then that isn't a notification (R10).
   std::optional<hook_event> stopped_{};          ///< The first Stop after that submit, or since then.
   std::optional<hook_event>
       approval_pending_{}; ///< A PermissionRequest or permission_prompt Notification not followed by a submit or Stop (R3).

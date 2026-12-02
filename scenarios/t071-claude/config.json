@@ -1,0 +1,53 @@
+{
+  "campaign": "${T071_CAMPAIGN}",
+  "fixture": {
+    "dir": "${T071_FIXTURE}",
+    "snapshot": "${T071_SNAPSHOT}",
+    "listing": "${T071_LISTING}",
+    "archive": "${T071_ARCHIVE}",
+    "launch": "claude --permission-mode acceptEdits --plugin-dir ${PLANAR_WORKTREE}/plugins/planar"
+  },
+  "host": {
+    "kind": "claude",
+    "require": { "cli_version": "${CLAUDE_VERSION}", "entrypoint": "cli" },
+    "settings": {
+      "enabledPlugins": { "planar@planar": false },
+      "env": { "PLANAR_HOME": "${T071_FIXTURE}/home" },
+      "permissions": {
+        "additionalDirectories": ["${PLANAR_WORKTREE}/plugins/planar"],
+        "allow": [
+          "Read(${PLANAR_WORKTREE}/plugins/planar/**)",
+          "Bash(printenv:*)",
+          "Bash(pwd)",
+          "Bash(date:*)",
+          "Bash(ls:*)",
+          "Bash(cat:*)",
+          "Bash(head:*)",
+          "Bash(tail:*)",
+          "Bash(wc:*)",
+          "Bash(grep:*)",
+          "Bash(find:*)",
+          "Bash(diff:*)",
+          "Bash(test:*)",
+          "Bash(mkdir:*)",
+          "Bash(shasum:*)",
+          "Bash(git:*)",
+          "Bash(perl -e:*)",
+          "Bash(claude --version)",
+          "Bash(codex --version)",
+          "Bash(python3 ${PLANAR_WORKTREE}/plugins/planar/scripts/watchdog.py:*)",
+          "Bash(python3 ${PLANAR_WORKTREE}/plugins/planar/scripts/introspect-digest.py:*)"
+        ]
+      }
+    }
+  },
+  "precheck": {
+    "process": { "only_registered": true }
+  },
+  "isolation": {
+    "opening_context_excludes": ["plugins/cache/planar/"],
+    "scope": "descendants"
+  },
+  "vars": {},
+  "resume": null
+}

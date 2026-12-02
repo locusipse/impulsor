@@ -68,6 +68,15 @@ These are the engine's rules, stated for scenario authors:
   - **Turns with background agents:** a turn whose agents ran in the
     background ends only when Claude has answered their notifications;
     `t.reply` is that last answer.
+- `host.settings` (Claude only) is a JSON object added to the chat's own
+  settings file beside impulsor's hooks, so a scenario can switch an
+  installed plugin off (`enabledPlugins`), set environment variables
+  (`env`) or allow commands (`permissions`) for that chat alone, without
+  touching the user's settings. It can't set `hooks`.
+  `scenarios/t071-claude` uses it to switch the installed `planar@planar`
+  off while `--plugin-dir` loads the worktree's plugin.
+- A prompt Claude Code submits itself to deliver a background task's
+  `<task-notification>` is never taken for a send's prompt.
 - `campaign` groups the runs that preconditions look at (R22). It replaces
   the prototype's log directory.
 - `host.require` is checked against the host's own identity record. For
