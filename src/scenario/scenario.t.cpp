@@ -785,9 +785,11 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
   REQUIRE(settings != nullptr);
   CHECK_FALSE(member(*member(*settings, "enabledPlugins"), "planar@planar")->get_boolean());
   CHECK(text(*member(*settings, "env"), "PLANAR_HOME") == "/FIXTURE/home");
-  CHECK(member(*member(*settings, "sandbox"), "autoAllowBashIfSandboxed")->get_boolean());
-  CHECK(text(launch, "command") ==
-        "claude --model claude-sonnet-5-5 --effort medium --permission-mode acceptEdits --plugin-dir /WORKTREE/plugins/planar");
+  CHECK(member(*member(*settings, "sandbox"), "enabled")->get_boolean());
+  // The worktree is read, never made writable: no additionalDirectories, which the sandbox would open for writing.
+  CHECK(member(*member(*settings, "permissions"), "additionalDirectories") == nullptr);
+  CHECK(text(launch, "command") == "claude --model claude-sonnet-5-5 --effort medium --permission-mode bypassPermissions "
+                                   "--plugin-dir /WORKTREE/plugins/planar");
 }
 
 TEST_CASE("T-071 on Claude: A runs the round to its end, then asks for the state", "[scenario][t071-claude]") {
