@@ -1278,6 +1278,25 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   CHECK(text(result, "disagreement.host") == "turn ended");
   CHECK(text(result, "identity.source") == "claude");
 
+  SECTION("a background task's notification reaching Claude first isn't taken for the prompt") {
+    auto       note       = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const note_spool = note.folder.root() / "note.spool.jsonl";
+    note.fake.script_agent(note.pane, "claude", {backend::agent_status::idle});
+    show_input_box(note);
+    auto const sent = parsed(note.drive(
+        *note.start(activities::kind::send, claude_input(note.pane, note_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
+          if (round == 0) {
+            append(note_spool,
+                   spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id>",)"
+                                                                 R"("prompt_id":"pr-n")")));
+          } else if (round == 2) {
+            append(note_spool, spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"Mine.","prompt_id":"pr-m")")));
+          }
+        }));
+    INFO(glz::write_json(sent).value_or(""));
+    CHECK(text(sent, "outcome") == "ok");
+    CHECK(text(sent, "turn_id") == "pr-m");
+  }
   SECTION("a different prompt reaching Claude is a driver error") {
     auto       other       = stage(at("2026-12-01T10:00:10.000Z"));
     auto const other_spool = other.folder.root() / "other.spool.jsonl";
