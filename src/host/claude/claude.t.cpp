@@ -325,6 +325,27 @@ TEST_CASE("a skill's load names the folder it was read from", "[claude][isolatio
   CHECK_FALSE(typed.skill_base_.has_value());
 }
 
+TEST_CASE("a message typed mid-turn is read from its queued_command attachment and opens no turn", "[claude][queue]") {
+  // The shape Claude Code 2.1 writes when a person types while it works (structure only).
+  auto const line   = std::string{R"({"type":"attachment","isSidechain":false,"uuid":"q1","sessionId":"s",)"
+                                  R"("timestamp":"2026-12-02T21:12:00.000Z","attachment":{"type":"queued_command",)"
+                                  R"("prompt":"Amend it.","commandMode":"prompt","origin":{"kind":"human"}}})"};
+  auto const queued = claude::parse_transcript_line(line, 7);
+  REQUIRE(queued.has_value());
+  CHECK(queued->queued_prompt_ == "Amend it.");
+  CHECK(queued->type_ == "attachment");
+  CHECK_FALSE(queued->prompt_);
+  CHECK(queued->line_ == 7);
+  CHECK(claude::read_turns(std::vector{*queued}).empty());
+  // A notification queued the same way, and other attachments, aren't read.
+  CHECK_FALSE(claude::parse_transcript_line(R"({"type":"attachment","attachment":{"type":"queued_command",)"
+                                            R"("prompt":"<task-notification>","commandMode":"task-notification"}})",
+                                            1)
+                  .has_value());
+  CHECK_FALSE(
+      claude::parse_transcript_line(R"({"type":"attachment","attachment":{"type":"deferred_tools_record"}})", 1).has_value());
+}
+
 TEST_CASE("a turn's first Stop is where it yielded, even after a notification came mid-turn", "[claude][background]") {
   // Campaign t071-claude-20261202-5, C1: the worker finished before the session's turn stopped, and Claude Code
   // submitted its notification with no Stop in between.

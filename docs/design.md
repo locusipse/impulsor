@@ -109,7 +109,7 @@ Command keys are the scenario's step IDs.
 |---|---|---|---|---|
 | `impulsor.precondition` | campaign, scenario, outcome | finds the latest run of that scenario in the campaign | the run found, its outcome, pass or fail | observation |
 | `impulsor.launch` | chat label, fixture, launch command, prechecks, host-config checks | opens a herdr tab in the run's workspace, runs the launch command, waits for ready, runs the prechecks (with a bounded retry for the `/status` read), and binds the chat to its host thread | pane, pid, argv, thread, the statuses seen while waiting, precheck record (the `/status` lines and booleans, the process set and a snapshot of the registry), host and herdr versions | not idempotent |
-| `impulsor.send` | chat, text, `not_before`, `deadline`, host requirements and isolation (first send only) | waits until `not_before`, then for the chat to be idle (`idle` or `done`; see R11), watching for `blocked`; sends if still before `deadline`; confirms a **new turn** by its `turn_id` in the host log. On the first send it also checks host identity and waits for the opening context to check isolation | `sent_at`, `turn_id`, `host_started_at`, the statuses seen before sending, the deadline and margin; on the first send, the host identity and the opening-context check; or `missed_window` / `blocked` / `steered` | not idempotent |
+| `impulsor.send` | chat, text, `not_before`, `deadline`, host requirements and isolation (first send only), `queue` (Claude only) | waits until `not_before`, then for the chat to be idle (`idle` or `done`; see R11), or with `queue` for Claude's input box even while it works, watching for `blocked`; sends if still before `deadline`; confirms a **new turn** by its `turn_id` in the host log. On the first send it also checks host identity and waits for the opening context to check isolation | `sent_at`, `turn_id`, `host_started_at`, the statuses seen before sending, the deadline and margin; on the first send, the host identity and the opening-context check; with `queue`, `delivery` (`turn` or `mid_turn`); or `missed_window` / `blocked` / `steered` | not idempotent |
 | `impulsor.await_turn` | chat, `turn_id`, classification scope, isolation, timeout | waits for **that** turn to end (R1), watching for `blocked`, then classifies it | `started_at`, `ended_at`, `turn_id`, `end_type`, `kind`, tool calls, subagents (running, last started), descendants at any depth with their opening-context checks, the full reply and its SHA-256, the statuses seen and the status at the end, the number of screen checks and the last screen hash, unsolicited turns seen | observation (repeatable) |
 | `impulsor.await_quiet` | chat, scope, timeout | waits until no subagent in scope is running | when it went quiet, or the ones still running | observation |
 | `impulsor.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
@@ -338,6 +338,21 @@ carry. Not verified yet.
       the first `Stop` may come after it. With `dispatch: true` the wait
       ends at the turn's first `SubagentStart` of a named type, as
       `dispatched`, with the skills loaded before it.
+    - **A message typed while Claude works.** By default a send waits for
+      an idle chat (R11). That can't time a message to land while a fast
+      worker runs: in t071-claude-20261202-7, B1's worker finished in 8 s,
+      before B1's turn stopped, and its notification turn began 0.1 s
+      after the `Stop`, so B2's 15 s window closed with the chat working.
+      A send with `queue: true` (Claude only) types into the input box
+      while the chat works, as a person would; the box must still show
+      and no approval be pending (R7). Claude Code queues the text and
+      hands it to the running turn, recording it in the transcript as an
+      `attachment` of type `queued_command` with `commandMode: prompt`
+      (seen in 2.1 transcripts), or submits it as a turn of its own when
+      the running turn stops first. The send is confirmed by that record
+      (`delivery: mid_turn`, no turn ID, so the scenario waits with
+      `quiesce`) or by its `UserPromptSubmit` (`delivery: turn`, or
+      `mid_turn` when no `Stop` came between).
     - **A late internal agent is a compaction.** About 54 minutes after a
       chat went idle, Claude Code ran an internal subagent and fired
       `SessionStart` with `source: compact` (runs 4 and 5). Quiet can't

@@ -1343,6 +1343,79 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   }
 }
 
+TEST_CASE("a queued Claude send types into a working chat and says how Claude delivered it", "[activities][claude][queue]") {
+  auto const run = [](bool queue, auto&& react) {
+    auto       bench      = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const spool      = bench.folder.root() / "queue.spool.jsonl";
+    auto const transcript = bench.folder.root() / "queue.jsonl";
+    append(spool,
+           spool_line(at("2026-12-01T10:00:01Z"), hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
+    append(transcript, "");
+    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working});
+    show_input_box(bench);
+    auto const input = std::format(
+        R"({{"pane_id":"{}","thread_id":"{}","text":"Amend it.","deadline_ms":{},{}"claude":{{"spool":"{}","transcript":"{}"}}}})",
+        bench.pane, claude_session, epoch_ms(at("2026-12-01T10:00:13.000Z")), queue ? R"("queue":true,)" : "", spool.string(),
+        transcript.string());
+    auto result = parsed(bench.drive(*bench.start(activities::kind::send, input), [&](std::size_t) {
+      if (bench.called("prompt") && bench.count("agent") < 100U) {
+        react(bench, spool, transcript);
+      }
+    }));
+    INFO(glz::write_json(result).value_or(""));
+    return std::pair{std::move(result), bench.called("prompt")};
+  };
+  auto const nothing = [](stage&, std::filesystem::path const&, std::filesystem::path const&) {};
+
+  SECTION("handed to the running turn: the transcript's queued_command confirms it, with no turn to wait for") {
+    auto written               = false;
+    auto const [result, typed] = run(true, [&](stage& bench, auto const&, std::filesystem::path const& transcript) {
+      if (!written) {
+        append(transcript, std::format(R"({{"type":"attachment","isSidechain":false,"uuid":"q1","sessionId":"{}",)"
+                                       R"("timestamp":"{:%Y-%m-%dT%H:%M:%S}Z","attachment":{{"type":"queued_command",)"
+                                       R"("prompt":"Amend it.","commandMode":"prompt"}}}})"
+                                       "\n",
+                                       claude_session, bench.now));
+        written = true;
+      }
+    });
+    CHECK(typed);
+    CHECK(text(result, "outcome") == "ok");
+    CHECK(text(result, "delivery") == "mid_turn");
+    CHECK(member(result, "turn_id") == nullptr);
+    CHECK(member(result, "host_started_at_ms") != nullptr);
+    CHECK(member(result, "disagreement") == nullptr);
+  }
+  SECTION("the running turn ended first: the text opened a turn of its own") {
+    auto written               = false;
+    auto const [result, typed] = run(true, [&](stage& bench, std::filesystem::path const& spool, auto const&) {
+      if (!written) {
+        append(spool, spool_line(bench.now, hook("Stop", R"(,"stop_hook_active":false)")));
+        append(spool, spool_line(bench.now + std::chrono::milliseconds{5},
+                                 hook("UserPromptSubmit", R"(,"prompt":"Amend it.","prompt_id":"pr-2")")));
+        written = true;
+      }
+    });
+    CHECK(typed);
+    CHECK(text(result, "outcome") == "ok");
+    CHECK(text(result, "delivery") == "turn");
+    CHECK(text(result, "turn_id") == "pr-2");
+  }
+  SECTION("without queue, a working chat isn't typed into and the window closes") {
+    auto const [result, typed] = run(false, nothing);
+    CHECK_FALSE(typed);
+    CHECK(text(result, "outcome") == "missed_window");
+  }
+  SECTION("queue is refused for a Codex chat") {
+    auto       bench  = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const result = bench.drive(*bench.start(
+        activities::kind::send, std::format(R"({{"pane_id":"{}","thread_id":"t","text":"x","queue":true}})", bench.pane)));
+    CHECK(result.status_ == engine::activity::execution_status::failed);
+    CHECK(result.error_class_ == "invalid_input");
+    CHECK_FALSE(bench.called("prompt"));
+  }
+}
+
 TEST_CASE("a Claude turn ends at its Stop, with the reply, the transcript's tools and its subagents", "[activities][claude]") {
   auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
   auto const spool      = bench.folder.root() / "turn.spool.jsonl";

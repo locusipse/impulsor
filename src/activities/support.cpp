@@ -42,7 +42,7 @@ constexpr auto send_input = std::string_view{
     R"("entrypoint":{"type":"string"}}},)"
     R"("isolation":{"type":"object","additionalProperties":false,"properties":{"absent":{"type":"array","items":{"type":"string"}}}},)"
     R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{"spool":{"type":"string"},"transcript":{"type":"string"}}},)"
-    R"("confirm_timeout_ms":{"type":"integer","minimum":1}}})"};
+    R"("confirm_timeout_ms":{"type":"integer","minimum":1},"queue":{"type":"boolean"}}})"};
 constexpr auto await_turn_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id","turn_id"],"properties":{)"
     R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"
@@ -50,7 +50,7 @@ constexpr auto await_turn_input = std::string_view{
     R"("watch_panes":{"type":"array","items":{"type":"string"}},)"
     R"("isolation":{"type":"object","additionalProperties":false,"properties":{"absent":{"type":"array","items":{"type":"string"}}}},)"
     R"("claude":{"type":"object","additionalProperties":false,"required":["spool"],"properties":{"spool":{"type":"string"},"transcript":{"type":"string"}}},)"
-    R"("timeout_ms":{"type":"integer","minimum":1}}})"};
+    R"("timeout_ms":{"type":"integer","minimum":1},"follow":{"type":"boolean"},"dispatch":{"type":"boolean"}}})"};
 constexpr auto capture_input =
     std::string_view{R"({"type":"object","additionalProperties":false,"required":["pane_id"],"properties":{)"
                      R"("pane_id":{"type":"string","minLength":1},"lines":{"type":"integer","minimum":1}}})"};
