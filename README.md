@@ -78,8 +78,10 @@ one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
 `claude --version`). Its chat starts in the `default` permission mode, so
 auto mode's own first-use dialog doesn't take over the input box.
 
-`scenarios/t071-claude` runs T-071's chat A on Claude Code: setup, a probe
-and A, with the same variables as T-071 plus `CLAUDE_VERSION`. Its fixture
+`scenarios/t071-claude` runs T-071 on Claude Code: setup, a probe, A
+(T-001 and T-003, then T-002), B and CD, with the same variables as T-071
+plus `CLAUDE_VERSION`. B and CD send their next message while the round's
+worker runs, where the turn yields. Its fixture
 snapshot must say `driver: session` in `home/profiles/minimal.yaml`, the
 route Planar's run skill allows on Claude Code's interactive CLI. The chat
 loads the worktree's plugin with `--plugin-dir`, switches the installed one

@@ -33,6 +33,7 @@ struct await_input {
   std::optional<await_isolation> isolation_;
   std::optional<std::int64_t>    timeout_ms_;
   std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
+  std::optional<bool>            follow_{}; ///< Claude: false ends at the turn's own first Stop, agents still running.
 };
 
 struct call_record {
@@ -80,6 +81,7 @@ struct await_result {
   std::vector<std::string>       internal_subagents_; // Claude: its own subagents (no type), kept out of subagents.
   std::vector<std::string>       efforts_;            // Claude: each distinct effort its Stops reported, in order.
   std::vector<std::string>       skills_;             // Claude: the folder each skill loaded during it was read from.
+  std::vector<std::string>       pending_;            // Claude: background agents it started, not yet delivered.
   std::optional<std::string>     final_status_;
   std::optional<blocked_info>    blocked_;
   std::optional<watch_record>    watch_;
@@ -364,8 +366,20 @@ public:
       }
       auto const records  = transcript_records();
       auto const progress = host::claude::follow_turn(events, _input.thread_id_, submit->received_at_, records);
-      if (progress.stopped_) {
-        auto const& stop     = *progress.stopped_;
+      // Following, the turn ends once its background agents have delivered and the last notification turn stopped;
+      // not following, at its own first Stop, the agents it started still out (a pre-yield end).
+      auto const follow = _input.follow_.value_or(true);
+      auto const ending = follow ? progress.stopped_ : progress.first_stop_;
+      if (ending) {
+        auto const& stop = *ending;
+        if (!follow) {
+          for (auto const& record : records) {
+            if (!record.sidechain_ && record.time_ && *record.time_ >= submit->received_at_ - std::chrono::seconds{1} &&
+                *record.time_ <= stop.received_at_) {
+              std::ranges::copy(record.async_agents_, std::back_inserter(_result.pending_));
+            }
+          }
+        }
         _result.ended_at_    = std::format("{:%Y-%m-%dT%H:%M:%S}Z", stop.received_at_);
         _result.ended_at_ms_ = ms(stop.received_at_);
         _result.end_type_    = "stop";
@@ -373,8 +387,10 @@ public:
         if (stop.last_message_) {
           _result.reply_sha256_ = sha256(*stop.last_message_);
         }
-        _result.kind_         = stop.background_tasks_.value_or(0) > 0 ? "pre-yield" : "run-idle";
-        _result.continued_by_ = progress.continued_by_;
+        _result.kind_ = stop.background_tasks_.value_or(0) > 0 || !_result.pending_.empty() ? "pre-yield" : "run-idle";
+        if (follow) {
+          _result.continued_by_ = progress.continued_by_;
+        }
         // The effort in force, as each Stop of the turn (its own and every notification turn's) reports it.
         for (auto const& event : events) {
           if (event.session_id_ == _input.thread_id_ && event.event_ == "Stop" && event.received_at_ >= submit->received_at_ &&
