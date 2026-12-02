@@ -78,6 +78,14 @@ one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
 `claude --version`). Its chat starts in the `default` permission mode, so
 auto mode's own first-use dialog doesn't take over the input box.
 
+`scenarios/t071-claude` runs T-071's chat A on Claude Code: setup, a probe
+and A, with the same variables as T-071 plus `CLAUDE_VERSION`. Its fixture
+snapshot must say `driver: session` in `home/profiles/minimal.yaml`, the
+route Planar's run skill allows on Claude Code's interactive CLI. The chat
+loads the worktree's plugin with `--plugin-dir`, switches the installed one
+off in its own settings, and runs in `acceptEdits` mode with a command
+allowlist: any other permission prompt stops the run as `blocked`.
+
 ## Planned features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.
@@ -103,6 +111,7 @@ auto mode's own first-use dialog doesn't take over the input box.
 - [`docs/engine.md`](docs/engine.md): the engine submodule; clone with `--recurse-submodules`
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 - [`scenarios/claude-probe/`](scenarios/claude-probe/): a live check of the Claude Code host
+- [`scenarios/t071-claude/`](scenarios/t071-claude/): T-071's chat A on Claude Code, under Planar's session driver
 
 ## Name
 

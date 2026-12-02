@@ -32,7 +32,7 @@ constexpr auto launch_input = std::string_view{
     R"("command":{"type":"string","minLength":1},"agent":{"type":"string"},"server":{"type":"string"},)"
     R"("permissions":{"type":"string"},"ready_timeout_ms":{"type":"integer","minimum":1},"grade":{"type":"boolean"},)"
     R"("only_registered":{"type":"boolean"},"no_children":{"type":"boolean"},)"
-    R"("plugins_disabled":{"type":"array","items":{"type":"string","minLength":1}}}})"};
+    R"("plugins_disabled":{"type":"array","items":{"type":"string","minLength":1}},"settings":{"type":"object"}}})"};
 constexpr auto send_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"required":["pane_id","thread_id","text"],"properties":{)"
     R"("pane_id":{"type":"string","minLength":1},"thread_id":{"type":"string","minLength":1},)"

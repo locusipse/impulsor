@@ -1209,7 +1209,10 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
                          .foreground_ = {backend::process{
                              .pid_ = 77, .name_ = "2.1.333", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
   auto const spool  = bench.services.claude_dir_ / "run-1-A.spool.jsonl";
-  auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
+  auto const input  = std::format(R"json({{"label":"A","cwd":"{}","command":"claude","agent":"claude",)json"
+                                  R"json("settings":{{"enabledPlugins":{{"planar@planar":false}},)json"
+                                  R"json("permissions":{{"allow":["Bash(git:*)"]}}}}}})json",
+                                  fixture_dir);
   auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, input), [&](std::size_t round) {
     if (round == 3) {
       append(spool, spool_line(bench.now, hook("SessionStart", R"(,"source":"startup","model":"claude-opus-5-5")")));
@@ -1229,6 +1232,10 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   auto       file    = std::ifstream(settings);
   auto const written = std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   CHECK(written.contains(std::format(R"('/opt/impulsor' claude-hook --spool '{}')", spool.string())));
+  // The scenario's settings sit beside the hooks.
+  CHECK(written.contains(R"("enabledPlugins":{"planar@planar":false})"));
+  CHECK(written.contains(R"json("allow":["Bash(git:*)"])json"));
+  CHECK(written.contains(R"("SubagentStart")"));
 
   // No SessionStart: the launch says where to look.
   bench.fake.script_agent("p4", "claude", {backend::agent_status::idle});
@@ -1240,6 +1247,14 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
       activities::kind::launch, std::format(R"({{"label":"B","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir))));
   CHECK(text(silent, "outcome") == "driver_error");
   CHECK(text(silent, "reason").contains("no SessionStart hook"));
+
+  // A scenario can't replace the hooks.
+  auto const hooked = parsed(bench.drive(
+      *bench.start(activities::kind::launch,
+                   std::format(R"({{"label":"C","cwd":"{}","command":"claude","agent":"claude","settings":{{"hooks":{{}}}}}})",
+                               fixture_dir))));
+  CHECK(text(hooked, "outcome") == "driver_error");
+  CHECK(text(hooked, "reason").contains("can't set hooks"));
 }
 
 TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to a pending permission (R7, R10)",
@@ -1263,6 +1278,25 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   CHECK(text(result, "disagreement.host") == "turn ended");
   CHECK(text(result, "identity.source") == "claude");
 
+  SECTION("a background task's notification reaching Claude first isn't taken for the prompt") {
+    auto       note       = stage(at("2026-12-01T10:00:10.000Z"));
+    auto const note_spool = note.folder.root() / "note.spool.jsonl";
+    note.fake.script_agent(note.pane, "claude", {backend::agent_status::idle});
+    show_input_box(note);
+    auto const sent = parsed(note.drive(
+        *note.start(activities::kind::send, claude_input(note.pane, note_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
+          if (round == 0) {
+            append(note_spool,
+                   spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id>",)"
+                                                                 R"("prompt_id":"pr-n")")));
+          } else if (round == 2) {
+            append(note_spool, spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"Mine.","prompt_id":"pr-m")")));
+          }
+        }));
+    INFO(glz::write_json(sent).value_or(""));
+    CHECK(text(sent, "outcome") == "ok");
+    CHECK(text(sent, "turn_id") == "pr-m");
+  }
   SECTION("a different prompt reaching Claude is a driver error") {
     auto       other       = stage(at("2026-12-01T10:00:10.000Z"));
     auto const other_spool = other.folder.root() / "other.spool.jsonl";
