@@ -54,7 +54,8 @@ auto text_of(glz::generic const& value, std::string_view name) -> std::optional<
   return found != nullptr && found->is_string() ? std::optional{found->get_string()} : std::nullopt;
 }
 
-// Each impulsor activity's author and kind in the export (design 3.6): who observed what.
+// Each impulsor activity's author and kind in the export (design 3.6): who observed what. `host` is the run's host,
+// `host:codex` or `host:claude`.
 struct shape {
   std::string_view author_;
   std::string_view kind_;
@@ -64,8 +65,8 @@ auto shape_of(std::string_view type) -> std::optional<shape> {
   static constexpr auto shapes = std::array{
       std::pair{std::string_view{"impulsor.launch@1"}, shape{"backend:herdr", "chat_launched"}},
       std::pair{std::string_view{"impulsor.send@1"}, shape{"backend:herdr", "sent"}},
-      std::pair{std::string_view{"impulsor.await_turn@1"}, shape{"host:codex", "turn_ended"}},
-      std::pair{std::string_view{"impulsor.await_quiet@1"}, shape{"host:codex", "quiet"}},
+      std::pair{std::string_view{"impulsor.await_turn@1"}, shape{"host", "turn_ended"}},
+      std::pair{std::string_view{"impulsor.await_quiet@1"}, shape{"host", "quiet"}},
       std::pair{std::string_view{"impulsor.capture@1"}, shape{"backend:herdr", "captured"}},
       std::pair{std::string_view{"impulsor.precondition@1"}, shape{"scenario", "precondition"}},
       std::pair{std::string_view{"impulsor.decide@1"}, shape{"scenario", "decision"}},
@@ -86,6 +87,7 @@ struct chats {
   std::set<std::string, std::less<>>              excluded_threads;
   std::optional<std::string>                      backend_json;  // the first launch's backend record
   std::optional<std::string>                      identity_json; // the first send's host identity
+  std::string                                     host{"codex"}; // the first launch's host: who observes the turns
 };
 
 auto json_of(glz::generic const* value) -> std::optional<std::string> {
@@ -116,6 +118,8 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
       }
       if (!found.backend_json) {
         found.backend_json = json_of(member(result, "backend"));
+        found.host =
+            text_of(result, "host").or_else([&] { return text_of(parse(activity.input_json_), "agent"); }).value_or("codex");
       }
     } else if (activity.activity_type_ == "impulsor.send@1" && !found.identity_json) {
       found.identity_json = json_of(member(result, "identity"));
@@ -219,13 +223,13 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
     lines.push_back(
         std::format(R"({{"kind":"header","format":{},"run":{},"scenario":{},"campaign":{},"outcome":{},"failure":{},)"
                     R"("definition":{{"name":{},"version":{},"source_sha256":{},"engine_version":{}}},"library_sha256":{},)"
-                    R"("engine":{},"activity_contract_version":1,"host":{{"kind":"codex","identity":{}}},"backend":{},)"
+                    R"("engine":{},"activity_contract_version":1,"host":{{"kind":{},"identity":{}}},"backend":{},)"
                     R"("send_method":{},"excluded_threads":[{}]}})",
                     format_version, quote(run_id), quote_or_null(*record ? std::optional{(**record).scenario_} : std::nullopt),
                     quote_or_null(*record ? std::optional{(**record).campaign_} : std::nullopt), quote_or_null(outcome),
                     (**run).error_json_.value_or("null"), quote(def.name_), def.version_, quote(def.source_sha256_),
                     quote(def.engine_version_), quote_or_null(library_sha256(def.source_)),
-                    quote(centurion::engine::version::to_string(centurion::engine::version::current)),
+                    quote(centurion::engine::version::to_string(centurion::engine::version::current)), quote(known.host),
                     known.identity_json.value_or("null"), known.backend_json.value_or("null"), quote(send_method), excluded));
   }
 
@@ -260,8 +264,9 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
       // The step's own record: what was asked and what came back, as the history holds them.
       auto const data = std::format(R"({{"input":{},"result":{},"error":{}}})", activity->input_json_,
                                     activity->result_json_.value_or("null"), activity->error_json_.value_or("null"));
-      lines.push_back(
-          line(seq, event.created_at_, run_id, chat, shaped->author_, shaped->kind_, event.command_key_, refs, data, excluded));
+      lines.push_back(line(seq, event.created_at_, run_id, chat,
+                           shaped->author_ == "host" ? "host:" + known.host : std::string(shaped->author_), shaped->kind_,
+                           event.command_key_, refs, data, excluded));
       continue;
     }
     lines.push_back(line(seq, event.created_at_, run_id, chat, "engine", event.event_type_, event.command_key_, refs,

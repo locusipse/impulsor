@@ -325,6 +325,20 @@ TEST_CASE("a skill's load names the folder it was read from", "[claude][isolatio
   CHECK_FALSE(typed.skill_base_.has_value());
 }
 
+TEST_CASE("a turn's first Stop is where it yielded, even after a notification came mid-turn", "[claude][background]") {
+  // Campaign t071-claude-20261202-5, C1: the worker finished before the session's turn stopped, and Claude Code
+  // submitted its notification with no Stop in between.
+  auto const events = std::vector<claude::hook_event>{
+      parsed_hook("2026-12-02T10:40:32Z", "UserPromptSubmit", R"(,"prompt":"Run T-001.")"),
+      parsed_hook("2026-12-02T10:42:12Z", "UserPromptSubmit",
+                  R"(,"prompt":"<task-notification><task-id>ag-1</task-id></task-notification>")"),
+      parsed_hook("2026-12-02T10:43:25Z", "Stop", R"(,"last_assistant_message":"first","background_tasks":[])"),
+      parsed_hook("2026-12-02T10:43:45Z", "Stop", R"(,"last_assistant_message":"second","background_tasks":[])")};
+  auto const progress = claude::follow_turn(events, session, at("2026-12-02T10:40:32Z"), {});
+  REQUIRE(progress.first_stop_.has_value());
+  CHECK(progress.first_stop_->last_message_ == "first");
+}
+
 TEST_CASE("a turn with a background agent ends only after the notification turn stops", "[claude][background]") {
   auto const transcript = std::vector<claude::transcript_record>{record(
       R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.000Z","message":{"role":"user",)"

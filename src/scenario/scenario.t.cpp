@@ -888,7 +888,7 @@ TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs o
 TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
   auto answers         = world{};
   answers.launch_extra = R"(,"host":"claude","spool":"/DATA/cd.spool.jsonl","transcript":"/HOME/cd.jsonl")";
-  answers.kinds        = {{"C1.turn", "pre-yield"}};
+  answers.kinds        = {{"C1.turn", "dispatched"}};
   answers.turn_extra   = {{"C1.turn", R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
   auto const run       = run_t071_claude(answers, "cd");
   INFO(run.error_json_.value_or(""));
@@ -896,7 +896,7 @@ TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe", "pre.t071-claude/b", "C.launch", "D.launch", "C1",
                                                    "C1.turn", "D1", "D1.turn", "D1.quiet", "D2", "D2.turn", "C.quiet",
                                                    "CD.quiet"});
-  CHECK(member(answers.input("C1.turn"), "follow")->get_boolean() == false);
+  CHECK(member(answers.input("C1.turn"), "dispatch")->get_boolean());
   auto const d1 = answers.input("D1");
   CHECK(number(d1, "deadline_ms") - number(d1, "not_before_ms") == 30000);
   CHECK(text(d1, "text").ends_with("continue the run of project colours-c."));

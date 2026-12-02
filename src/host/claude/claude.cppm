@@ -226,7 +226,7 @@ export struct turn_progress {
   std::optional<hook_event> last_stop_{};  ///< The latest Stop seen, final or not.
   std::vector<std::string>  continued_by_; ///< The background tasks whose notification turns continued it, in order.
   std::vector<std::string>  pending_;      ///< Background agents it started whose notification hasn't come yet.
-  std::optional<hook_event> first_stop_{}; ///< Its own first Stop, before any notification turn: where it yielded.
+  std::optional<hook_event> first_stop_{}; ///< Its first Stop, a notification before it or not: where it yielded.
 };
 
 /// Follows the turn that began with a submit at @p submitted. A turn that started agents in the background ends at

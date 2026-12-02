@@ -354,7 +354,7 @@ auto follow_turn(std::span<hook_event const> events, std::string_view session, t
     } else if (event.event_ == "Stop" && !stop_open) {
       stop_open           = event;
       progress.last_stop_ = event;
-      if (progress.continued_by_.empty() && !progress.first_stop_) {
+      if (!progress.first_stop_) {
         progress.first_stop_ = event;
       }
     }

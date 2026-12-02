@@ -828,4 +828,11 @@ workflow.complete(json.encode({ outcome = "completed" }))
   REQUIRE(launch != lines.end());
   CHECK(field(field(field(*launch, "data"), "result"), "thread_id").get_string() == "claude-session-1");
   CHECK(field(field(field(*launch, "data"), "result"), "host").get_string() == "claude");
+  // The export names the host that observed the turns: Claude Code, not Codex (campaign t071-claude-20261202-5).
+  CHECK(field(field(lines.front(), "host"), "kind").get_string() == "claude");
+  auto const ended = std::ranges::find_if(lines, [](auto const& line) {
+    return line.get_object().contains("kind") && field(line, "kind").get_string() == "turn_ended";
+  });
+  REQUIRE(ended != lines.end());
+  CHECK(field(*ended, "author").get_string() == "host:claude");
 }

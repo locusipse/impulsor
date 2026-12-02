@@ -1590,6 +1590,70 @@ TEST_CASE("a Claude turn not followed ends where it yielded, its background agen
   CHECK(size_of(ended, "continued_by") == 0U);
 }
 
+TEST_CASE("a Claude turn not followed doesn't hang when its agent delivered before it stopped",
+          "[activities][claude][background]") {
+  // Campaign t071-claude-20261202-5, C1: the worker's notification came mid-turn, so the turn never yielded with it
+  // out. It ends at its Stop with nothing pending: not a pre-yield.
+  auto       bench      = stage(at("2026-12-02T10:44:00.000Z"));
+  auto const spool      = bench.folder.root() / "mid.spool.jsonl";
+  auto const transcript = bench.folder.root() / "mid.jsonl";
+  append(transcript, R"({"type":"user","isSidechain":false,"timestamp":"2026-12-02T10:42:00.000Z","uuid":"u2",)"
+                     R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
+                     R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})"
+                     "\n");
+  append(spool, spool_line(at("2026-12-02T10:40:32Z"), hook("UserPromptSubmit", R"(,"prompt":"Run it.","prompt_id":"pr-1")")));
+  append(spool,
+         spool_line(at("2026-12-02T10:42:12Z"),
+                    hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id></task-notification>",)"
+                                             R"("prompt_id":"pr-2")")));
+  append(spool,
+         spool_line(at("2026-12-02T10:43:25Z"),
+                    hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Reviewed.","background_tasks":[])")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  auto const input = std::format(
+      R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","follow":false,"claude":{{"spool":"{}","transcript":"{}"}}}})",
+      bench.pane, claude_session, spool.string(), transcript.string());
+  auto const ended = parsed(bench.drive(*bench.start(activities::kind::await_turn, input)));
+  INFO(glz::write_json(ended).value_or(""));
+  CHECK(text(ended, "outcome") == "ok");
+  CHECK(text(ended, "kind") == "run-idle");
+  CHECK(size_of(ended, "pending") == 0U);
+}
+
+TEST_CASE("a Claude turn waited on for its dispatch ends when its agent starts, the turn still running",
+          "[activities][claude][background]") {
+  // T-071 CD on Claude: D's request goes in while C's run is in flight, whether or not C's turn ever yields with its
+  // worker out (campaign t071-claude-20261202-5's C1 didn't). Claude Code's own subagents don't count.
+  auto       bench      = stage(at("2026-12-02T10:42:05.000Z"));
+  auto const spool      = bench.folder.root() / "dispatch.spool.jsonl";
+  auto const transcript = bench.folder.root() / "dispatch.jsonl";
+  append(transcript,
+         R"({"type":"user","isMeta":true,"isSidechain":false,"timestamp":"2026-12-02T10:40:40.000Z","uuid":"u3",)"
+         R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/run\n"}]}})"
+         "\n");
+  append(spool, spool_line(at("2026-12-02T10:40:32Z"), hook("UserPromptSubmit", R"(,"prompt":"Run it.","prompt_id":"pr-1")")));
+  append(spool, spool_line(at("2026-12-02T10:41:00Z"), hook("SubagentStart", R"(,"agent_id":"in-1","agent_type":"")")));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working});
+  auto const input = std::format(
+      R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","dispatch":true,"claude":{{"spool":"{}","transcript":"{}"}}}})",
+      bench.pane, claude_session, spool.string(), transcript.string());
+  auto const ended = parsed(bench.drive(*bench.start(activities::kind::await_turn, input), [&](std::size_t round) {
+    if (round == 2) {
+      append(spool,
+             spool_line(at("2026-12-02T10:42:02Z"), hook("SubagentStart", R"(,"agent_id":"ag-1","agent_type":"planar:worker")")));
+    }
+  }));
+  INFO(glz::write_json(ended).value_or(""));
+  CHECK(text(ended, "outcome") == "ok");
+  CHECK(text(ended, "kind") == "dispatched");
+  CHECK(text(ended, "end_type") == "dispatch");
+  CHECK(number(ended, "ended_at_ms") == static_cast<double>(epoch_ms(at("2026-12-02T10:42:02.000Z"))));
+  REQUIRE(size_of(ended, "pending") == 1U);
+  CHECK(member(ended, "pending")->get_array().front().get_string() == "ag-1");
+  REQUIRE(size_of(ended, "skills") == 1U);
+  CHECK(member(ended, "skills")->get_array().front().get_string() == "/w/skills/run");
+}
+
 TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included (R23)",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
