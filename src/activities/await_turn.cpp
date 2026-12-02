@@ -32,8 +32,9 @@ struct await_input {
   std::vector<std::string>       watch_panes_;
   std::optional<await_isolation> isolation_;
   std::optional<std::int64_t>    timeout_ms_;
-  std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
-  std::optional<bool>            follow_{}; ///< Claude: false ends at the turn's own first Stop, agents still running.
+  std::optional<claude_files>    claude_{};   ///< Present for a Claude Code chat: its hook spool and transcript.
+  std::optional<bool>            follow_{};   ///< Claude: false ends at the turn's own first Stop, agents still running.
+  std::optional<bool>            dispatch_{}; ///< Claude: true ends once the turn starts an agent, the turn still running.
 };
 
 struct call_record {
@@ -368,7 +369,33 @@ public:
       auto const progress = host::claude::follow_turn(events, _input.thread_id_, submit->received_at_, records);
       // Following, the turn ends once its background agents have delivered and the last notification turn stopped;
       // not following, at its own first Stop, the agents it started still out (a pre-yield end).
-      auto const follow = _input.follow_.value_or(true);
+      auto const dispatch = _input.dispatch_.value_or(false);
+      auto const follow   = _input.follow_.value_or(true) && !dispatch;
+      // Waiting for a dispatch: the first agent with a type (Claude Code's own have none) that started in the turn,
+      // before its first Stop. The run is in flight from there, whether or not the turn ever yields with it out.
+      if (dispatch) {
+        auto const started = std::ranges::find_if(events, [&](host::claude::hook_event const& event) {
+          return event.session_id_ == _input.thread_id_ && event.event_ == "SubagentStart" &&
+                 event.received_at_ >= submit->received_at_ && !event.internal_subagent() &&
+                 (!progress.first_stop_ || event.received_at_ <= progress.first_stop_->received_at_);
+        });
+        if (started != events.end()) {
+          _result.ended_at_    = std::format("{:%Y-%m-%dT%H:%M:%S}Z", started->received_at_);
+          _result.ended_at_ms_ = ms(started->received_at_);
+          _result.end_type_    = "dispatch";
+          _result.kind_        = "dispatched";
+          _result.pending_.push_back(started->agent_id_.value_or(""));
+          // The skills the turn loaded before it: the run skill, for one.
+          for (auto const& record : records) {
+            if (!record.sidechain_ && record.skill_base_ && record.time_ &&
+                *record.time_ >= submit->received_at_ - std::chrono::seconds{1} &&
+                !std::ranges::contains(_result.skills_, *record.skill_base_)) {
+              _result.skills_.push_back(*record.skill_base_);
+            }
+          }
+          return finish(outcome::ok);
+        }
+      }
       auto const ending = follow ? progress.stopped_ : progress.first_stop_;
       if (ending) {
         auto const& stop = *ending;

@@ -332,7 +332,16 @@ carry. Not verified yet.
       started. Run 4's dispatch stops reported the running worker in
       `background_tasks`, and so did the worker's own `SubagentStop`, with
       its notification under 0.2 s later, so quiet holds until the
-      notification turn has stopped.
+      notification turn has stopped. A worker that finishes before the
+      turn stops is delivered mid-turn: its notification's submit comes
+      with no `Stop` before it (campaign t071-claude-20261202-5, C1), so
+      the first `Stop` may come after it. With `dispatch: true` the wait
+      ends at the turn's first `SubagentStart` of a named type, as
+      `dispatched`, with the skills loaded before it.
+    - **A late internal agent is a compaction.** About 54 minutes after a
+      chat went idle, Claude Code ran an internal subagent and fired
+      `SessionStart` with `source: compact` (runs 4 and 5). Quiet can't
+      foresee it, and nothing a scenario waits on depends on it.
     - **Effort:** each `Stop` carries `effort.level`, the effort in force;
       the turn lists the distinct levels in `efforts`. A Claude session
       can't see its own effort, so a scenario that needs one states it in

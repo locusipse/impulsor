@@ -280,6 +280,8 @@ end
 -- Waits for the turn that send `s` opened, by its ID (R1). An aborted turn stops the run (R19). For Claude Code,
 -- `opts.follow = false` ends it at its own first Stop while the agents it started in the background still run
 -- (`t.pending` lists them); by default it ends once they have delivered and the last notification turn stopped.
+-- `opts.dispatch = true` ends it once it starts an agent, as `dispatched`, the turn still running; a turn that
+-- stops first ends at that Stop.
 function chat_methods:turn(s, opts)
   self:require_launched("turn")
   opts = opts or {}
@@ -303,6 +305,9 @@ function chat_methods:turn(s, opts)
   end
   if opts.follow == false then
     input.follow = false
+  end
+  if opts.dispatch == true then
+    input.dispatch = true
   end
   local ended = checked(key, call(key, "await_turn", input))
   if ended.kind == "aborted" then

@@ -75,7 +75,11 @@ These are the engine's rules, stated for scenario authors:
     `t.reply` is that last answer. `A:turn(s, {follow = false})` ends it
     where it yielded instead, at its own first stop with its agents still
     running: `t.kind` is `pre-yield` and `t.pending` lists them. T-071's B
-    and CD on Claude send their next message there.
+    on Claude sends its next message there. A session driver doesn't
+    always yield with a worker out: one that finishes first is delivered
+    mid-turn. `A:turn(s, {dispatch = true})` ends as soon as the turn
+    starts an agent of a named type (`t.kind` is `dispatched`, the turn
+    still running), which T-071's CD uses for D's window.
   - **Effort:** `t.efforts` lists the effort levels Claude's stops
     reported during the turn.
 - `host.settings` (Claude only) is a JSON object added to the chat's own
@@ -133,7 +137,7 @@ command-line overrides. The run's frozen input records it.
 | `local A = chat("A", opts?)` | declares a chat. `opts.orchestrator = C` adds C's subagents to A's turn classification (R18). `opts.grade = false` marks the chat's threads, and their descendants, as excluded from grading (used by probes). |
 | `A:launch()` | `impulsor.launch` (key `A.launch`): opens the tab, prechecks and binds. Stops the run on failure. |
 | `local s = A:send(text, {step=, within=, at=})` | `impulsor.send` (key = `step`). `within = {from=t, d=dur}` gives `not_before = t` and `deadline = t + d`. `at = t` gives `not_before = t` and `deadline = t + send_window` (30 s by default). With neither, it's sent as soon as the chat is idle, within `send_window`. Returns `{sent_at, turn, turn_id, host_started_at}`; the chat's first send also returns `host` (its identity and opening-context check). A missed window stops the run (`needs_session`); a blocked chat stops it (`blocked`); a host identity or isolation mismatch stops it (`needs_session`). |
-| `local t = A:turn(s)` | `impulsor.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`, and for Claude `continued_by`, `efforts`, `skills` and `pending`. `opts.timeout` bounds the wait; `opts.follow = false` is for Claude (see above). `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
+| `local t = A:turn(s)` | `impulsor.await_turn` for the turn that send `s` opened, by `turn_id` (key `<step>.turn`). Returns `{started_at, ended_at, turn_id, end_type, kind, reply, reply_sha256, calls, subagents, descendants, statuses_seen}`, and for Claude `continued_by`, `efforts`, `skills` and `pending`. `opts.timeout` bounds the wait; `opts.follow = false` and `opts.dispatch = true` are for Claude (see above). `descendants` lists every thread below the chat at any depth with its opening-context check. An `aborted` turn stops the run (`needs_session`, R19). |
 | `A:quiesce({step=, timeout=})` | `impulsor.await_quiet`: waits until no subagent in the chat's classification scope is running. On timeout it records the ones still running and stops with `needs_session` (R23). |
 | `precondition({scenario=, outcome=})` | `impulsor.precondition` (key `pre.<scenario>`): the **latest** run of `scenario` in this campaign must have ended with `outcome`. Otherwise the run stops with `needs_session` before launching anything (R22). |
 
