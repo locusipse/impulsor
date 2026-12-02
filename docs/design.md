@@ -535,7 +535,7 @@ and await results yet.
 the export file and nothing else. It checks:
 - every send: inside its window, and confirmed by a turn the host started
   no earlier than the send;
-- every wait: for the turn its send opened, ending with a known kind;
+- every wait: for the turn its send opened, ending with a known kind (`dispatched` included);
 - every repeat: only after a `still-running` turn;
 - every decision whose rule it knows, recomputed from the recorded reply.
   It knows T-071 B4's sign-off rule and the probe's home-path rule, with

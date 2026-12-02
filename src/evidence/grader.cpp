@@ -72,7 +72,7 @@ auto previous_step(std::string_view step) -> std::string {
   return count <= 1 ? base : std::format("{}-repeat{}", base, count - 1);
 }
 
-constexpr auto turn_kinds = std::array<std::string_view, 4>{"pre-yield", "still-running", "run-idle", "aborted"};
+constexpr auto turn_kinds = std::array<std::string_view, 5>{"pre-yield", "still-running", "run-idle", "aborted", "dispatched"};
 
 } // namespace
 

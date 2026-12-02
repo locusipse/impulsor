@@ -318,5 +318,5 @@ planar-impulsor:
 - **Host:** the agent app being driven (Codex, Claude Code). **Host reader:** what turns its logs and hooks into events.
 - **Outcome:** how a run ends (`completed`, `blocked`, `needs_session` and so on), each with an exit code.
 - **Replay:** re-running a scenario's frozen source against its recorded history. Divergence means `nondeterministic`.
-- **Turn kind:** `aborted`, `pre-yield`, `still-running` or `run-idle` (see design 3.4).
+- **Turn kind:** `aborted`, `pre-yield`, `still-running`, `run-idle`, or for Claude `dispatched` (see design 3.4).
 - **Window:** a `not_before`/`deadline` pair for a send, computed from recorded times.
