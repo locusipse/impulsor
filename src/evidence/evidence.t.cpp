@@ -86,6 +86,15 @@ TEST_CASE("a correct export reproduces its outcome, every check holding (R14)", 
   CHECK(report->unchecked_ == 0U);
 }
 
+TEST_CASE("a Claude turn ended at its dispatch is a known kind", "[evidence][grader]") {
+  // t071-claude's B1 and C1 end where the turn starts its worker (campaign t071-claude-20261202-8).
+  auto lines = b_run();
+  lines[2]   = turn("B4.turn", "t4", "dispatched", R"(Ready to apply. Please **sign‑off** on the amendment.)");
+  CHECK(failed_checks(lines).empty());
+  lines[2] = turn("B4.turn", "t4", "sideways", R"(Ready to apply. Please **sign‑off** on the amendment.)");
+  CHECK(failed_checks(lines) == std::vector<std::string>{"B4.turn: ended with a known kind"});
+}
+
 TEST_CASE("the grader catches each kind of disagreement in an export", "[evidence][grader]") {
   SECTION("a send outside its window") {
     auto lines = b_run();
