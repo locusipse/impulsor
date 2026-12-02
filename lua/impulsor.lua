@@ -237,7 +237,9 @@ function chat_methods:require_launched(what)
 end
 
 -- Sends `text` as step `opts.step`. `opts.within = {from = t, d = dur}` sends in [t, t + d]; `opts.at = t` in
--- [t, t + 30 s]; with neither, as soon as the chat is idle, within 30 s.
+-- [t, t + 30 s]; with neither, as soon as the chat is idle, within 30 s. For Claude Code, `opts.queue = true` types
+-- it even while the chat works (its input box showing): `s.delivery` is `mid_turn` when Claude handed it to the
+-- running turn, which opens no turn to wait for (use `quiesce`), or `turn` when it opened one.
 function chat_methods:send(text, opts)
   self:require_launched("send")
   opts = opts or {}
@@ -249,6 +251,12 @@ function chat_methods:send(text, opts)
   local input = { pane_id = self.pane, thread_id = self.thread, text = text }
   if self.claude then
     input.claude = self.claude
+  end
+  if opts.queue == true then
+    if not self.claude then
+      error("send: opts.queue is for Claude Code chats", 2)
+    end
+    input.queue = true
   end
   if opts.within then
     input.not_before_ms = opts.within.from
@@ -270,7 +278,8 @@ function chat_methods:send(text, opts)
   end
   self.sends = self.sends + 1
   local sent = checked(key, call(key, "send", input))
-  local result = { step = key, sent_at = sent.sent_at_ms, turn_id = sent.turn_id, host_started_at = sent.host_started_at_ms }
+  local result = { step = key, sent_at = sent.sent_at_ms, turn_id = sent.turn_id, host_started_at = sent.host_started_at_ms,
+                   delivery = sent.delivery }
   if present(sent.identity) then
     result.host = { identity = sent.identity, opening = sent.opening }
   end
@@ -285,6 +294,9 @@ end
 function chat_methods:turn(s, opts)
   self:require_launched("turn")
   opts = opts or {}
+  if s.delivery == "mid_turn" then
+    error("turn: send " .. s.step .. " went into a running turn and opened none; wait with quiesce", 2)
+  end
   local key = s.step .. ".turn"
   local cfg = config()
   local input = { pane_id = self.pane, thread_id = self.thread, turn_id = s.turn_id }

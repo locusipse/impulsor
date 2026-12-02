@@ -269,7 +269,28 @@ auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std:
     return std::nullopt;
   }
   auto type = text_of(root, "type");
-  // Only the conversation's records; session-owner (account IDs), api-request and the rest are never read.
+  // Only the conversation's records; session-owner (account IDs), api-request and the rest are never read. Of the
+  // attachments, only a message typed mid-turn: Claude Code queues it and hands it to the running turn.
+  if (type && *type == "attachment") {
+    auto const* attached = member(root, "attachment");
+    if (attached == nullptr || text_of(*attached, "type") != "queued_command" || text_of(*attached, "commandMode") != "prompt") {
+      return std::nullopt;
+    }
+    auto queued = text_of(*attached, "prompt");
+    if (!queued) {
+      return std::nullopt;
+    }
+    auto result           = transcript_record{};
+    result.line_          = line;
+    result.type_          = "attachment";
+    result.uuid_          = text_of(root, "uuid").value_or("");
+    result.parent_uuid_   = text_of(root, "parentUuid");
+    result.session_id_    = text_of(root, "sessionId").value_or("");
+    result.time_          = text_of(root, "timestamp").and_then([](std::string const& time) { return parse_time(time); });
+    result.sidechain_     = boolean_of(root, "isSidechain").value_or(false);
+    result.queued_prompt_ = std::move(*queued);
+    return result;
+  }
   if (!type || (*type != "user" && *type != "assistant" && *type != "system")) {
     return std::nullopt;
   }

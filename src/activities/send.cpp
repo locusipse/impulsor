@@ -42,6 +42,9 @@ struct send_input {
   std::optional<isolation_rules> isolation_;
   std::optional<std::int64_t>    confirm_timeout_ms_;
   std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
+  /// Claude Code only: type the text even while the chat works. Claude queues it and hands it to the running turn,
+  /// or submits it as a new turn when the running one ends first. The input box must still be showing (R7).
+  bool queue_{};
 };
 
 struct window_record {
@@ -89,6 +92,8 @@ struct send_result {
   std::optional<blocked_info>        blocked_;
   std::optional<watch_record>        watch_;
   std::optional<std::string>         capture_;
+  /// A queued Claude send: `turn` when it opened a turn, `mid_turn` when Claude handed it to the running one.
+  std::optional<std::string> delivery_;
 };
 
 } // namespace impulsor::activities
@@ -419,6 +424,7 @@ class claude_send_operation final : public operation {
   std::string                         _text_sha256;
   std::optional<backend::agent_state> _status;
   std::optional<std::string>          _submit_cwd;
+  bool                                _typed_while_working{};
 
   [[nodiscard]] auto now() const -> clock_point {
     return _services->now_();
@@ -509,7 +515,9 @@ class claude_send_operation final : public operation {
       return std::move(*stop);
     }
     auto const backend_ready = _status && backend::ready(_status->status_);
-    auto const ready         = backend_ready || host_idle();
+    auto const idle          = host_idle();
+    // A queued send types into a working chat too; its input box is still required below.
+    auto const ready = backend_ready || idle || _input.queue_;
     // Typed text reaches Claude only through its input box: a dialog of Claude Code's own can replace the box while
     // the chat is idle, and keys typed into it would answer it (R7).
     auto const screen = _watcher.last_screen();
@@ -528,7 +536,8 @@ class claude_send_operation final : public operation {
     if (!ready || !box) {
       return wait(std::min(_services->timing_.poll_, std::chrono::ceil<milliseconds>(_deadline - at) + milliseconds{1}));
     }
-    if (!backend_ready && _status) {
+    _typed_while_working = !backend_ready && !idle;
+    if (!backend_ready && _status && idle) {
       _result.disagreement_ =
           disagreement_record{.backend_ = std::string(backend::to_string(_status->status_)), .host_ = "turn ended"};
     }
@@ -565,12 +574,27 @@ class claude_send_operation final : public operation {
       _result.host_started_at_ms_ =
           std::chrono::duration_cast<std::chrono::milliseconds>(submit.received_at_.time_since_epoch()).count();
       _result.host_started_at_ = std::format("{:%Y-%m-%dT%H:%M:%S}Z", submit.received_at_);
+      if (_input.queue_) {
+        _result.delivery_ = _typed_while_working && !stopped_before(submit.received_at_) ? "mid_turn" : "turn";
+      }
       if (_input.first_) {
         _submit_cwd = submit.cwd_;
         _phase      = phase::identity;
         return identity();
       }
       return finish(outcome::ok);
+    }
+    // Handed to the running turn: the transcript records it, and no UserPromptSubmit need follow.
+    if (_input.queue_ && _typed_while_working && !_input.first_) {
+      if (auto const queued = queued_record()) {
+        _result.delivery_ = "mid_turn";
+        if (queued->time_) {
+          _result.host_started_at_ms_ =
+              std::chrono::duration_cast<std::chrono::milliseconds>(queued->time_->time_since_epoch()).count();
+          _result.host_started_at_ = std::format("{:%Y-%m-%dT%H:%M:%S}Z", *queued->time_);
+        }
+        return finish(outcome::ok);
+      }
     }
     if (auto stop = blocked(_sent_at)) {
       return std::move(*stop);
@@ -582,6 +606,36 @@ class claude_send_operation final : public operation {
                                                        std::chrono::duration_cast<std::chrono::seconds>(timeout).count()));
     }
     return wait(_services->timing_.poll_);
+  }
+
+  // Whether the session stopped between the send and @p until: a queued text then opened a turn of its own.
+  [[nodiscard]] auto stopped_before(host::claude::timestamp until) const -> bool {
+    return std::ranges::any_of(_spool.events(), [&](host::claude::hook_event const& event) {
+      return event.session_id_ == _input.thread_id_ && event.event_ == "Stop" && event.received_at_ >= at_ms(_sent_at) &&
+             event.received_at_ < until;
+    });
+  }
+
+  // The transcript's record of this text handed to the running turn, written at or after the send.
+  [[nodiscard]] auto queued_record() const -> std::optional<host::claude::transcript_record> {
+    if (!_input.claude_->transcript_) {
+      return std::nullopt;
+    }
+    auto tail = host::claude::line_tail(*_input.claude_->transcript_);
+    tail.poll();
+    auto const trim = [](std::string_view text) {
+      auto const first = text.find_first_not_of(" \t\r\n");
+      auto const last  = text.find_last_not_of(" \t\r\n");
+      return first == std::string_view::npos ? std::string_view{} : text.substr(first, last - first + 1);
+    };
+    for (auto const [index, line] : std::views::enumerate(tail.lines())) {
+      auto record = host::claude::parse_transcript_line(line, static_cast<std::size_t>(index) + 1);
+      if (record && record->queued_prompt_ && !record->sidechain_ && record->time_ &&
+          *record->time_ >= at_ms(_sent_at) - std::chrono::seconds{1} && trim(*record->queued_prompt_) == trim(_input.text_)) {
+        return record;
+      }
+    }
+    return std::nullopt;
   }
 
   // The transcript so far, as an opening context; nothing without a transcript.
@@ -728,6 +782,9 @@ auto start_send(request call, services& with, evidence_hooks hooks) -> std::uniq
   }
   if (input->pane_id_.empty() || input->thread_id_.empty() || input->text_.empty()) {
     return std::make_unique<refused>("impulsor.send input: pane_id, thread_id and text are required");
+  }
+  if (input->queue_ && !input->claude_) {
+    return std::make_unique<refused>("impulsor.send input: queue is for Claude Code chats");
   }
   if (input->claude_) {
     return std::make_unique<claude_send_operation>(std::move(*input), with, std::move(hooks));

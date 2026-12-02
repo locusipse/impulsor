@@ -93,6 +93,7 @@ public:
   std::string                                     precondition_outcome{"ok"};
   std::string                                     launch_extra; // more members for every launch result
   std::map<std::string, std::string, std::less<>> turn_extra;   // turn key -> more members for its result
+  std::map<std::string, std::string, std::less<>> send_extra;   // send key -> more members for its result
 
   auto answer(std::string_view type, std::string const& key, std::string const& input_json)
       -> engine::activity::execution_result {
@@ -110,8 +111,9 @@ public:
     if (type == "impulsor.send@1") {
       _clock           = std::max(_clock, number(input, "not_before_ms")) + 1000;
       auto const first = member(input, "first") != nullptr;
-      return ok(std::format(R"({{"outcome":"ok","sent_at_ms":{},"turn_id":"{}-turn","host_started_at_ms":{}{}}})", _clock, key,
-                            _clock + 100, first ? R"(,"identity":{"source":"vscode","mismatched":[]})" : ""));
+      auto const extra = send_extra.contains(key) ? send_extra.at(key) : std::string{};
+      return ok(std::format(R"({{"outcome":"ok","sent_at_ms":{},"turn_id":"{}-turn","host_started_at_ms":{}{}{}}})", _clock, key,
+                            _clock + 100, first ? R"(,"identity":{"source":"vscode","mismatched":[]})" : "", extra));
     }
     if (type == "impulsor.await_turn@1") {
       auto const started = _clock + 100;
@@ -582,6 +584,49 @@ workflow.complete(json.encode({ outcome = "completed" }))
   CHECK(text(*member(answers.input("A1.quiet"), "claude"), "spool") == "/DATA/A.spool.jsonl");
 }
 
+TEST_CASE("a queued Claude send says how it was delivered, and one handed to a running turn has no turn to wait for",
+          "[scenario][claude][queue]") {
+  auto const source = [](std::string_view after) {
+    return std::format(R"(local A = chat("A")
+A:launch()
+A:turn(A:send("Hello.", {{ step = "A1" }}))
+local s = A:send("Amend it.", {{ step = "A2", queue = true }})
+if s.delivery ~= "mid_turn" then error("delivery") end
+{}
+workflow.complete(json.encode({{ outcome = "completed" }}))
+)",
+                       after);
+  };
+  auto const run_with = [&](world& answers, std::string_view after) {
+    answers.launch_extra = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+    answers.send_extra   = {{"A2", R"(,"delivery":"mid_turn")"}};
+    return run_scenario(answers, "claude/q", scenario::compose("claude/q", source(after)), t071_config());
+  };
+  auto       quiet = world{};
+  auto const done  = run_with(quiet, R"(A:quiesce({ step = "A2.quiet" }))");
+  INFO(done.error_json_.value_or(""));
+  CHECK(completed(done));
+  CHECK(member(quiet.input("A2"), "queue")->get_boolean());
+  CHECK(quiet.keys().back() == "A2.quiet");
+
+  // Waiting for the turn it never opened is a script error: nothing more is called.
+  auto       waited = world{};
+  auto const failed = run_with(waited, R"(A:turn(s))");
+  CHECK_FALSE(completed(failed));
+  CHECK(waited.keys().back() == "A2");
+
+  // queue is for Claude Code chats only.
+  auto       codex   = world{};
+  auto const refused = run_scenario(codex, "codex/q", scenario::compose("codex/q", R"(local A = chat("A")
+A:launch()
+A:send("Amend it.", { step = "A1", queue = true })
+workflow.complete(json.encode({ outcome = "completed" }))
+)"),
+                                    t071_config());
+  CHECK_FALSE(completed(refused));
+  CHECK(codex.keys().back() == "A.launch");
+}
+
 TEST_CASE("the probe requires the campaign's setup run", "[scenario][t071][probe]") {
   auto answers                 = world{};
   answers.precondition_outcome = "needs_session";
@@ -842,47 +887,31 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks f
 }
 
 TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs off when asked", "[scenario][t071-claude]") {
-  auto const yielded   = std::string{R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"};
-  auto       answers   = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
-  answers.kinds        = {{"B1.turn", "pre-yield"}};
-  answers.turn_extra   = {{"B1.turn", yielded}};
-  answers.replies      = {{"B4.turn", "Sign off or run a full review?"}};
-  auto const run       = run_t071_claude(answers, "b");
+  auto const dispatched = std::string{R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"};
+  auto       answers    = world{};
+  answers.launch_extra  = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
+  answers.kinds         = {{"B1.turn", "dispatched"}};
+  answers.turn_extra    = {{"B1.turn", dispatched}};
+  answers.replies       = {{"B4.turn", "Sign off or run a full review?"}};
+  auto const run        = run_t071_claude(answers, "b");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
-  CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe",
-                                                   "pre.t071-claude/a",
-                                                   "B.launch",
-                                                   "B1",
-                                                   "B1.turn",
-                                                   "B2",
-                                                   "B2.turn",
-                                                   "B2.quiet",
-                                                   "B3",
-                                                   "B3.turn",
-                                                   "B4",
-                                                   "B4.turn",
-                                                   "decide.B4.asks_sign_off",
-                                                   "B4-answer",
-                                                   "B4-answer.turn",
-                                                   "B5",
-                                                   "B5.turn",
-                                                   "B6",
-                                                   "B6.turn",
-                                                   "B.quiet"});
-  // B1 is taken where it yields; B2 goes in within 15 s of that.
-  CHECK(member(answers.input("B1.turn"), "follow")->get_boolean() == false);
+  CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe", "pre.t071-claude/a", "B.launch", "B1", "B1.turn",
+                                                   "B2", "B2.quiet", "B3", "B3.turn", "B4", "B4.turn", "decide.B4.asks_sign_off",
+                                                   "B4-answer", "B4-answer.turn", "B5", "B5.turn", "B6", "B6.turn", "B.quiet"});
+  // B1 is taken once it starts the worker; B2 is queued into the working chat within 15 s of that.
+  CHECK(member(answers.input("B1.turn"), "dispatch")->get_boolean());
   auto const b2 = answers.input("B2");
   CHECK(number(b2, "deadline_ms") - number(b2, "not_before_ms") == 15000);
+  CHECK(member(b2, "queue")->get_boolean());
   CHECK(text(answers.input("B4-answer"), "text") == "Sign off");
 
-  // A yield with nothing running isn't the round's dispatch.
+  // A turn that stops before starting an agent isn't the round's dispatch.
   auto idle         = world{};
   idle.launch_extra = answers.launch_extra;
-  idle.kinds        = {{"B1.turn", "pre-yield"}};
+  idle.kinds        = {{"B1.turn", "run-idle"}};
   idle.turn_extra   = {{"B1.turn", R"(,"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
-  CHECK(text(stopped(run_t071_claude(idle, "b")), "reason").contains("B1: the turn yielded with no agent running"));
+  CHECK(text(stopped(run_t071_claude(idle, "b")), "reason").contains("B1.turn: turn kind run-idle, expected dispatched"));
 }
 
 TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
