@@ -243,6 +243,9 @@ public:
     }
     auto running = false;
     auto latest  = std::optional<host::claude::hook_event>{};
+    // Every subagent that started and hasn't stopped, Claude Code's own included: the background tasks a stop
+    // reports leave those out (seen live with 2.1.334).
+    auto started = std::vector<host::claude::hook_event>{};
     for (auto const& event : _spool.events()) {
       if (event.session_id_ != _input.thread_id_) {
         continue;
@@ -252,16 +255,27 @@ public:
       } else if (event.event_ == "Stop") {
         running = false;
         latest  = event;
+      } else if (event.event_ == "SubagentStart") {
+        started.push_back(event);
       } else if (event.event_ == "SubagentStop") {
         latest = event;
+        std::erase_if(started, [&](host::claude::hook_event const& open) { return open.agent_id_ == event.agent_id_; });
       }
     }
     _result.children_seen_ = state.subagents_stopped_.size();
+    _result.running_.clear();
+    for (auto const& open : started) {
+      _result.running_.push_back(
+          quiet_child{.thread_id_ = open.agent_id_.value_or(""),
+                      .parent_    = _input.thread_id_,
+                      .last_started_at_ms_ =
+                          std::chrono::duration_cast<std::chrono::milliseconds>(open.received_at_.time_since_epoch()).count()});
+    }
     if (latest && !latest->background_tasks_) {
       return finish(outcome::driver_error, "this Claude Code's stop hooks don't report background tasks, so quiet is unknown");
     }
     _result.background_tasks_ = latest ? static_cast<std::uint64_t>(*latest->background_tasks_) : std::uint64_t{0};
-    if (!running && _result.background_tasks_.value_or(0) == 0) {
+    if (!running && _result.background_tasks_.value_or(0) == 0 && _result.running_.empty()) {
       _result.quiet_at_ms_ = epoch_ms(at);
       return finish(outcome::ok);
     }

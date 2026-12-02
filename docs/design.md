@@ -272,8 +272,8 @@ carry. Not verified yet.
 **As built** (`impulsor.host.claude`, C6):
 - **Hooking a run.** `impulsor claude-settings --spool F` prints the
   test-only settings file. It registers `impulsor claude-hook --spool F`
-  for `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStop`,
-  `PermissionRequest`, `Notification` and `SessionEnd`. `claude-hook`
+  for `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStart`,
+  `SubagentStop`, `PermissionRequest`, `Notification` and `SessionEnd`. `claude-hook`
   appends each event, stamped with its arrival time, as one spool line. It
   prints nothing and always exits 0, so it never changes what Claude does.
 - **Reading the spool.** The reader tails the spool and the transcript by
@@ -318,6 +318,18 @@ carry. Not verified yet.
     background tasks are still running at the `Stop`, `run-idle`
     otherwise. Tool calls come from the transcript's turn, and subagents
     from `SubagentStop`.
+    - **Agents run in the background.** Claude Code 2.1.334 ran the Agent
+      tool in the background (its tool result has `isAsync: true` and the
+      `agentId`). The turn stopped with "The subagent is still running.",
+      then Claude Code submitted a `<task-notification>` naming the agent's
+      task itself and answered it in a turn of its own. So a turn that
+      started background agents ends at a `Stop` only once each agent's
+      notification has come and the turn answering it has stopped; the
+      reply is that last `Stop`'s, and `continued_by` lists the tasks. A
+      prompt that isn't such a notification ends the following.
+    - **Claude Code's own subagents** have an empty `agent_type` and no
+      transcript of their own. They are listed in `internal_subagents`,
+      not in `subagents`, and the isolation check skips them.
   - **Identity (R12).** Claude Code writes `version` and `entrypoint`
     (`cli` for the interactive app) on every transcript record. The first
     send reads them from the first record once the prompt is confirmed,
@@ -331,8 +343,12 @@ carry. Not verified yet.
     attachment, so a Claude scenario lists names such as `planar:run`.
     The subagent check is limited: one still running when its turn ends is
     checked only when a later wait sees its `SubagentStop`.
-  - **`impulsor.await_quiet` (R23)** waits until no turn is running and
-    the latest `Stop` or `SubagentStop` reports no background task. A
+  - **`impulsor.await_quiet` (R23)** waits until no turn is running, the
+    latest `Stop` or `SubagentStop` reports no background task, and every
+    subagent that started (`SubagentStart`) has stopped. The background
+    task count leaves Claude Code's own subagents out: in the live probe
+    one stopped after quiet had been declared. Those still running are
+    listed in `running`. A
     Claude Code whose stops don't report background tasks can't be called
     quiet: that is a `driver_error`, not a guess.
   - **The library** carries the chat's spool and transcript from its

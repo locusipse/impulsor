@@ -269,3 +269,82 @@ TEST_CASE("the input box shows only under a rule; a dialog replacing it doesn't 
   CHECK_FALSE(claude::input_box_showing("\u276f Reply with the word ready.\n\n\u23fa ready\n"));
   CHECK_FALSE(claude::input_box_showing(""));
 }
+
+namespace {
+
+auto parsed_hook(std::string_view time, std::string_view name, std::string_view extra) -> claude::hook_event {
+  auto const line = hook(time, event(name, extra));
+  auto       got  = claude::parse_hook_line(line.substr(0, line.size() - 1), 1);
+  REQUIRE(got.has_value());
+  return *got;
+}
+
+auto record(std::string_view line) -> claude::transcript_record {
+  auto got = claude::parse_transcript_line(line, 1);
+  REQUIRE(got.has_value());
+  return *got;
+}
+
+} // namespace
+
+TEST_CASE("a notification Claude Code submits names its task; a typed prompt names none", "[claude][background]") {
+  auto const note = parsed_hook("2026-12-01T10:00:00Z", "UserPromptSubmit",
+                                R"(,"prompt":"<task-notification>\n<task-id>ag-1</task-id>\n<status>completed</status>")");
+  CHECK(note.task_id_ == "ag-1");
+  CHECK(note.prompt_sha256_.has_value());
+  CHECK_FALSE(parsed_hook("2026-12-01T10:00:00Z", "UserPromptSubmit", R"(,"prompt":"Tell me about <task-id>x</task-id>")")
+                  .task_id_.has_value());
+  CHECK(parsed_hook("2026-12-01T10:00:00Z", "SubagentStop", R"(,"agent_id":"in-1","agent_type":"")").internal_subagent());
+  CHECK(parsed_hook("2026-12-01T10:00:00Z", "SubagentStart", R"(,"agent_id":"in-1")").internal_subagent());
+  CHECK_FALSE(parsed_hook("2026-12-01T10:00:00Z", "SubagentStop", R"(,"agent_id":"a","agent_type":"general-purpose")")
+                  .internal_subagent());
+  CHECK(std::ranges::contains(claude::hooked_events, std::string_view{"SubagentStart"}));
+}
+
+TEST_CASE("an Agent started in the background is read from its tool result", "[claude][background]") {
+  auto const launched = record(R"({"type":"user","isSidechain":false,"message":{"role":"user","content":[)"
+                               R"({"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
+                               R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})");
+  CHECK(launched.async_agents_ == std::vector<std::string>{"ag-1"});
+  auto const waited =
+      record(R"({"type":"user","isSidechain":false,"message":{"role":"user","content":[)"
+             R"({"type":"tool_result","tool_use_id":"t1","content":"sub-ok"}]},"toolUseResult":{"agentId":"ag-2"}})");
+  CHECK(waited.async_agents_.empty());
+}
+
+TEST_CASE("a turn with a background agent ends only after the notification turn stops", "[claude][background]") {
+  auto const transcript = std::vector<claude::transcript_record>{record(
+      R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.000Z","message":{"role":"user",)"
+      R"("content":[{"type":"tool_result","tool_use_id":"t1","content":"x"}]},"toolUseResult":{"isAsync":true,"agentId":"ag-1"}})")};
+  auto       events     = std::vector<claude::hook_event>{
+      parsed_hook("2026-12-01T10:00:20Z", "UserPromptSubmit", R"(,"prompt":"Start one.")"),
+      parsed_hook("2026-12-01T10:00:25Z", "Stop", R"(,"last_assistant_message":"still running","background_tasks":[])")};
+  auto const submitted = at("2026-12-01T10:00:20Z");
+
+  auto waiting = claude::follow_turn(events, session, submitted, transcript);
+  CHECK_FALSE(waiting.stopped_.has_value());
+  CHECK(waiting.last_stop_->last_message_ == "still running");
+  CHECK(waiting.pending_ == std::vector<std::string>{"ag-1"});
+  // Without the transcript, the first Stop ends it.
+  CHECK(claude::follow_turn(events, session, submitted, {}).stopped_.has_value());
+
+  events.push_back(parsed_hook("2026-12-01T10:00:27Z", "UserPromptSubmit",
+                               R"(,"prompt":"<task-notification><task-id>ag-1</task-id></task-notification>")"));
+  auto answering = claude::follow_turn(events, session, submitted, transcript);
+  CHECK_FALSE(answering.stopped_.has_value());
+  CHECK(answering.pending_.empty());
+  CHECK(answering.continued_by_ == std::vector<std::string>{"ag-1"});
+
+  events.push_back(parsed_hook("2026-12-01T10:00:28Z", "Stop", R"(,"last_assistant_message":"sub-ok","background_tasks":[])"));
+  auto const done = claude::follow_turn(events, session, submitted, transcript);
+  REQUIRE(done.stopped_.has_value());
+  CHECK(done.stopped_->last_message_ == "sub-ok");
+
+  // A prompt someone typed ends the following: what it starts is another turn.
+  auto typed = std::vector<claude::hook_event>{events.begin(), events.begin() + 2};
+  typed.push_back(parsed_hook("2026-12-01T10:00:26Z", "UserPromptSubmit", R"(,"prompt":"Next.")"));
+  typed.push_back(parsed_hook("2026-12-01T10:00:29Z", "Stop", R"(,"last_assistant_message":"other","background_tasks":[])"));
+  auto const cut = claude::follow_turn(typed, session, submitted, transcript);
+  CHECK_FALSE(cut.stopped_.has_value());
+  CHECK(cut.last_stop_->last_message_ == "still running");
+}

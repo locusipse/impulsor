@@ -76,6 +76,8 @@ struct await_result {
   std::vector<child_record>      subagents_;
   std::vector<descendant_record> descendants_;
   std::vector<std::string>       unsolicited_;
+  std::vector<std::string>       continued_by_;       // Claude: background tasks whose notification turns continued it.
+  std::vector<std::string>       internal_subagents_; // Claude: its own subagents (no type), kept out of subagents.
   std::optional<std::string>     final_status_;
   std::optional<blocked_info>    blocked_;
   std::optional<watch_record>    watch_;
@@ -274,25 +276,20 @@ class claude_await_operation final : public operation {
     return std::chrono::duration_cast<std::chrono::milliseconds>(at.time_since_epoch()).count();
   }
 
-  // The transcript's turn that began with this submit: the first one that started no earlier than a second before it.
-  auto transcript_turn(host::claude::timestamp submitted) -> std::optional<host::claude::turn> {
+  // The session's transcript records so far; none without a transcript.
+  auto transcript_records() -> std::vector<host::claude::transcript_record> {
+    auto records = std::vector<host::claude::transcript_record>{};
     if (!_input.claude_->transcript_) {
-      return std::nullopt;
+      return records;
     }
     auto tail = host::claude::line_tail(*_input.claude_->transcript_);
     tail.poll();
-    auto records = std::vector<host::claude::transcript_record>{};
     for (auto const [index, line] : std::views::enumerate(tail.lines())) {
       if (auto record = host::claude::parse_transcript_line(line, static_cast<std::size_t>(index) + 1)) {
         records.push_back(std::move(*record));
       }
     }
-    for (auto const& found : host::claude::read_turns(records)) {
-      if (found.started_ >= submitted - std::chrono::seconds{1}) {
-        return found;
-      }
-    }
-    return std::nullopt;
+    return records;
   }
 
   // R21: each subagent that stopped during the turn has its own transcript, read on its own chain. One that lists a
@@ -302,6 +299,9 @@ class claude_await_operation final : public operation {
       return std::nullopt;
     }
     for (auto const& child : stopped) {
+      if (child.internal_subagent()) {
+        continue;
+      }
       auto record = descendant_record{.thread_id_     = child.agent_id_.value_or(""),
                                       .depth_         = 1,
                                       .parent_        = _input.thread_id_,
@@ -360,8 +360,10 @@ public:
                          .screen_   = std::nullopt};
         return finish(outcome::blocked, "Claude is waiting for a permission");
       }
-      if (state.stopped_) {
-        auto const& stop     = *state.stopped_;
+      auto const records  = transcript_records();
+      auto const progress = host::claude::follow_turn(events, _input.thread_id_, submit->received_at_, records);
+      if (progress.stopped_) {
+        auto const& stop     = *progress.stopped_;
         _result.ended_at_    = std::format("{:%Y-%m-%dT%H:%M:%S}Z", stop.received_at_);
         _result.ended_at_ms_ = ms(stop.received_at_);
         _result.end_type_    = "stop";
@@ -369,20 +371,32 @@ public:
         if (stop.last_message_) {
           _result.reply_sha256_ = sha256(*stop.last_message_);
         }
-        _result.kind_ = stop.background_tasks_.value_or(0) > 0 ? "pre-yield" : "run-idle";
+        _result.kind_         = stop.background_tasks_.value_or(0) > 0 ? "pre-yield" : "run-idle";
+        _result.continued_by_ = progress.continued_by_;
+        auto during           = std::vector<host::claude::hook_event>{};
         for (auto const& child : state.subagents_stopped_) {
-          if (child.received_at_ <= stop.received_at_) {
-            _result.subagents_.push_back(child_record{.thread_id_          = child.agent_id_.value_or(""),
-                                                      .parent_             = _input.thread_id_,
-                                                      .running_            = false,
-                                                      .last_started_at_ms_ = std::nullopt});
+          if (child.received_at_ > stop.received_at_) {
+            continue;
           }
+          if (child.internal_subagent()) {
+            _result.internal_subagents_.push_back(child.agent_id_.value_or(""));
+            continue;
+          }
+          during.push_back(child);
+          _result.subagents_.push_back(child_record{.thread_id_          = child.agent_id_.value_or(""),
+                                                    .parent_             = _input.thread_id_,
+                                                    .running_            = false,
+                                                    .last_started_at_ms_ = std::nullopt});
         }
-        if (auto stopped = check_subagents(state.subagents_stopped_)) {
+        if (auto stopped = check_subagents(during)) {
           return std::move(*stopped);
         }
-        if (auto const turn = transcript_turn(submit->received_at_)) {
-          for (auto const& name : turn->tool_uses_) {
+        // The tools of every transcript turn it spans: its own and each notification turn.
+        for (auto const& found : host::claude::read_turns(records)) {
+          if (found.started_ < submit->received_at_ - std::chrono::seconds{1} || found.started_ > stop.received_at_) {
+            continue;
+          }
+          for (auto const& name : found.tool_uses_) {
             _result.tool_calls_.push_back(call_record{.name_ = name, .kind_ = "tool_use", .call_id_ = {}, .timestamp_ = {}});
           }
         }
