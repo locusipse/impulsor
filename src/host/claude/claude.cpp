@@ -308,6 +308,14 @@ auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std:
       result.text_ = std::move(text);
     }
     result.prompt_ = result.type_ == "user" && has_text && !result.tool_result_;
+    // A skill's load: a meta record after the Skill tool's result, opening with the folder the skill was read from.
+    // Which plugin copy served a skill shows only here: the listing names skills, not paths (seen live with 2.1.334).
+    constexpr auto base_line = std::string_view{"Base directory for this skill: "};
+    if (result.type_ == "user" && boolean_of(root, "isMeta").value_or(false) && result.text_ &&
+        result.text_->starts_with(base_line)) {
+      auto const rest    = std::string_view{*result.text_}.substr(base_line.size());
+      result.skill_base_ = std::string(rest.substr(0, rest.find('\n')));
+    }
   }
   // An Agent the model started in the background: its tool result says so, with the agent's ID.
   if (auto const* used = member(root, "toolUseResult"); used != nullptr && used->is_object()) {

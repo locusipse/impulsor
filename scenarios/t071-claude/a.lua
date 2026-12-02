@@ -22,6 +22,8 @@ for _, level in ipairs(t1.efforts) do
 end
 -- A round dispatches its workers. A reply that only asks something isn't a finished round.
 expect(#t1.subagents > 0, "A1: the turn dispatched no agent; the reply may be a question: " .. t1.reply)
+-- The run skill (and any skill its agents load) is the worktree's copy, not the installed plugin's.
+expect_skills_from(t1, cfg.vars.plugin)
 
 local s2 = A:send("Report the run's state.", { step = "A2" })
 A:turn(s2, { timeout = dur("30m") })

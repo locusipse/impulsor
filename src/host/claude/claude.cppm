@@ -190,6 +190,7 @@ export struct transcript_record {
   std::optional<std::string> text_{};        ///< The text blocks, joined; for a reply.
   std::optional<std::string> stop_reason_{}; ///< An assistant record's `message.stop_reason`.
   std::vector<std::string>   async_agents_;  ///< A tool result's agent started in the background (`isAsync`), by ID.
+  std::optional<std::string> skill_base_{};  ///< A skill's load: the directory Claude Code says it read the skill from.
 };
 
 /// Parses one transcript line.
