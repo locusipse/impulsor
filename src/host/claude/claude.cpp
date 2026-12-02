@@ -176,6 +176,9 @@ auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<h
   result.last_message_          = text_of(*event, "last_assistant_message");
   result.agent_transcript_path_ = text_of(*event, "agent_transcript_path");
   result.model_                 = text_of(*event, "model");
+  if (auto const* effort = member(*event, "effort"); effort != nullptr && effort->is_object()) {
+    result.effort_ = text_of(*effort, "level");
+  }
   if (auto const* tasks = member(*event, "background_tasks"); tasks != nullptr && tasks->is_array()) {
     result.background_tasks_ = tasks->get_array().size();
   }

@@ -1524,12 +1524,14 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
       append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
     } else if (round == 5) {
       append(spool, spool_line(bench.now, hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"sub-ok",)"
-                                                       R"("background_tasks":[])")));
+                                                       R"("background_tasks":[],"effort":{"level":"medium"})")));
     }
   }));
   INFO(glz::write_json(ended).value_or(""));
   CHECK(text(ended, "outcome") == "ok");
   CHECK(text(ended, "reply") == "sub-ok");
+  REQUIRE(size_of(ended, "efforts") == 1U);
+  CHECK(member(ended, "efforts")->get_array().front().get_string() == "medium");
   REQUIRE(size_of(ended, "continued_by") == 1U);
   CHECK(member(ended, "continued_by")->get_array().front().get_string() == "ag-1");
   REQUIRE(size_of(ended, "subagents") == 1U);

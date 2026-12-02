@@ -78,6 +78,7 @@ struct await_result {
   std::vector<std::string>       unsolicited_;
   std::vector<std::string>       continued_by_;       // Claude: background tasks whose notification turns continued it.
   std::vector<std::string>       internal_subagents_; // Claude: its own subagents (no type), kept out of subagents.
+  std::vector<std::string>       efforts_;            // Claude: each distinct effort its Stops reported, in order.
   std::optional<std::string>     final_status_;
   std::optional<blocked_info>    blocked_;
   std::optional<watch_record>    watch_;
@@ -373,7 +374,15 @@ public:
         }
         _result.kind_         = stop.background_tasks_.value_or(0) > 0 ? "pre-yield" : "run-idle";
         _result.continued_by_ = progress.continued_by_;
-        auto during           = std::vector<host::claude::hook_event>{};
+        // The effort in force, as each Stop of the turn (its own and every notification turn's) reports it.
+        for (auto const& event : events) {
+          if (event.session_id_ == _input.thread_id_ && event.event_ == "Stop" && event.received_at_ >= submit->received_at_ &&
+              event.received_at_ <= stop.received_at_ && event.effort_ &&
+              !std::ranges::contains(_result.efforts_, *event.effort_)) {
+            _result.efforts_.push_back(*event.effort_);
+          }
+        }
+        auto during = std::vector<host::claude::hook_event>{};
         for (auto const& child : state.subagents_stopped_) {
           if (child.received_at_ > stop.received_at_) {
             continue;

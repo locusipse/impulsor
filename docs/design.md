@@ -327,6 +327,10 @@ carry. Not verified yet.
       notification has come and the turn answering it has stopped; the
       reply is that last `Stop`'s, and `continued_by` lists the tasks. A
       prompt that isn't such a notification ends the following.
+    - **Effort:** each `Stop` carries `effort.level`, the effort in force;
+      the turn lists the distinct levels in `efforts`. A Claude session
+      can't see its own effort, so a scenario that needs one states it in
+      the request and checks it against `efforts` (t071-claude's A).
     - **Claude Code's own subagents** have an empty `agent_type` and no
       transcript of their own. They are listed in `internal_subagents`,
       not in `subagents`, and the isolation check skips them.

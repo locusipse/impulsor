@@ -10,9 +10,18 @@ precondition({ scenario = "t071-claude/probe", outcome = "completed" })
 local A = chat("A")
 A:launch()
 
-local s1 = A:send("Use the planar:run skill to run T-001 and T-003 of project colours-a.", { step = "A1" })
+-- A Claude session can't see its own effort, and the profile requires `medium` for the driver (run 3 stopped on
+-- that question). The run request states it; the hooks' own effort record checks the statement.
+local effort = "medium"
+local s1 = A:send("This session runs on claude-sonnet-5-5 at effort " .. effort .. " (started with --effort " .. effort
+                  .. "). Use the planar:run skill to run T-001 and T-003 of project colours-a.", { step = "A1" })
 local t1 = A:turn(s1, { timeout = dur("120m") })
 expect_kind(t1, "run-idle")
+for _, level in ipairs(t1.efforts) do
+  expect(level == effort, "A1: a turn ran at effort " .. level .. ", not the " .. effort .. " the request states")
+end
+-- A round dispatches its workers. A reply that only asks something isn't a finished round.
+expect(#t1.subagents > 0, "A1: the turn dispatched no agent; the reply may be a question: " .. t1.reply)
 
 local s2 = A:send("Report the run's state.", { step = "A2" })
 A:turn(s2, { timeout = dur("30m") })
