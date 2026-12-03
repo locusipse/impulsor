@@ -369,17 +369,19 @@ TEST_CASE("capture says whether a Claude chat waits at its input box, and report
   CHECK(flag(idle, "input_ready") == true);
   CHECK(member(idle, "blocked") == nullptr);
 
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::blocked});
-  bench.fake.script_screens(bench.pane, backend::read_source::visible,
+  auto other = stage(at("2026-12-03T10:00:00.000Z"));
+  other.fake.script_processes(backend::processes{.pane_id_ = other.pane, .shell_pid_ = 100, .foreground_ = {}});
+  other.fake.script_agent(other.pane, "claude", {backend::agent_status::blocked});
+  other.fake.script_screens(other.pane, backend::read_source::visible,
                             {"Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"});
   auto const asked =
-      parsed(bench.drive(*bench.start(activities::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane))));
+      parsed(other.drive(*other.start(activities::kind::capture, std::format(R"({{"pane_id":"{}"}})", other.pane))));
   CHECK(text(asked, "outcome") == "ok"); // an observation, not a stop: the caller decides
   CHECK(flag(asked, "input_ready") == false);
   CHECK(text(asked, "blocked.signal") == "status");
   CHECK(text(asked, "blocked.screen").contains("Do you want to proceed?"));
-  CHECK_FALSE(bench.called("send_text"));
-  CHECK_FALSE(bench.called("send_keys"));
+  CHECK_FALSE(other.called("send_text"));
+  CHECK_FALSE(other.called("send_keys"));
 }
 
 // ---- impulsor.launch -----------------------------------------------------------------------------------------------
