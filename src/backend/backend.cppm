@@ -279,11 +279,13 @@ export class fake final : public terminal {
   std::map<std::string, std::deque<error>, std::less<>>                   _failures;
   std::map<std::string, std::pair<std::string, std::string>, std::less<>> _open_panes; // pane -> tab, workspace
   std::map<std::string, std::string, std::less<>>                         _labels;     // workspace -> label
+  std::map<std::string, std::vector<std::function<void()>>, std::less<>>  _reactions;  // "method pane" -> actions
   server_info                                                             _server{.version_ = "fake", .protocol_ = 0};
   std::size_t                                                             _next{1};
 
   auto               log(std::string entry) -> void;
   auto               take_failure(std::string_view method) -> std::optional<error>;
+  auto               react(std::string_view method, std::string_view pane_id) -> void;
   [[nodiscard]] auto require_open(std::string_view pane_id) const -> result<void>;
 
 public:
@@ -323,6 +325,13 @@ public:
   /// @param method The method's name.
   /// @param failure The error.
   auto fail_next(std::string_view method, error failure) -> void;
+
+  /// Runs @p action after each later successful `run` or `prompt` (@p method) in @p pane_id, as the agent there would
+  /// react to it: a test scripts what the agent shows, or writes to its host log, at the moment it happens.
+  /// @param method `run` or `prompt`.
+  /// @param pane_id The pane.
+  /// @param action What happens; it may script this fake.
+  auto on_call(std::string_view method, std::string_view pane_id, std::function<void()> action) -> void;
 
   /// Gives a workspace another label, as herdr does when it reuses a closed workspace's ID for a new one.
   /// @param workspace_id The workspace.

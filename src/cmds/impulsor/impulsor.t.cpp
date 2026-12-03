@@ -47,7 +47,8 @@ auto stamp(std::chrono::system_clock::time_point at) -> std::string {
 
 // A folder with scenarios, their configuration, a sessions folder and a database, and a fake herdr.
 class workspace {
-  std::filesystem::path _root;
+  std::filesystem::path                               _root;
+  std::shared_ptr<std::map<std::string, std::string>> _threads = std::make_shared<std::map<std::string, std::string>>();
 
 public:
   std::shared_ptr<backend::fake> fake = std::make_shared<backend::fake>();
@@ -114,32 +115,44 @@ workflow.complete(json.encode({ outcome = "completed" }))
     return env;
   }
 
-  // Scripts pane @p pane as a Codex chat that becomes ready, and writes its thread's rollout with one turn that
-  // starts a moment from now, so the first send opens it.
-  auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> std::string {
-    auto const thread = thread_now();
+  // Scripts pane @p pane as a Codex chat that becomes ready. Like Codex, it creates its thread and rollout when it is
+  // launched, and opens a turn starting a moment later when it is sent a prompt, so a run may launch and send any
+  // time after this.
+  auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> void {
     fake->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
     fake->script_screens(pane, backend::read_source::visible,
                          {overlay ? "Would you like to run the following command?\n› 1. Yes, just this once" : "› "});
-    fake->script_screens(pane, backend::read_source::recent,
-                         {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
-                                      "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
-                                      directory, thread)});
     fake->script_processes(backend::processes{
         .pane_id_    = std::string(pane),
         .shell_pid_  = 100,
         .foreground_ = {backend::process{.pid_ = 4242, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = std::string(directory)}}});
-    auto const wall = std::chrono::system_clock::now();
-    write(
-        std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread),
-        std::format(
-            R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
-{{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
+    auto const rollout = std::make_shared<std::filesystem::path>();
+    fake->on_call("run", pane, [this, pane = std::string(pane), directory = std::string(directory), rollout] {
+      auto const thread = thread_now();
+      _threads->insert_or_assign(pane, thread);
+      fake->script_screens(pane, backend::read_source::recent,
+                           {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
+                                        "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
+                                        directory, thread)});
+      *rollout = _root / std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread);
+      std::ofstream(*rollout, std::ios::binary) << std::format(
+          R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
+)",
+          stamp(std::chrono::system_clock::now()), thread, directory);
+    });
+    fake->on_call("prompt", pane, [rollout] {
+      auto const wall = std::chrono::system_clock::now();
+      std::ofstream(*rollout, std::ios::binary | std::ios::app) << std::format(
+          R"({{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
 {{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_complete","turn_id":"t1","last_agent_message":"Hi."}}}}
 )",
-            stamp(wall), thread, directory, stamp(wall + std::chrono::seconds{2}),
-            stamp(wall + std::chrono::milliseconds{2500})));
-    return thread;
+          stamp(wall + std::chrono::seconds{2}), stamp(wall + std::chrono::milliseconds{2500}));
+    });
+  }
+
+  // The thread the chat in @p pane created when it was launched.
+  [[nodiscard]] auto thread(std::string_view pane) const -> std::string {
+    return _threads->at(std::string(pane));
   }
 
   auto run(std::string_view scenario, std::string_view campaign) const -> std::tuple<int, std::string, std::string> {
@@ -526,9 +539,10 @@ TEST_CASE("impulsor export gives a grader the header and every step in the envel
 }
 
 TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[impulsor][export]") {
-  auto const space            = workspace{};
-  auto const thread           = space.ready_chat("p2");
+  auto const space = workspace{};
+  space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
+  auto const thread           = space.thread("p2");
   INFO(out << err);
   REQUIRE(code == 0);
   auto const [exported, export_out, export_err] =
