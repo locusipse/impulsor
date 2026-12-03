@@ -703,8 +703,10 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   and writes `dist/planar-impulsor_<version>_<os>_<arch>.tar.gz` and its
   line in `dist/checksums.txt`. The version comes from `project(VERSION)`
   in CMakeLists.txt, and a given tag must be `v<version>`. The archive
-  holds `bin/impulsor`, the licence and the README. The script runs the
-  archived binary before it writes the archive.
+  holds `bin/impulsor`, the licence, the README and the generic session
+  scenarios (`scenarios/session/`: launch, send and capture, for a tool
+  that supervises sessions). The script runs the archived binary before it
+  writes the archive.
 - **The C++ runtime.** On Linux the `dist` preset links libc++, libc++abi
   and libunwind statically. On macOS that crashes: CoreFoundation loads
   the system's libc++, and two copies free each other's objects. So the

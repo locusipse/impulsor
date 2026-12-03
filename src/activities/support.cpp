@@ -384,6 +384,11 @@ auto find_overlay(std::string_view screen) -> std::optional<std::string_view> {
       return text;
     }
   }
+  for (auto const text : claude_dialog_texts) {
+    if (screen.contains(text)) {
+      return text;
+    }
+  }
   return std::nullopt;
 }
 

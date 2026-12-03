@@ -121,6 +121,8 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 - [`scenarios/claude-probe/`](scenarios/claude-probe/): a live check of the Claude Code host
 - [`scenarios/t071-claude/`](scenarios/t071-claude/): T-071's chat A on Claude Code, under Planar's session driver
+- [`scenarios/session/`](scenarios/session/): generic launch, send and capture scenarios for a tool that
+  supervises long sessions; they ship in the release archive
 
 ## Name
 

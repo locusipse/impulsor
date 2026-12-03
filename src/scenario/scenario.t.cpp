@@ -965,3 +965,86 @@ TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs
   // D's waits are its own: C's subagents aren't D's scope on Claude.
   CHECK(member(answers.input("D1.turn"), "scope") == nullptr);
 }
+
+// ---- The session scenarios: a general launch, a send and a capture for a supervisor ------------------------------
+
+namespace {
+
+// The session scenarios' configuration, as a supervisor writes it: its own file, the text inside it.
+auto session_config(std::string_view vars, std::string_view resume = "null") -> std::string {
+  auto text                    = read_text(scenarios / "session" / "config.json");
+  text                         = replace_all(text, "${SESSION_CAMPAIGN}", "session-test");
+  text                         = replace_all(text, "${SESSION_DIR}", "/REPO");
+  text                         = replace_all(text, "${SESSION_LAUNCH}", "claude --permission-mode manual");
+  text                         = replace_all(text, "${SESSION_CLAUDE_VERSION}", "2.1.335");
+  auto value                   = parse(text);
+  value.get_object()["vars"]   = parse(vars);
+  value.get_object()["resume"] = parse(resume);
+  return glz::write_json(value).value_or("{}");
+}
+
+auto run_session(world& answers, std::string_view file, std::string const& config) -> finished_run {
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/S.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  auto const name      = std::format("session/{}", file);
+  return run_scenario(answers, name, scenario::compose(name, read_text(scenarios / "session" / std::format("{}.lua", file))),
+                      config);
+}
+
+auto finished(finished_run const& run) -> node {
+  REQUIRE(run.status_ == engine::store::run_status::completed);
+  REQUIRE(run.result_json_.has_value());
+  return parse(*run.result_json_);
+}
+
+} // namespace
+
+TEST_CASE("session/launch opens one chat in the directory and types the request, then ends", "[scenario][session]") {
+  auto       answers = world{};
+  auto const run     = run_session(answers, "launch", session_config(R"({"label":"R","request":"/planar:run T-003"})"));
+  INFO(run.error_json_.value_or(""));
+  auto const result = finished(run);
+  CHECK(text(result, "outcome") == "completed");
+  CHECK(text(result, "chat") == "R");
+  CHECK(text(result, "pane") != "<absent>");
+  CHECK(answers.keys() == std::vector<std::string>{"R.launch", "R.request"});
+  auto const launch = answers.input("R.launch");
+  CHECK(text(launch, "cwd") == "/REPO");
+  CHECK(text(launch, "command") == "claude --permission-mode manual");
+  CHECK(text(launch, "agent") == "claude");
+  CHECK(member(launch, "reuse") == nullptr);
+  CHECK(member(launch, "settings") == nullptr); // impulsor's hooks only: no permission rule
+  CHECK(text(answers.input("R.request"), "text") == "/planar:run T-003");
+
+  auto bare = world{};
+  CHECK(text(stopped(run_session(bare, "launch", session_config(R"({"request":""})"))), "outcome") == "driver_error");
+  CHECK(bare.keys() == std::vector<std::string>{"stop"});
+}
+
+TEST_CASE("session/send reuses the earlier run's chat and types the text once", "[scenario][session]") {
+  auto       answers = world{};
+  auto const run =
+      run_session(answers, "send", session_config(R"({"text":"yes, go ahead","queue":true})", R"({"bindings_of":"run-0"})"));
+  INFO(run.error_json_.value_or(""));
+  CHECK(text(finished(run), "outcome") == "completed");
+  CHECK(answers.keys() == std::vector<std::string>{"S.launch", "S.send"});
+  REQUIRE(member(answers.input("S.launch"), "reuse") != nullptr);
+  CHECK(text(*member(answers.input("S.launch"), "reuse"), "run_id") == "run-0");
+  CHECK(text(answers.input("S.send"), "text") == "yes, go ahead");
+  CHECK(member(answers.input("S.send"), "queue") != nullptr);
+
+  auto unbound = world{};
+  CHECK(text(stopped(run_session(unbound, "send", session_config(R"({"text":"hi"})"))), "outcome") == "driver_error");
+  CHECK(unbound.keys() == std::vector<std::string>{"stop"});
+}
+
+TEST_CASE("session/capture reads the earlier run's chat once and reports a prompt without failing", "[scenario][session]") {
+  auto       answers = world{};
+  auto const run     = run_session(answers, "capture", session_config(R"({"lines":40})", R"({"bindings_of":"run-0"})"));
+  INFO(run.error_json_.value_or(""));
+  auto const result = finished(run);
+  CHECK(text(result, "outcome") == "completed");
+  CHECK(text(result, "status") == "blocked");
+  CHECK(member(result, "blocked") != nullptr);
+  CHECK(answers.keys() == std::vector<std::string>{"S.launch", "S.capture"});
+  CHECK(number(answers.input("S.capture"), "lines") == 40);
+}
