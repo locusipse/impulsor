@@ -959,17 +959,19 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
     return std::unexpected(added.error());
   }
   for (auto added : {
-           app.add(cli::command{.path_ = {"version"},
-                                .help_ = "print the versions this binary was built from",
-                                .handler_ =
-                                    [](cli::arguments const&, cli::streams& io) {
-                                      io.out_ << std::format("impulsor {}\n", version());
-                                      io.out_ << std::format("centurion-engine {}\n", centurion::engine::version::to_string(
-                                                                                          centurion::engine::version::current));
-                                      io.out_ << std::format("scenarios {}\n", scenario_engine_version);
-                                      io.out_ << std::format("codex checked {}\n", host::codex::version_checked);
-                                      return 0;
-                                    }}),
+           app.add(cli::command{
+               .path_    = {"version"},
+               .help_    = "print the versions this binary was built from",
+               .options_ = {{.name_ = "json", .help_ = "print one JSON object, with the capabilities", .flag_ = true}},
+               .handler_ =
+                   [](cli::arguments const&, cli::streams& io) {
+                     io.out_ << std::format("impulsor {}\n", version());
+                     io.out_ << std::format("centurion-engine {}\n",
+                                            centurion::engine::version::to_string(centurion::engine::version::current));
+                     io.out_ << std::format("scenarios {}\n", scenario_engine_version);
+                     io.out_ << std::format("codex checked {}\n", host::codex::version_checked);
+                     return 0;
+                   }}),
            app.add(cli::command{
                .path_ = {"run"},
                .help_ =

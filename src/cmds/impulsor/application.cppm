@@ -21,6 +21,10 @@ namespace impulsor::cmd::impulsor {
 /// (engine gap G1, ADR-0007 and ADR-0008).
 export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 
+/// What this build offers a tool that drives sessions through it, by stable name, so the tool can refuse a build that
+/// lacks one. A name is never reused for another meaning; a release that adds one raises the minor version.
+export inline constexpr std::array<std::string_view, 0> capabilities{};
+
 /// Returns planar-impulsor's release version.
 /// @return `major.minor.patch`, from the top-level `project(VERSION)`.
 export auto version() -> std::string_view;
