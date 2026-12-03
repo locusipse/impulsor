@@ -329,6 +329,9 @@ workflow.complete(json.encode({ outcome = "completed" }))
 
   // setup runs in a workspace of its own and opens none; the chat's run opens w1 and pane p2.
   space.ready_chat("p2", false, fixture);
+  // The chat launches only after setup has run, which takes seconds on a loaded machine: its thread and turn must
+  // still fall after the launch and the send.
+  std::this_thread::sleep_for(std::chrono::milliseconds{2500});
   auto const [code, out, err] = run_app(env, campaign);
   INFO(out << err);
   REQUIRE(code == 0);
