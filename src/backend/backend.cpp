@@ -207,6 +207,20 @@ auto fake::take_failure(std::string_view method) -> std::optional<error> {
   return failure;
 }
 
+auto fake::react(std::string_view method, std::string_view pane_id) -> void {
+  if (auto const found = _reactions.find(std::format("{} {}", method, pane_id)); found != _reactions.end()) {
+    // Copied: an action may add reactions of its own.
+    auto const actions = found->second;
+    for (auto const& action : actions) {
+      action();
+    }
+  }
+}
+
+auto fake::on_call(std::string_view method, std::string_view pane_id, std::function<void()> action) -> void {
+  _reactions[std::format("{} {}", method, pane_id)].push_back(std::move(action));
+}
+
 auto fake::require_open(std::string_view pane_id) const -> result<void> {
   if (!_open_panes.contains(pane_id)) {
     return std::unexpected(
@@ -320,7 +334,11 @@ auto fake::run(std::string_view pane_id, std::string_view command) -> result<voi
   if (auto failure = take_failure("run")) {
     return std::unexpected(std::move(*failure));
   }
-  return require_open(pane_id);
+  if (auto open = require_open(pane_id); !open) {
+    return open;
+  }
+  react("run", pane_id);
+  return {};
 }
 
 auto fake::send_text(std::string_view pane_id, std::string_view text) -> result<void> {
@@ -344,7 +362,11 @@ auto fake::prompt(std::string_view pane_id, std::string_view text) -> result<voi
   if (auto failure = take_failure("prompt")) {
     return std::unexpected(std::move(*failure));
   }
-  return require_open(pane_id);
+  if (auto open = require_open(pane_id); !open) {
+    return open;
+  }
+  react("prompt", pane_id);
+  return {};
 }
 
 auto fake::read(std::string_view pane_id, read_source source, std::optional<std::uint32_t> lines) -> result<screen> {

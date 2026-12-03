@@ -47,7 +47,8 @@ auto stamp(std::chrono::system_clock::time_point at) -> std::string {
 
 // A folder with scenarios, their configuration, a sessions folder and a database, and a fake herdr.
 class workspace {
-  std::filesystem::path _root;
+  std::filesystem::path                               _root;
+  std::shared_ptr<std::map<std::string, std::string>> _threads = std::make_shared<std::map<std::string, std::string>>();
 
 public:
   std::shared_ptr<backend::fake> fake = std::make_shared<backend::fake>();
@@ -114,32 +115,44 @@ workflow.complete(json.encode({ outcome = "completed" }))
     return env;
   }
 
-  // Scripts pane @p pane as a Codex chat that becomes ready, and writes its thread's rollout with one turn that
-  // starts a moment from now, so the first send opens it.
-  auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> std::string {
-    auto const thread = thread_now();
+  // Scripts pane @p pane as a Codex chat that becomes ready. Like Codex, it creates its thread and rollout when it is
+  // launched, and opens a turn starting a moment later when it is sent a prompt, so a run may launch and send any
+  // time after this.
+  auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> void {
     fake->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
     fake->script_screens(pane, backend::read_source::visible,
                          {overlay ? "Would you like to run the following command?\n› 1. Yes, just this once" : "› "});
-    fake->script_screens(pane, backend::read_source::recent,
-                         {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
-                                      "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
-                                      directory, thread)});
     fake->script_processes(backend::processes{
         .pane_id_    = std::string(pane),
         .shell_pid_  = 100,
         .foreground_ = {backend::process{.pid_ = 4242, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = std::string(directory)}}});
-    auto const wall = std::chrono::system_clock::now();
-    write(
-        std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread),
-        std::format(
-            R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
-{{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
+    auto const rollout = std::make_shared<std::filesystem::path>();
+    fake->on_call("run", pane, [this, pane = std::string(pane), directory = std::string(directory), rollout] {
+      auto const thread = thread_now();
+      _threads->insert_or_assign(pane, thread);
+      fake->script_screens(pane, backend::read_source::recent,
+                           {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
+                                        "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
+                                        directory, thread)});
+      *rollout = _root / std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread);
+      std::ofstream(*rollout, std::ios::binary) << std::format(
+          R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
+)",
+          stamp(std::chrono::system_clock::now()), thread, directory);
+    });
+    fake->on_call("prompt", pane, [rollout] {
+      auto const wall = std::chrono::system_clock::now();
+      std::ofstream(*rollout, std::ios::binary | std::ios::app) << std::format(
+          R"({{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
 {{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_complete","turn_id":"t1","last_agent_message":"Hi."}}}}
 )",
-            stamp(wall), thread, directory, stamp(wall + std::chrono::seconds{2}),
-            stamp(wall + std::chrono::milliseconds{2500})));
-    return thread;
+          stamp(wall + std::chrono::seconds{2}), stamp(wall + std::chrono::milliseconds{2500}));
+    });
+  }
+
+  // The thread the chat in @p pane created when it was launched.
+  [[nodiscard]] auto thread(std::string_view pane) const -> std::string {
+    return _threads->at(std::string(pane));
   }
 
   auto run(std::string_view scenario, std::string_view campaign) const -> std::tuple<int, std::string, std::string> {
@@ -279,9 +292,10 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
 }
 
 TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (design 3.13)", "[impulsor][campaign]") {
-  auto const space   = workspace{};
-  auto const root    = space.root();
-  auto const fixture = (root / "fixture").string();
+  auto const space = workspace{};
+  auto const root  = space.root();
+  // A path holding a process ID the doctor's checks look for: the checks must match its process lines, not the path.
+  auto const fixture = (root / "fixture-903").string();
   std::filesystem::create_directories(root / "camp");
   std::filesystem::create_directories(root / "snapshot/home");
   space.write("snapshot/home/a.md", "alpha\n");
@@ -329,12 +343,15 @@ workflow.complete(json.encode({ outcome = "completed" }))
 
   // setup runs in a workspace of its own and opens none; the chat's run opens w1 and pane p2.
   space.ready_chat("p2", false, fixture);
+  // The chat launches only after setup has run, which takes seconds on a loaded machine: its thread and turn must
+  // still fall after the launch and the send.
+  std::this_thread::sleep_for(std::chrono::milliseconds{2500});
   auto const [code, out, err] = run_app(env, campaign);
   INFO(out << err);
   REQUIRE(code == 0);
   CHECK(out.contains("== setup\n"));
   CHECK(out.contains("campaign completed: 2 run(s)"));
-  CHECK(std::filesystem::exists(root / "fixture/home/a.md"));
+  CHECK(std::filesystem::exists(std::filesystem::path(fixture) / "home/a.md"));
   auto const during = [&] {
     auto in = std::ifstream(root / "codex.toml");
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -360,7 +377,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }();
   CHECK(after == codex_config);
-  CHECK_FALSE(std::filesystem::exists(root / "fixture"));
+  CHECK_FALSE(std::filesystem::exists(fixture));
   CHECK(std::filesystem::exists(root / "archive/home/a.md"));
   auto tables = store::tables::open(space.database());
   REQUIRE(tables.has_value());
@@ -387,7 +404,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   CHECK(warned_out.contains(std::format("warn fixture {}: 2 leftover process(es); impulsor doesn't stop them", fixture)));
   CHECK(warned_out.contains("902 claude (agent's work, no registered chat)"));
   CHECK(warned_out.contains("901 /opt/node/node_repl (helper, parent 900)"));
-  CHECK_FALSE(warned_out.contains("903"));
+  CHECK_FALSE(warned_out.contains("903 node_repl"));
   // A folder no recorded run used can be named.
   auto const [named, named_out, named_err] = run_app(left, {"--database", space.database(), "doctor", "--fixture", "/elsewhere"});
   CHECK(named_out.contains("warn fixture /elsewhere: 1 leftover process(es)"));
@@ -523,9 +540,10 @@ TEST_CASE("impulsor export gives a grader the header and every step in the envel
 }
 
 TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[impulsor][export]") {
-  auto const space            = workspace{};
-  auto const thread           = space.ready_chat("p2");
+  auto const space = workspace{};
+  space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
+  auto const thread           = space.thread("p2");
   INFO(out << err);
   REQUIRE(code == 0);
   auto const [exported, export_out, export_err] =

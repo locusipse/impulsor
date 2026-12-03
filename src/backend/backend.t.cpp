@@ -145,6 +145,23 @@ TEST_CASE("the fake fails a scripted call once, without effect", "[backend][fake
   CHECK(info->foreground_.front().argv_.at(1) == "-s");
 }
 
+TEST_CASE("the fake reacts to a successful run or prompt in a pane, as its agent would", "[backend][fake]") {
+  auto       fake = backend::fake{};
+  auto const ws   = fake.create_workspace("run", fixture);
+  REQUIRE(ws.has_value());
+  auto prompts = 0;
+  fake.on_call("run", ws->pane_id_, [&fake, pane = ws->pane_id_] { fake.script_screens(pane, {"ready"}); });
+  fake.on_call("prompt", ws->pane_id_, [&prompts] { ++prompts; });
+  REQUIRE(fake.run(ws->pane_id_, "codex").has_value());
+  CHECK(fake.read(ws->pane_id_, backend::read_source::visible, std::nullopt)->text_ == "ready");
+  fake.fail_next("prompt", backend::error{.kind_ = backend::error_kind::unreachable, .code_ = {}, .message_ = "socket gone"});
+  CHECK_FALSE(fake.prompt(ws->pane_id_, "first").has_value());
+  CHECK(prompts == 0);
+  CHECK(fake.prompt(ws->pane_id_, "second").has_value());
+  CHECK(fake.prompt("p99", "elsewhere").error().kind_ == backend::error_kind::rejected);
+  CHECK(prompts == 1);
+}
+
 TEST_CASE("the fake answers a screen scripted for one source ahead of those scripted for every source", "[backend][fake]") {
   auto       fake = backend::fake{};
   auto const ws   = fake.create_workspace("run", fixture);
