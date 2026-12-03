@@ -62,3 +62,28 @@ A prompt or a question showing stops launch and send with `blocked` and its
 text, and capture reports it in `blocked`. impulsor never answers one. Every
 outcome leaves the chat open and registered: an ended run is not an ended
 chat. Only `impulsor release <campaign>` closes a campaign's chats.
+
+## When to release
+
+A campaign holds its chats and locks its directory until
+`impulsor release <campaign>` (or a teardown's `release_campaign()`)
+closes the chats' workspaces, waits for their agents to exit and unlocks
+the directory. Use one campaign per launch, and release it only when the
+work in the chat is over:
+
+- after you've recorded that the work ended, by your own evidence, not by
+  an impulsor outcome; and
+- when a capture shows the chat waiting at its input box (`input_ready`)
+  with nothing `blocked`.
+
+Never release a campaign whose chat is still working. The release closes
+the chat's workspace and the session in it with it. A release refuses
+while any run of the campaign is still going, and an agent that outlives
+its terminal leaves the campaign registered with `needs_session`.
+
+## Checking the build
+
+`impulsor version --json` lists the build's capabilities. These scenarios
+need `session-scenarios`, `reuse-chat`, `capture-input-ready` and
+`chats-outlive-runs`, and a trust dialog is reported only with
+`claude-trust-dialog`.

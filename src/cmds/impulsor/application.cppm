@@ -23,7 +23,18 @@ export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 
 /// What this build offers a tool that drives sessions through it, by stable name, so the tool can refuse a build that
 /// lacks one. A name is never reused for another meaning; a release that adds one raises the minor version.
-export inline constexpr std::array<std::string_view, 0> capabilities{};
+///
+/// - `chats-outlive-runs`: whatever a run's outcome, its chats stay open and registered until `impulsor release`
+///   closes the campaign; an ended run is never an ended chat (design 3.8).
+/// - `reuse-chat`: a run with `resume.bindings_of` reuses a Claude Code chat an earlier run of the campaign left open,
+///   after checking it is still that chat (design 3.9).
+/// - `capture-input-ready`: `capture` says whether a Claude Code chat waits at its input box, and reports a showing
+///   prompt as `blocked` without answering it.
+/// - `session-scenarios`: the generic launch, send and capture scenarios in `scenarios/session/`.
+/// - `claude-trust-dialog`: Claude Code's folder-trust dialog stops a launch as `blocked`; it is never accepted.
+export inline constexpr std::array<std::string_view, 5> capabilities{
+    "chats-outlive-runs", "reuse-chat", "capture-input-ready", "session-scenarios", "claude-trust-dialog",
+};
 
 /// Returns planar-impulsor's release version.
 /// @return `major.minor.patch`, from the top-level `project(VERSION)`.

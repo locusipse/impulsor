@@ -964,12 +964,26 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .help_    = "print the versions this binary was built from",
                .options_ = {{.name_ = "json", .help_ = "print one JSON object, with the capabilities", .flag_ = true}},
                .handler_ =
-                   [](cli::arguments const&, cli::streams& io) {
+                   [](cli::arguments const& args, cli::streams& io) {
+                     auto const engine = centurion::engine::version::to_string(centurion::engine::version::current);
+                     if (args.flag("json")) {
+                       auto value            = glz::generic{};
+                       value["impulsor"]     = std::string(version());
+                       value["engine"]       = std::string(engine);
+                       value["scenarios"]    = std::string(scenario_engine_version);
+                       value["capabilities"] = std::vector<std::string>{capabilities.begin(), capabilities.end()};
+                       io.out_ << glz::write_json(value).value_or("{}") << '\n';
+                       return 0;
+                     }
                      io.out_ << std::format("impulsor {}\n", version());
-                     io.out_ << std::format("centurion-engine {}\n",
-                                            centurion::engine::version::to_string(centurion::engine::version::current));
+                     io.out_ << std::format("centurion-engine {}\n", engine);
                      io.out_ << std::format("scenarios {}\n", scenario_engine_version);
                      io.out_ << std::format("codex checked {}\n", host::codex::version_checked);
+                     auto line = std::string{"capabilities"};
+                     for (auto const name : capabilities) {
+                       line += std::format(" {}", name);
+                     }
+                     io.out_ << line << '\n';
                      return 0;
                    }}),
            app.add(cli::command{

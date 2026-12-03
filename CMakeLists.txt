@@ -8,7 +8,7 @@ endif()
 include(cmake/import-std-gate.cmake)
 
 project(planar_impulsor
-  VERSION 0.1.0
+  VERSION 0.2.0
   DESCRIPTION "Scripted live chats with coding agents through herdr, on centurion-engine"
   LANGUAGES C CXX)
 

@@ -648,6 +648,16 @@ commands added:
 | `impulsor view [run]` | live view or replay |
 
 **As built** (C5a):
+- **`impulsor version [--json]`** prints the release version, the engine's,
+  the scenario surface (`lua-5.5-v5`), the Codex version the reader was
+  checked against, and the **capabilities**: stable names a tool that
+  drives sessions through impulsor checks before it relies on a build
+  (`chats-outlive-runs`, `reuse-chat`, `capture-input-ready`,
+  `session-scenarios`, `claude-trust-dialog`; each is described in
+  `application.cppm`). `--json` prints one object with `impulsor`,
+  `engine`, `scenarios` and `capabilities`. A release that adds a
+  capability raises the minor version (0.2.0 added these five), and a name
+  is never reused for another meaning.
 - **`impulsor run <scenario.lua> [--config F] [--set NAME=VALUE,...]
   [--name N] [--attempts 1000] [--deadline-minutes 360]`** runs a
   scenario. It reads `config.json` beside the scenario unless `--config`
