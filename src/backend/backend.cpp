@@ -145,8 +145,8 @@ auto owned::adopt(std::string_view workspace_id) -> void {
 }
 
 auto owned::adopt_pane(std::string_view workspace_id, std::string_view pane_id) -> void {
-  static_cast<void>(workspace_id);
-  static_cast<void>(pane_id);
+  // The pane's tab isn't known here; the workspace stands in for it, so closing that workspace forgets the pane.
+  _panes.insert_or_assign(std::string(pane_id), std::string(workspace_id));
 }
 
 auto owned::close_workspace(std::string_view workspace_id) -> result<void> {

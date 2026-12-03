@@ -231,17 +231,29 @@ CD in order).
 
 ## Resuming after a stop
 
-Not built yet: `launch()` stops a run whose input has a `resume` with
-`driver_error`, because `impulsor.launch` has no reuse mode. `skipping()`
-works. The design:
+A stopped run is terminal; a later run of the same campaign continues with
+the chats it left open. Give that run a configuration whose `resume` names
+the earlier run:
 
-When `cfg.resume = {from = "B5", bindings_of = "<run id>"}`:
-- `launch()` reuses that run's recorded binding for the chat (through a
-  `impulsor.launch` call in `reuse` mode) instead of opening a new tab.
-  Reuse mode runs the **full** precheck again: `/status`, the pid is alive,
-  and the process rule (R24);
-- `skipping("B5")` returns true, so the scenario wraps the steps before B5
-  in `if not skipping("B5") then … end`.
+```json
+"resume": {"from": "B5", "bindings_of": "<earlier run id>"}
+```
+
+- `launch()` then reuses the chat that run bound under the same label
+  instead of opening one: the `impulsor.launch` call carries
+  `reuse = {run_id, chat}`. Before it binds the chat to the new run, the
+  launch checks again that the run is in this campaign, that the chat is
+  still registered to it (not released), that its workspace still carries
+  the label `impulsor-<run>`, that its pane runs exactly one agent with the
+  recorded pid in `fixture.dir`, and that the chat's own hook spool has a
+  `SessionStart` for the recorded session. Any difference stops the run
+  with `needs_session`, and a prompt showing in the pane stops it with
+  `blocked`; nothing is launched or typed. The result has `reused_from`.
+- Only Claude Code chats can be reused for now; a Codex chat is a
+  `driver_error`.
+- `from` is optional. With it, `skipping("B5")` returns true, so a scenario
+  wraps the steps before B5 in `if not skipping("B5") then … end`. A
+  `resume` without `bindings_of` stops with `driver_error`.
 
 Because the run input records this, a replay is still deterministic. The
 input should also name the session ruling the resume implements, so the

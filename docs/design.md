@@ -599,6 +599,12 @@ write the database file can add a note.
   the recorded chat bindings and skips to that step. The reuse runs the full
   precheck again (R24). The new run records where it came from and the
   session ruling it implements.
+  **As built** (Claude Code chats): the launch's `reuse` mode checks the
+  run's campaign, the chat's registration, its workspace label, the pane's
+  single agent and its pid, the directory, and the recorded session in the
+  chat's own spool, then binds the chat to the new run. The ownership guard
+  hands the new run that one pane (`owned::adopt_pane`), not the rest of
+  the workspace. Codex chats aren't reused yet.
 
 ### 3.10 Viewer
 

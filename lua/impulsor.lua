@@ -179,11 +179,16 @@ end
 
 function chat_methods:launch()
   local cfg = config()
-  if present(cfg.resume) then
-    stop("driver_error", self.label .. ": resuming onto another run's chats isn't supported yet")
-  end
   local key = self.label .. ".launch"
   local input = { label = self.label, cwd = cfg.fixture.dir, command = cfg.fixture.launch }
+  -- Design 3.9: with `resume.bindings_of`, the chat is the one that run of this campaign bound under the same label,
+  -- checked again (workspace, process, session) instead of launched.
+  if present(cfg.resume) then
+    if not present(cfg.resume.bindings_of) then
+      stop("driver_error", key .. ": resume needs bindings_of, the run whose chats are reused")
+    end
+    input.reuse = { run_id = cfg.resume.bindings_of, chat = self.label }
+  end
   if not self.grade then
     input.grade = false
   end

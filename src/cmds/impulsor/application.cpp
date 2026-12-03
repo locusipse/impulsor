@@ -231,6 +231,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   with.backups_         = data_folder / "backups";
   with.processes_       = env.processes_;
   with.adopt_workspace_ = [&guard](std::string_view workspace) { guard.adopt(workspace); };
+  with.adopt_pane_      = [&guard](std::string_view workspace, std::string_view pane) { guard.adopt_pane(workspace, pane); };
   with.campaign_runs_ = [&tables](std::string_view campaign) -> std::expected<std::vector<activities::earlier_run>, std::string> {
     auto runs = tables->campaign_runs(campaign);
     if (!runs) {
