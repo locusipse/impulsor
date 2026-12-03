@@ -83,7 +83,9 @@ its terminal leaves the campaign registered with `needs_session`.
 
 ## Checking the build
 
-`impulsor version --json` lists the build's capabilities. These scenarios
+`impulsor version --json` lists the build's capabilities, and
+`session_scenarios` names this folder for the installed build, so a caller
+runs `impulsor run <session_scenarios>/launch.lua --config ...`. These scenarios
 need `session-scenarios`, `reuse-chat`, `capture-input-ready` and
 `chats-outlive-runs`, and a trust dialog is reported only with
 `claude-trust-dialog`.

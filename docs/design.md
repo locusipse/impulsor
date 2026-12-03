@@ -655,7 +655,10 @@ commands added:
   (`chats-outlive-runs`, `reuse-chat`, `capture-input-ready`,
   `session-scenarios`, `claude-trust-dialog`; each is described in
   `application.cppm`). `--json` prints one object with `impulsor`,
-  `engine`, `scenarios` and `capabilities`. A release that adds a
+  `engine`, `scenarios`, `capabilities` and, when found, `session_scenarios`:
+  the build's `scenarios/session/` folder, beside the binary's real path in
+  a release archive (`bin/../scenarios/session`) or in the checkout of a
+  build tree (`build/<preset>/bin/../../../scenarios/session`). A release that adds a
   capability raises the minor version (0.2.0 added these five), and a name
   is never reused for another meaning.
 - **`impulsor run <scenario.lua> [--config F] [--set NAME=VALUE,...]

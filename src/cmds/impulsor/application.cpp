@@ -948,6 +948,32 @@ auto fill_placeholders(std::string_view text, std::map<std::string, std::string,
   }
 }
 
+namespace {
+
+// The session scenarios of this build: beside the binary in a release archive (bin/../scenarios/session), or in the
+// checkout a build tree belongs to (build/<preset>/bin/../../../scenarios/session). The binary's real path is used,
+// since `impulsor setup` links it onto PATH.
+auto session_scenarios(environment const& env) -> std::optional<std::filesystem::path> {
+  auto const self = env.executable_ ? env.executable_() : std::nullopt;
+  if (!self) {
+    return std::nullopt;
+  }
+  auto       error = std::error_code{};
+  auto const real  = std::filesystem::canonical(*self, error);
+  if (error) {
+    return std::nullopt;
+  }
+  auto const bin = real.parent_path();
+  for (auto const& candidate : {bin / ".." / "scenarios" / "session", bin / ".." / ".." / ".." / "scenarios" / "session"}) {
+    if (std::filesystem::is_regular_file(candidate / "launch.lua", error)) {
+      return std::filesystem::canonical(candidate, error);
+    }
+  }
+  return std::nullopt;
+}
+
+} // namespace
+
 auto make_application(environment env) -> std::expected<cli::application, std::string> {
   auto app    = cli::application("impulsor", "Scripted, timed live chats with coding agents, recorded as evidence");
   auto shared = std::make_shared<environment>(std::move(env));
@@ -964,7 +990,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .help_    = "print the versions this binary was built from",
                .options_ = {{.name_ = "json", .help_ = "print one JSON object, with the capabilities", .flag_ = true}},
                .handler_ =
-                   [](cli::arguments const& args, cli::streams& io) {
+                   [shared](cli::arguments const& args, cli::streams& io) {
                      auto const engine = centurion::engine::version::to_string(centurion::engine::version::current);
                      if (args.flag("json")) {
                        auto value            = glz::generic{};
@@ -972,6 +998,9 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                        value["engine"]       = std::string(engine);
                        value["scenarios"]    = std::string(scenario_engine_version);
                        value["capabilities"] = std::vector<std::string>{capabilities.begin(), capabilities.end()};
+                       if (auto const found = session_scenarios(*shared)) {
+                         value["session_scenarios"] = found->string();
+                       }
                        io.out_ << glz::write_json(value).value_or("{}") << '\n';
                        return 0;
                      }
