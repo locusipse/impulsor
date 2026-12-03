@@ -338,6 +338,14 @@ carry. Not verified yet.
       the first `Stop` may come after it. With `dispatch: true` the wait
       ends at the turn's first `SubagentStart` of a named type, as
       `dispatched`, with the skills loaded before it.
+    - **Agents resumed with `SendMessage`.** A finished agent that the
+      main conversation sends a message to is resumed in the background
+      (Claude Code 2.1.335: the tool result has `success: true` and
+      `resumedAgentId`), and answers through its own `<task-notification>`,
+      as a background agent does. The turn follows it the same way, so
+      the reply is the answer the notification turn gave
+      (conductor-s2-20261203-2, S2, where it used to end at the main
+      session's own `Stop`).
     - **A message typed while Claude works.** By default a send waits for
       an idle chat (R11). That can't time a message to land while a fast
       worker runs: in t071-claude-20261202-7, B1's worker finished in 8 s,

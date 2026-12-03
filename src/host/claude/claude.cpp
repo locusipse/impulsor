@@ -338,10 +338,16 @@ auto parse_transcript_line(std::string_view line_text, std::size_t line) -> std:
       result.skill_base_ = std::string(rest.substr(0, rest.find('\n')));
     }
   }
-  // An Agent the model started in the background: its tool result says so, with the agent's ID.
+  // An Agent the model started in the background: its tool result says so, with the agent's ID. A finished agent
+  // that SendMessage resumed runs in the background the same way and answers through its own notification; its
+  // result names it in `resumedAgentId` (seen live with 2.1.335).
   if (auto const* used = member(root, "toolUseResult"); used != nullptr && used->is_object()) {
     if (boolean_of(*used, "isAsync").value_or(false)) {
       if (auto agent = text_of(*used, "agentId")) {
+        result.async_agents_.push_back(std::move(*agent));
+      }
+    } else if (boolean_of(*used, "success").value_or(false)) {
+      if (auto agent = text_of(*used, "resumedAgentId")) {
         result.async_agents_.push_back(std::move(*agent));
       }
     }

@@ -189,7 +189,8 @@ export struct transcript_record {
   std::vector<std::string>   tool_uses_;     ///< An assistant record's tool names, in order.
   std::optional<std::string> text_{};        ///< The text blocks, joined; for a reply.
   std::optional<std::string> stop_reason_{}; ///< An assistant record's `message.stop_reason`.
-  std::vector<std::string>   async_agents_;  ///< A tool result's agent started in the background (`isAsync`), by ID.
+  std::vector<std::string>   async_agents_;  ///< A tool result's agent started (`isAsync`) or resumed by SendMessage
+                                             ///< (`resumedAgentId`) in the background, by ID.
   std::optional<std::string> skill_base_{};  ///< A skill's load: the directory Claude Code says it read the skill from.
   /// A message someone typed while Claude worked, handed to the running turn: a `queued_command` attachment in
   /// prompt mode (seen in Claude Code 2.1 transcripts). Its text; such a record is never a prompt and opens no turn.
