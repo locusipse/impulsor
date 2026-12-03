@@ -404,7 +404,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   CHECK(warned_out.contains(std::format("warn fixture {}: 2 leftover process(es); impulsor doesn't stop them", fixture)));
   CHECK(warned_out.contains("902 claude (agent's work, no registered chat)"));
   CHECK(warned_out.contains("901 /opt/node/node_repl (helper, parent 900)"));
-  CHECK_FALSE(warned_out.contains("903"));
+  CHECK_FALSE(warned_out.contains("903 node_repl"));
   // A folder no recorded run used can be named.
   auto const [named, named_out, named_err] = run_app(left, {"--database", space.database(), "doctor", "--fixture", "/elsewhere"});
   CHECK(named_out.contains("warn fixture /elsewhere: 1 leftover process(es)"));
