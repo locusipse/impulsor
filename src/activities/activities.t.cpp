@@ -455,6 +455,24 @@ TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[a
   CHECK_FALSE(bench.called("send_keys"));
 }
 
+// Claude Code 2.1.335 asks whether to trust a folder it hasn't been told to trust ("Yes, I trust this folder" /
+// "No, exit"). A launch never accepts it: it stops with blocked and types nothing.
+TEST_CASE("a Claude Code trust dialog at launch stops with blocked and types nothing", "[activities][launch][blocked]") {
+  auto bench                          = stage(at("2026-12-03T10:00:00.000Z"));
+  bench.services.claude_dir_          = bench.folder.root() / "claude";
+  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
+  bench.fake.script_agent("p3", "claude", {backend::agent_status::idle});
+  bench.fake.script_screens("p3", backend::read_source::visible,
+                            {"Accessing workspace:\n/FIXTURE\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n"});
+  auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
+  auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, input)));
+  CHECK(text(result, "outcome") == "blocked");
+  CHECK(text(result, "blocked.signal") == "overlay");
+  CHECK(text(result, "blocked.matched") == "Yes, I trust this folder");
+  CHECK_FALSE(bench.called("send_text"));
+  CHECK_FALSE(bench.called("send_keys"));
+}
+
 TEST_CASE("a chat that isn't ready in time is a driver error", "[activities][launch]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   bench.fake.script_agent("p3", "codex", {backend::agent_status::working});
