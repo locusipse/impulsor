@@ -1257,6 +1257,154 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   CHECK(text(hooked, "reason").contains("can't set hooks"));
 }
 
+namespace {
+
+// An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds (design 3.9).
+struct earlier_chat {
+  std::string workspace;
+  std::string pane;
+};
+
+auto stage_earlier_chat(stage& bench, std::uint32_t pid = 77) -> earlier_chat {
+  bench.services.claude_dir_          = bench.folder.root() / "claude";
+  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
+  bench.services.campaign_            = "c1";
+  std::filesystem::create_directories(bench.services.claude_dir_);
+  auto const made = bench.fake.create_workspace("impulsor-run-0", fixture_dir); // created by run-0
+  REQUIRE(made.has_value());
+  bench.fake.script_agent(made->pane_id_, "claude", {backend::agent_status::idle});
+  bench.fake.script_screens(made->pane_id_, backend::read_source::visible, {"──────\n❯ \n──────\n"});
+  bench.fake.script_processes(
+      backend::processes{.pane_id_    = made->pane_id_,
+                         .shell_pid_  = 100,
+                         .foreground_ = {backend::process{
+                             .pid_ = pid, .name_ = "2.1.335", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
+  append(bench.services.claude_dir_ / "run-0-A.spool.jsonl",
+         spool_line(at("2026-12-01T09:00:00Z"), hook("SessionStart", R"(,"source":"startup","model":"claude-sonnet-5-5")")));
+  bench.services.campaign_runs_ =
+      [](std::string_view campaign) -> std::expected<std::vector<activities::earlier_run>, std::string> {
+    if (campaign != "c1") {
+      return std::vector<activities::earlier_run>{};
+    }
+    return std::vector<activities::earlier_run>{activities::earlier_run{.run_id_ = "run-0", .outcome_ = "completed"}};
+  };
+  bench.services.registered_chats_ =
+      [made](std::string_view run_id) -> std::expected<std::vector<activities::launched_chat>, std::string> {
+    if (run_id != "run-0") {
+      return std::vector<activities::launched_chat>{};
+    }
+    return std::vector<activities::launched_chat>{activities::launched_chat{.run_id_       = "run-0",
+                                                                            .chat_         = "A",
+                                                                            .workspace_id_ = made->workspace_id_,
+                                                                            .pane_id_      = made->pane_id_,
+                                                                            .pid_          = 77,
+                                                                            .thread_id_    = std::string(claude_session),
+                                                                            .launched_at_  = at("2026-12-01T09:00:00Z")}};
+  };
+  bench.services.adopt_pane_ = [&bench](std::string_view workspace, std::string_view pane) {
+    bench.guard.adopt_pane(workspace, pane);
+  };
+  return earlier_chat{.workspace = made->workspace_id_, .pane = made->pane_id_};
+}
+
+auto reuse_input(std::string_view agent = "claude") -> std::string {
+  return std::format(
+      R"json({{"label":"A","cwd":"{}","command":"claude","agent":"{}","reuse":{{"run_id":"run-0","chat":"A"}}}})json",
+      fixture_dir, agent);
+}
+
+} // namespace
+
+TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session (design 3.9)",
+          "[activities][launch][reuse]") {
+  auto       bench          = stage(at("2026-12-01T10:00:00.000Z"));
+  auto const earlier        = stage_earlier_chat(bench);
+  auto       bound          = std::vector<activities::launched_chat>{};
+  bench.services.bind_chat_ = [&bound](activities::launched_chat const& chat) -> std::expected<void, std::string> {
+    bound.push_back(chat);
+    return {};
+  };
+  auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+  INFO(glz::write_json(result).value_or(""));
+  CHECK(text(result, "outcome") == "ok");
+  CHECK(text(result, "reused_from") == "run-0");
+  CHECK(text(result, "pane_id") == earlier.pane);
+  CHECK(text(result, "workspace_id") == earlier.workspace);
+  CHECK(text(result, "host") == "claude");
+  CHECK(text(result, "thread_id") == claude_session);
+  CHECK(text(result, "transcript") == "/FIXTURE/t.jsonl");
+  CHECK(text(result, "spool") == (bench.services.claude_dir_ / "run-0-A.spool.jsonl").string());
+  CHECK(number(result, "pid") == 77);
+  CHECK(flag(result, "precheck.cwd") == true);
+  CHECK(flag(result, "precheck.directory") == true);
+  // Nothing new was opened or started: the chat is the earlier run's.
+  CHECK_FALSE(bench.called("create_tab"));
+  CHECK_FALSE(bench.called("create_workspace impulsor-run-1"));
+  CHECK_FALSE(bench.called(std::format("run {}", earlier.pane)));
+  // The binding is recorded under this run, so its sends, its release and R13 see the chat.
+  REQUIRE(bound.size() == 1);
+  CHECK(bound.front().run_id_ == "run-1");
+  CHECK(bound.front().pane_id_ == earlier.pane);
+  CHECK(bound.front().pid_ == 77);
+  CHECK(bound.front().thread_id_ == std::string(claude_session));
+  // The pane is now this run's to type into, and the guard still refuses the rest of that workspace.
+  CHECK(bench.guard.owns_pane(earlier.pane));
+}
+
+TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded (design 3.9)",
+          "[activities][launch][reuse]") {
+  SECTION("the pane runs another process") {
+    auto bench = stage(at("2026-12-01T10:00:00.000Z"));
+    stage_earlier_chat(bench, 88);
+    auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("pid 88"));
+  }
+  SECTION("the workspace was given to someone else") {
+    auto       bench   = stage(at("2026-12-01T10:00:00.000Z"));
+    auto const earlier = stage_earlier_chat(bench);
+    bench.fake.set_workspace_label(earlier.workspace, "someone-else");
+    auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("impulsor-run-0"));
+    CHECK_FALSE(bench.guard.owns_pane(earlier.pane));
+  }
+  SECTION("the chat isn't registered to that run any more") {
+    auto bench = stage(at("2026-12-01T10:00:00.000Z"));
+    stage_earlier_chat(bench);
+    bench.services.registered_chats_ =
+        [](std::string_view) -> std::expected<std::vector<activities::launched_chat>, std::string> {
+      return std::vector<activities::launched_chat>{};
+    };
+    auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("isn't registered"));
+  }
+  SECTION("the run isn't in this campaign") {
+    auto bench = stage(at("2026-12-01T10:00:00.000Z"));
+    stage_earlier_chat(bench);
+    bench.services.campaign_ = "c2";
+    auto const result        = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("campaign c2"));
+  }
+  SECTION("its spool names no such session") {
+    auto bench = stage(at("2026-12-01T10:00:00.000Z"));
+    stage_earlier_chat(bench);
+    std::filesystem::remove(bench.services.claude_dir_ / "run-0-A.spool.jsonl");
+    auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input())));
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("session"));
+  }
+  SECTION("a Codex chat") {
+    auto bench = stage(at("2026-12-01T10:00:00.000Z"));
+    stage_earlier_chat(bench);
+    auto const result = parsed(bench.drive(*bench.start(activities::kind::launch, reuse_input("codex"))));
+    CHECK(text(result, "outcome") == "driver_error");
+    CHECK(text(result, "reason").contains("Claude Code"));
+  }
+}
+
 TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to a pending permission (R7, R10)",
           "[activities][claude]") {
   auto       bench = stage(at("2026-12-01T10:00:10.000Z"));

@@ -144,6 +144,11 @@ auto owned::adopt(std::string_view workspace_id) -> void {
   _workspaces.emplace(workspace_id);
 }
 
+auto owned::adopt_pane(std::string_view workspace_id, std::string_view pane_id) -> void {
+  static_cast<void>(workspace_id);
+  static_cast<void>(pane_id);
+}
+
 auto owned::close_workspace(std::string_view workspace_id) -> result<void> {
   if (!_workspaces.contains(workspace_id)) {
     return std::unexpected(not_owned("workspace", workspace_id));

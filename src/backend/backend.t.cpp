@@ -85,6 +85,25 @@ TEST_CASE("the guard reads any workspace's label, and closes one only after adop
   CHECK(guard.workspace_label("w9") == std::string{"someone-else"});
 }
 
+TEST_CASE("the guard touches an adopted pane of an earlier run's workspace, and no other pane there", "[backend][owned]") {
+  auto       inner   = backend::fake{};
+  auto const earlier = inner.create_workspace("impulsor-run-1", fixture); // created by an earlier run
+  REQUIRE(earlier.has_value());
+  auto const other = inner.create_tab(earlier->workspace_id_, "B", fixture);
+  REQUIRE(other.has_value());
+  auto guard = backend::owned{inner};
+  CHECK(guard.read(earlier->pane_id_, backend::read_source::visible, std::nullopt).error().kind_ ==
+        backend::error_kind::not_owned);
+  guard.adopt_pane(earlier->workspace_id_, earlier->pane_id_);
+  CHECK(guard.owns_pane(earlier->pane_id_));
+  CHECK(guard.read(earlier->pane_id_, backend::read_source::visible, std::nullopt).has_value());
+  CHECK(guard.send_text(earlier->pane_id_, "hello").has_value());
+  CHECK_FALSE(guard.owns_pane(other->pane_id_));
+  CHECK(guard.send_text(other->pane_id_, "hello").error().kind_ == backend::error_kind::not_owned);
+  // Adopting a pane doesn't hand over its workspace: closing it still needs adopt().
+  CHECK(guard.close_workspace(earlier->workspace_id_).error().kind_ == backend::error_kind::not_owned);
+}
+
 TEST_CASE("a failed create records nothing", "[backend][owned]") {
   auto inner = backend::fake{};
   auto guard = backend::owned{inner};
