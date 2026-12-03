@@ -292,9 +292,10 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
 }
 
 TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (design 3.13)", "[impulsor][campaign]") {
-  auto const space   = workspace{};
-  auto const root    = space.root();
-  auto const fixture = (root / "fixture").string();
+  auto const space = workspace{};
+  auto const root  = space.root();
+  // A path holding a process ID the doctor's checks look for: the checks must match its process lines, not the path.
+  auto const fixture = (root / "fixture-903").string();
   std::filesystem::create_directories(root / "camp");
   std::filesystem::create_directories(root / "snapshot/home");
   space.write("snapshot/home/a.md", "alpha\n");
@@ -350,7 +351,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   REQUIRE(code == 0);
   CHECK(out.contains("== setup\n"));
   CHECK(out.contains("campaign completed: 2 run(s)"));
-  CHECK(std::filesystem::exists(root / "fixture/home/a.md"));
+  CHECK(std::filesystem::exists(std::filesystem::path(fixture) / "home/a.md"));
   auto const during = [&] {
     auto in = std::ifstream(root / "codex.toml");
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -376,7 +377,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }();
   CHECK(after == codex_config);
-  CHECK_FALSE(std::filesystem::exists(root / "fixture"));
+  CHECK_FALSE(std::filesystem::exists(fixture));
   CHECK(std::filesystem::exists(root / "archive/home/a.md"));
   auto tables = store::tables::open(space.database());
   REQUIRE(tables.has_value());
