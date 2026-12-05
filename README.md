@@ -19,7 +19,7 @@ chats were checked live the same day. The terminal backend is herdr today;
 it sits behind a small interface so another can replace it. Start with
 [`docs/`](docs/).
 
-Built on [centurion-engine](https://github.com/rdrsss/centurion-engine)
+Built on [centurion-engine](https://github.com/locumipsum/centurion-engine)
 (C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
 every interaction with an agent is a recorded activity, so any run can be
 graded and replayed from its history.

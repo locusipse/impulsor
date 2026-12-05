@@ -1,6 +1,6 @@
 # The engine dependency
 
-planar-impulsor runs on [centurion-engine](https://github.com/rdrsss/centurion-engine).
+planar-impulsor runs on [centurion-engine](https://github.com/locumipsum/centurion-engine).
 Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in

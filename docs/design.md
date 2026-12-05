@@ -1,7 +1,7 @@
 # Design
 
 Status: draft v1. planar-impulsor is built on
-[centurion-engine](https://github.com/rdrsss/centurion-engine): scenarios are
+[centurion-engine](https://github.com/locumipsum/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine has been
 extracted from Centurion; the gaps this design relied on (G1 to G8) are

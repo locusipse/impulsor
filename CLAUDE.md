@@ -1,7 +1,7 @@
 # planar-impulsor
 
 Scenario tests of the real interactive apps (Codex, Claude Code) through
-[herdr](https://herdr.dev), on [centurion-engine](https://github.com/rdrsss/centurion-engine).
+[herdr](https://herdr.dev), on [centurion-engine](https://github.com/locumipsum/centurion-engine).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
