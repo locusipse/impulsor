@@ -74,7 +74,9 @@ These are the engine's rules, stated for scenario authors:
     background ends only when Claude has answered their notifications;
     `t.reply` is that last answer. `A:turn(s, {follow = false})` ends it
     where it yielded instead, at its own first stop with its agents still
-    running: `t.kind` is `pre-yield` and `t.pending` lists them. T-071's B
+    running: `t.kind` is `pre-yield` and `t.pending` lists them. An agent
+    the turn resumed with `SendMessage` counts as one of its background
+    agents. T-071's B
     on Claude sends its next message there. A session driver doesn't
     always yield with a worker out: one that finishes first is delivered
     mid-turn. `A:turn(s, {dispatch = true})` ends as soon as the turn

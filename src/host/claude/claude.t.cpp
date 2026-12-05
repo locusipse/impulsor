@@ -314,6 +314,38 @@ TEST_CASE("an Agent started in the background is read from its tool result", "[c
   CHECK(waited.async_agents_.empty());
 }
 
+// Campaign conductor-s2-20261203-2: the main session resumed a finished agent with SendMessage; the agent answered
+// through a <task-notification> after the turn's Stop, and the turn ended at that Stop without its answer.
+TEST_CASE("an agent resumed with SendMessage is read from its tool result and its turn waits for it", "[claude][background]") {
+  auto const resumed = record(R"({"type":"user","isSidechain":false,"timestamp":"2026-12-03T10:46:54.424Z",)"
+                              R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]},)"
+                              R"("toolUseResult":{"success":true,"message":"Resuming agent ag-1","resumedAgentId":"ag-1",)"
+                              R"("revivedAgentId":"ag-1"}})");
+  CHECK(resumed.async_agents_ == std::vector<std::string>{"ag-1"});
+  auto const failed = record(R"({"type":"user","isSidechain":false,"message":{"role":"user","content":[)"
+                             R"({"type":"tool_result","tool_use_id":"t2","content":"no"}]},)"
+                             R"("toolUseResult":{"success":false,"resumedAgentId":"ag-2"}})");
+  CHECK(failed.async_agents_.empty());
+
+  auto const transcript = std::vector<claude::transcript_record>{resumed};
+  auto       events     = std::vector<claude::hook_event>{
+      parsed_hook("2026-12-03T10:46:52Z", "UserPromptSubmit", R"(,"prompt":"send the agent: status?")"),
+      parsed_hook("2026-12-03T10:46:55Z", "Stop", R"(,"last_assistant_message":"sent","background_tasks":[])")};
+  auto const submitted = at("2026-12-03T10:46:52Z");
+  auto const waiting   = claude::follow_turn(events, session, submitted, transcript);
+  CHECK_FALSE(waiting.stopped_.has_value());
+  CHECK(waiting.pending_ == std::vector<std::string>{"ag-1"});
+
+  events.push_back(parsed_hook("2026-12-03T10:47:05Z", "UserPromptSubmit",
+                               R"(,"prompt":"<task-notification><task-id>ag-1</task-id></task-notification>")"));
+  events.push_back(
+      parsed_hook("2026-12-03T10:47:07Z", "Stop", R"(,"last_assistant_message":"its answer","background_tasks":[])"));
+  auto const done = claude::follow_turn(events, session, submitted, transcript);
+  REQUIRE(done.stopped_.has_value());
+  CHECK(done.stopped_->last_message_ == "its answer");
+  CHECK(done.continued_by_ == std::vector<std::string>{"ag-1"});
+}
+
 TEST_CASE("a skill's load names the folder it was read from", "[claude][isolation]") {
   auto const loaded = record(R"({"type":"user","isMeta":true,"isSidechain":false,"sourceToolUseID":"t1","message":)"
                              R"({"role":"user","content":[{"type":"text","text":"Base directory for this skill: )"
