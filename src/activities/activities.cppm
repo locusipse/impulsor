@@ -268,7 +268,13 @@ export inline constexpr std::array<std::string_view, 7> overlay_texts{
     "No, and tell Codex what to do differently",
 };
 
-/// Finds an approval overlay text on a screen.
+/// The dialog texts of Claude Code 2.1.335 that wait for a person, exactly: its folder-trust dialog's first option.
+/// A launch never accepts one; it is reported like an approval overlay.
+export inline constexpr std::array<std::string_view, 1> claude_dialog_texts{
+    "Yes, I trust this folder",
+};
+
+/// Finds an approval overlay text, or a Claude Code dialog text, on a screen.
 /// @param screen The visible screen.
 /// @return The first overlay text found, or nothing.
 export auto find_overlay(std::string_view screen) -> std::optional<std::string_view>;

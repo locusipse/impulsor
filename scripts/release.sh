@@ -25,6 +25,9 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME/bin"
 cp build/dist/bin/impulsor "$STAGE/$NAME/bin/impulsor"
 cp LICENSE README.md "$STAGE/$NAME/"
+# The generic session scenarios ship with the binary, for tools that supervise sessions through impulsor.
+mkdir -p "$STAGE/$NAME/scenarios"
+cp -R scenarios/session "$STAGE/$NAME/scenarios/session"
 BIN="$STAGE/$NAME/bin/impulsor"
 
 if [ "$OS" = darwin ]; then

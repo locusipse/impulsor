@@ -1,0 +1,15 @@
+{
+  "campaign": "${SESSION_CAMPAIGN}",
+  "fixture": {
+    "dir": "${SESSION_DIR}",
+    "launch": "${SESSION_LAUNCH}"
+  },
+  "host": {
+    "kind": "claude",
+    "require": { "cli_version": "${SESSION_CLAUDE_VERSION}", "entrypoint": "cli" }
+  },
+  "precheck": {},
+  "isolation": { "opening_context_excludes": [], "scope": "descendants" },
+  "vars": { "label": "S", "request": "", "text": "", "queue": false },
+  "resume": null
+}
