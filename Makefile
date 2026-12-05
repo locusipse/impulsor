@@ -5,11 +5,12 @@ PRESET ?= debug
 BUILD_DIR := build/$(PRESET)
 
 .DEFAULT_GOAL := help
-.PHONY: help configure build test test-all fmt fmt-check cpp-lint doc-lint release clean
+.PHONY: help git-setup configure build test test-all fmt fmt-check cpp-lint doc-lint release clean
 
 help:
 	@printf '%s\n' \
 	  'planar-impulsor developer commands (PRESET=debug|asan|tsan|release, default debug):' \
+	  '  git-setup  Stop Git converting vendor/ line endings in this clone (configure runs it)' \
 	  '  configure  Configure the preset (re-run after changing presets or toolchains)' \
 	  '  build      Build all targets' \
 	  '  test       Build, run unit tests, verify test discovery' \
@@ -21,10 +22,16 @@ help:
 	  '  release    Release archive and checksums for this platform, in dist/' \
 	  '  clean      Remove the preset build directory'
 
-$(BUILD_DIR)/build.ninja:
+# Vendored packages' own .gitattributes can make Git report their files as
+# modified; see vendor/README.md. Idempotent, so every configure runs it.
+git-setup:
+	@scripts/git-vendor-attributes.sh
+
+# Order-only, so the phony git-setup never forces a reconfigure.
+$(BUILD_DIR)/build.ninja: | git-setup
 	cmake --preset $(PRESET)
 
-configure:
+configure: git-setup
 	cmake --preset $(PRESET)
 
 build: $(BUILD_DIR)/build.ninja
