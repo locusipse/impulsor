@@ -200,8 +200,11 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   with.terminal_ = &guard;
   with.sessions_ = &sessions;
   with.timing_   = env.timing_;
+  // The chats' files and the settings backups sit beside the database, as absolute paths: a chat starts in its
+  // fixture, so a path relative to this working directory would name a file it can't find.
+  auto const data_folder = std::filesystem::absolute(database).parent_path();
   // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary (design 3.4).
-  with.claude_dir_ = database.parent_path() / "claude";
+  with.claude_dir_ = data_folder / "claude";
   if (auto const self = env.executable_ ? env.executable_() : std::nullopt) {
     with.claude_hook_command_ = std::format("{} claude-hook", quote_argument(self->string()));
   }
@@ -225,7 +228,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   with.fixture_         = config->fixture_;
   with.codex_config_    = env.codex_config_;
   with.claude_config_   = env.claude_config_;
-  with.backups_         = database.parent_path() / "backups";
+  with.backups_         = data_folder / "backups";
   with.processes_       = env.processes_;
   with.adopt_workspace_ = [&guard](std::string_view workspace) { guard.adopt(workspace); };
   with.campaign_runs_ = [&tables](std::string_view campaign) -> std::expected<std::vector<activities::earlier_run>, std::string> {
@@ -824,12 +827,20 @@ auto production_environment() -> environment {
                               .transform([](std::string const& dir) { return std::filesystem::path(dir); })
                               .value_or(home / ".local" / "share") /
                           "planar-impulsor";
-  auto const database   = variable("IMPULSOR_DATABASE")
-                              .transform([](std::string const& file) { return std::filesystem::path(file); })
-                              .value_or(data_dir / "impulsor.db");
-  auto const bin_dir    = variable("XDG_BIN_HOME")
-                              .transform([](std::string const& dir) { return std::filesystem::path(dir); })
-                              .value_or(home / ".local" / "bin");
+  // $IMPULSOR_DATABASE, else impulsor.db in the data folder once setup has made it; empty means impulsor.db here.
+  auto const database = variable("IMPULSOR_DATABASE")
+                            .transform([](std::string const& file) { return std::filesystem::path(file); })
+                            .or_else([&data_dir]() -> std::optional<std::filesystem::path> {
+                              auto error = std::error_code{};
+                              if (std::filesystem::is_directory(data_dir, error)) {
+                                return data_dir / "impulsor.db";
+                              }
+                              return std::nullopt;
+                            })
+                            .value_or(std::filesystem::path{});
+  auto const bin_dir  = variable("XDG_BIN_HOME")
+                            .transform([](std::string const& dir) { return std::filesystem::path(dir); })
+                            .value_or(home / ".local" / "bin");
   return environment{
       .open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
         auto const path = backend::herdr::default_socket_path();
@@ -939,8 +950,10 @@ auto fill_placeholders(std::string_view text, std::map<std::string, std::string,
 auto make_application(environment env) -> std::expected<cli::application, std::string> {
   auto app    = cli::application("impulsor", "Scripted, timed live chats with coding agents, recorded as evidence");
   auto shared = std::make_shared<environment>(std::move(env));
+  // The default is the environment's database ($IMPULSOR_DATABASE, else impulsor.db in the data folder).
+  auto const default_database = shared->database_.empty() ? std::string{"impulsor.db"} : shared->database_.string();
   if (auto added = app.add_global(
-          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = "impulsor.db"});
+          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = default_database});
       !added) {
     return std::unexpected(added.error());
   }

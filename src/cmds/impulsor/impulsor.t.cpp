@@ -854,3 +854,85 @@ workflow.complete(json.encode({ outcome = "completed" }))
   REQUIRE(ended != lines.end());
   CHECK(field(*ended, "author").get_string() == "host:claude");
 }
+
+namespace {
+
+// Writes a one-turn Claude scenario under @p space and returns a simulated Claude whose pane p2 becomes ready.
+auto claude_hello(workspace const& space) -> std::shared_ptr<simulated_claude> {
+  std::filesystem::create_directories(space.path("claude-e2e"));
+  space.write("claude-e2e/config.json",
+              R"json({"campaign":"c1","fixture":{"dir":"/FIXTURE","launch":"claude"},)json"
+              R"json("host":{"kind":"claude","require":{"cli_version":"2.1.333","entrypoint":"cli"}},)json"
+              R"json("precheck":{},"isolation":{"opening_context_excludes":[],"scope":"descendants"},)json"
+              R"json("vars":{},"resume":null})json");
+  space.write("claude-e2e/hello.lua", R"(local A = chat("A")
+A:launch()
+A:turn(A:send("Hello, Claude.", { step = "A1" }))
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  auto sim = std::make_shared<simulated_claude>();
+  sim->fake().script_agent("p2", "claude", {backend::agent_status::working, backend::agent_status::idle});
+  sim->fake().script_screens("p2", backend::read_source::visible,
+                             {"\u2500\u2500\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\u2500\u2500\n"});
+  sim->fake().script_processes(backend::processes{
+      .pane_id_    = "p2",
+      .shell_pid_  = 100,
+      .foreground_ = {backend::process{.pid_ = 7, .name_ = "claude", .argv_ = {"claude"}, .cwd_ = "/FIXTURE"}}});
+  return sim;
+}
+
+// Runs a body in @p folder as the working directory, and returns to the previous one after it.
+class working_directory {
+  std::filesystem::path _previous = std::filesystem::current_path();
+
+public:
+  explicit working_directory(std::filesystem::path const& folder) {
+    std::filesystem::current_path(folder);
+  }
+  ~working_directory() {
+    auto error = std::error_code{};
+    std::filesystem::current_path(_previous, error);
+  }
+  working_directory(working_directory const&)                    = delete;
+  auto operator=(working_directory const&) -> working_directory& = delete;
+  working_directory(working_directory&&)                         = delete;
+  auto operator=(working_directory&&) -> working_directory&      = delete;
+};
+
+} // namespace
+
+// Campaign conductor-s2-20261203-1: with a relative database, the chat was given a relative --settings path, which
+// Claude Code, started in the fixture, couldn't find ("Settings file not found"), and the launch timed out.
+TEST_CASE("a relative database still gives the Claude chat an absolute settings path", "[impulsor][claude]") {
+  auto const space   = workspace{};
+  auto       sim     = claude_hello(space);
+  auto       env     = space.environment();
+  env.open_terminal_ = [sim]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return sim; };
+  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/impulsor"}; };
+
+  auto const here             = working_directory{space.root()};
+  auto const [code, out, err] = run_app(env, {"--database", "impulsor.db", "run", space.path("claude-e2e/hello.lua")});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  auto const expected = std::format("run p2 claude --settings '{}/", std::filesystem::canonical(space.root()).string());
+  CHECK(std::ranges::any_of(sim->fake().calls(), [&expected](auto const& call) { return call.starts_with(expected); }));
+}
+
+// The environment's database ($IMPULSOR_DATABASE, else impulsor.db in the data folder) is the default when no
+// --database is given; it used to be impulsor.db in the working directory whatever the environment said.
+TEST_CASE("a run with no --database option uses the environment's database", "[impulsor][run]") {
+  auto const space   = workspace{};
+  auto       sim     = claude_hello(space);
+  auto       env     = space.environment();
+  env.open_terminal_ = [sim]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return sim; };
+  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/impulsor"}; };
+  env.database_      = space.root() / "data" / "impulsor.db";
+  std::filesystem::create_directories(space.root() / "data");
+
+  auto const [code, out, err] = run_app(env, {"run", space.path("claude-e2e/hello.lua")});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  CHECK(std::filesystem::exists(env.database_));
+  auto const expected = std::format("run p2 claude --settings '{}/", (space.root() / "data" / "claude").string());
+  CHECK(std::ranges::any_of(sim->fake().calls(), [&expected](auto const& call) { return call.starts_with(expected); }));
+}

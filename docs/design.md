@@ -714,9 +714,13 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   installed.
 - **`impulsor setup`** links `impulsor` into `$XDG_BIN_HOME` or
   `~/.local/bin`, and creates the data folder. It never replaces a file or
-  link it didn't make. The default database is `$IMPULSOR_DATABASE`, or
-  else `impulsor.db` in `$XDG_DATA_HOME/planar-impulsor` or
-  `~/.local/share/planar-impulsor`.
+  link it didn't make. Every command's default database, when no
+  `--database` is given, is `$IMPULSOR_DATABASE`, or else `impulsor.db` in
+  `$XDG_DATA_HOME/planar-impulsor` or `~/.local/share/planar-impulsor` once
+  setup has made that folder, or else `impulsor.db` in the working
+  directory. A run keeps its chats' settings files and spools in `claude/`
+  and the settings backups in `backups/` beside the database, named by
+  absolute paths, since each chat starts in its fixture.
 - **Not done, because each needs the owner:**
   - publishing releases;
   - building Linux and amd64 archives, which need those machines (release
