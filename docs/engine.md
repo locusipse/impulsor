@@ -1,6 +1,6 @@
 # The engine dependency
 
-planar-impulsor runs on [centurion-engine](https://github.com/rdrsss/centurion-engine).
+planar-impulsor runs on [centurion-engine](https://github.com/locumipsum/centurion-engine).
 Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in
@@ -9,6 +9,10 @@ allows only pinned release archives and never submodules. The owner chose it
 on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
+
+**Pinned:** `cbdf7db` (engine ADR-0013), serving the scenarios' surface
+`lua-5.5-v5`. On 2026-12-05 the engine's `master` was 122 commits ahead, at
+ADR-0023 (`lua-5.5-v9`). Bump the pin in its own change.
 
 ## Cloning and updating
 

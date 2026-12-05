@@ -1,11 +1,11 @@
 # Design
 
 Status: draft v1. planar-impulsor is built on
-[centurion-engine](https://github.com/rdrsss/centurion-engine): scenarios are
+[centurion-engine](https://github.com/locumipsum/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
-activity, and the engine's event history is the evidence. The engine is being
-extracted from Centurion; its plan, including the gaps this design depends on
-(G1 to G7), is in `centurion-engine/docs/extraction-plan.md`.
+activity, and the engine's event history is the evidence. The engine has been
+extracted from Centurion; the gaps this design relied on (G1 to G8) are
+recorded in `centurion-engine/docs/extraction-plan.md`.
 
 Sources: the T-071 prototype driver (`herdr_driver.py`), the design
 discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
@@ -35,7 +35,13 @@ Non-goals:
 - General prompt automation or agent workflows (herdr-workflows, prompt
   queues and orchestrators cover that).
 - Judging output quality inside the runner. Graders judge from the evidence.
-- Replacing headless evals where the surface does not matter.
+- Headless evaluation (`codex exec`, `claude -p`) and agent loops you own
+  and run yourself: Centurion covers those
+  ([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+
+Open: Planar's conductor launches real runs through impulsor, which falls
+outside these non-goals. Whether that is in scope is an open question, not a
+decision.
 
 ## 2. How it fits on the engine
 
@@ -78,10 +84,11 @@ The engine's replay rules apply as they are:
   recorded activity results;
 - a run has **one outstanding activity at a time** (G3), so the steps in one
   run are sequential. Chat groups that must proceed concurrently are separate
-  runs.
+  runs. Since engine ADR-0015 (`lua-5.5-v6`) a run can fan out to child
+  runs; scenarios on `lua-5.5-v5` don't.
 
-Scenarios need the safe standard-library subset and JSON from engine gap
-**G1** (a new engine version). They target that version.
+Scenarios use the safe standard-library subset and JSON from engine gap
+**G1**, on `lua-5.5-v5` (engine ADR-0007).
 
 **As built** (`impulsor.scenario`): the library is
 [`lua/impulsor.lua`](../lua/impulsor.lua), compiled into the binary with
@@ -95,7 +102,7 @@ A run needs a larger resource budget than the engine's compiled default of
 16 activity attempts and a 30-minute deadline: T-071's B needs 18 attempts
 before any repeat, and real runs wait on agents for longer. Since engine
 ADR-0012, whoever starts a run can set its budget (`runtime::run_budget`,
-up to 65,536 attempts and 24 hours). `impulsor run` (C5) will set one for
+up to 65,536 attempts and 24 hours). `impulsor run` (C5) sets one for
 each scenario run. A run that exhausts its budget fails with
 `resource_exhausted` or `run_deadline_exceeded`.
 
@@ -115,8 +122,10 @@ Command keys are the scenario's step IDs.
 | `impulsor.capture` | chat | captures the screen and process state (used before a stop) | screen text, status | observation |
 | `impulsor.release` | chat | ends a chat's registration after the session has finished with it (the pane is not closed by default) | released at | not idempotent |
 
-The effect-class names above are descriptive. Map them to Centurion's
-actual classes during implementation.
+The effect-class names above are descriptive. The engine classes
+(`store::activity_effect`, set in `src/activities/support.cpp`): `launch`
+and `fixture` are `at_most_once`, `send` is `reconcilable`, `host_config`
+and `release` are `idempotent`, and the rest are `pure`.
 
 **Safety invariant.** While a run is waiting, it is always waiting on a
 impulsor activity, and every such activity watches its chat (and, for
@@ -129,9 +138,16 @@ screen and status checks it made and what it saw, not only a positive match,
 so the evidence can show that no overlay was present during a wait.
 
 **Crash safety for sends.** The engine records intent before an effect and
-classifies a crash in between as `ambiguous_start` (ADR-0045/0046). The
+classifies a crash in between as `ambiguous_start` (Centurion ADR-0045/0046,
+carried into the engine's effect evidence; intent before dispatch is engine
+ADR-0019). The
 `impulsor.send` reconciler settles that by checking the host log: did a turn
 open after the recorded intent? If so, the send happened.
+
+Open: the engine's `docs/use-cases.md` (S16, gap G9) says a crash after the
+intent parks the activity in `reconciliation_required` and that settling an
+ambiguous effect from outside evidence is missing. Check that against this
+reconciler.
 
 **As built** (`impulsor.activities`, contract version 1): `launch`, `send`,
 `await_turn` and `capture`, plus two that touch nothing outside the engine:
@@ -611,9 +627,8 @@ write the database file can add a note.
 Reads the engine schema and the impulsor tables, never drives a run. It has
 an overview tab of all runs and one tab per run, with a lane per chat, open
 windows with countdowns, repeat counters and notes. It replays finished runs
-from the same data. It ships as `impulsor view`. It can be built in C++ (FTXUI, as Centurion's CLI is) or as a
-separate Rust (ratatui) binary, since its only contract is the schema and
-its version.
+from the same data. It ships as `impulsor view`, in C++ with FTXUI. Its only contract is the
+schema and its version.
 
 **As built** (`impulsor.viewer`, C7). The owner chose FTXUI in C++ (handoff
 open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
@@ -770,15 +785,12 @@ in order and stops at the first run that doesn't complete, leaving its
 chats open; `--from b` starts later, after a fix; `--teardown` runs the
 teardown alone.
 
-A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign
-and needs the same isolation check; whether planar-impulsor drives it is
-open (see [requirements](requirements.md)).
+A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign,
+but planar-impulsor doesn't drive it: headless evaluation belongs to
+Centurion (see [requirements](requirements.md), open question 9).
 
 ## 4. Risks
 
-- **The engine extraction comes first.** planar-impulsor needs engine phases
-  P0 to P4 and gap G1 at least. Activities and host readers can be built and
-  tested against fakes before then.
 - **herdr churn:** pin a minimum version and keep the backend thin.
 - **Host log churn:** pin reader versions and keep contract tests on
   recorded files.
