@@ -982,3 +982,57 @@ workflow.complete(json.encode({ outcome = "completed" }))
   REQUIRE(chats->size() == 1);
   CHECK(chats->front().pane_id_ == "p2");
 }
+
+// A tool that drives sessions through impulsor checks the build before it relies on it: a version that changes with
+// releases, and the capabilities it needs by name.
+TEST_CASE("impulsor version --json gives the version and the capabilities a supervising tool checks", "[impulsor][version]") {
+  auto const [code, out, err] = run_app(app::environment{}, {"version", "--json"});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  auto const value = json_lines(out);
+  REQUIRE(value.size() == 1);
+  CHECK(field(value.front(), "impulsor").get_string() == app::version());
+  CHECK(field(value.front(), "scenarios").get_string() == app::scenario_engine_version);
+  auto names = std::vector<std::string>{};
+  for (auto const& name : field(value.front(), "capabilities").get_array()) {
+    names.push_back(name.get_string());
+  }
+  CHECK(names == std::vector<std::string>{"chats-outlive-runs", "reuse-chat", "capture-input-ready", "session-scenarios",
+                                          "claude-trust-dialog"});
+  CHECK(app::version() != std::string_view{"0.1.0"}); // these capabilities came after 0.1.0
+
+  auto const [plain, plain_out, plain_err] = run_app(app::environment{}, {"version"});
+  CHECK(plain == 0);
+  CHECK(plain_out.contains(
+      "\ncapabilities chats-outlive-runs reuse-chat capture-input-ready session-scenarios claude-trust-dialog\n"));
+}
+
+// A supervising tool runs the session scenarios from the installed build, so the build says where they are: beside
+// the binary in a release archive (bin/../scenarios/session), or in the checkout a build tree belongs to
+// (build/<preset>/bin/../../../scenarios/session).
+TEST_CASE("impulsor version --json says where the session scenarios of this build are", "[impulsor][version]") {
+  auto const space = workspace{};
+  auto const place = [&](std::string_view binary, std::string_view scenarios) {
+    auto const exe = std::filesystem::path(space.path(binary));
+    std::filesystem::create_directories(exe.parent_path());
+    std::ofstream(exe) << "binary";
+    if (!scenarios.empty()) {
+      std::filesystem::create_directories(space.path(scenarios));
+      std::ofstream(std::filesystem::path(space.path(scenarios)) / "launch.lua") << "-- launch";
+    }
+    auto env                    = space.environment();
+    env.executable_             = [exe] { return std::optional{exe}; };
+    auto const [code, out, err] = run_app(env, {"version", "--json"});
+    INFO(out << err);
+    REQUIRE(code == 0);
+    auto const value = json_lines(out);
+    REQUIRE(value.size() == 1);
+    auto const& object = value.front().get_object();
+    return object.contains("session_scenarios") ? object.at("session_scenarios").get_string() : std::string{"<absent>"};
+  };
+  CHECK(place("archive/bin/impulsor", "archive/scenarios/session") ==
+        std::filesystem::canonical(space.path("archive/scenarios/session")).string());
+  CHECK(place("checkout/build/debug/bin/impulsor", "checkout/scenarios/session") ==
+        std::filesystem::canonical(space.path("checkout/scenarios/session")).string());
+  CHECK(place("bare/bin/impulsor", "") == "<absent>");
+}
