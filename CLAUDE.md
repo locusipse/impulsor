@@ -1,17 +1,21 @@
 # planar-impulsor
 
-Scripted live chats with coding agents (the Codex TUI first) through
+Scenario tests of the real interactive apps (Codex, Claude Code) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/rdrsss/centurion-engine).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
+
+Scope: interactive apps only. Loops you own and run yourself, and headless
+evaluation, belong to Centurion
+([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
 
 ## Context routing table
 
 | If the work is about… | Read first |
 |---|---|
-| What we're building and in what order (workstreams, safety rules, open decisions) | [docs/handoff.md](docs/handoff.md) |
+| History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
 | Components, host readers, outcomes, evidence | [docs/design.md](docs/design.md) |
-| Requirements R1–R21 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
+| Requirements R1–R24 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [design 3.12](docs/design.md#312-packaging) |

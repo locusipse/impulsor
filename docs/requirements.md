@@ -237,13 +237,14 @@ report's section 8 lists the files per requirement.
    is its replay log useful as evidence?
 6. Should "expectation failed" be its own outcome, separate from
    `needs_session`?
-7. The engine gaps this design depends on (G1 to G7 in
-   `centurion-engine/docs/extraction-plan.md`), above all G1: the safe
-   standard-library subset and `json` in the sandbox.
+7. Settled: the engine gaps this design depended on (G1 to G7 in
+   `centurion-engine/docs/extraction-plan.md`) are closed or worked around;
+   G1 and G8 shipped on `lua-5.5-v5` (engine ADR-0007, ADR-0008).
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
-9. Should the headless sibling (K7, `codex exec`) be driven by
-   planar-impulsor or stay outside it? (Campaign setup and teardown are
-   settled: ordinary scenarios, see design 3.13.)
+9. Settled: the headless sibling (K7, `codex exec`) stays outside
+   planar-impulsor; headless evaluation belongs to Centurion
+   ([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+   Campaign setup and teardown are ordinary scenarios (design 3.13).
 
 Settled: scenarios get real regular expressions through engine gap G8
 (RE2 host functions on the next engine version). Until then, frontier

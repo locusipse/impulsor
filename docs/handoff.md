@@ -1,5 +1,8 @@
 # Handoff: planar-impulsor and centurion-engine
 
+> **Historical (2026-11-30).** Current state: [README](../README.md),
+> [design](design.md).
+
 This brief is for a Claude Code instance on the owner's machine. It carries
 everything decided in a long design session, so you can start without that
 conversation. It covers three repositories and four workstreams. Read all of
