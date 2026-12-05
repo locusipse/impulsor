@@ -19,10 +19,14 @@ chats were checked live the same day. The terminal backend is herdr today;
 it sits behind a small interface so another can replace it. Start with
 [`docs/`](docs/).
 
-Built on [centurion-engine](https://github.com/rdrsss/centurion-engine)
+Built on [centurion-engine](https://github.com/locumipsum/centurion-engine)
 (C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
 every interaction with an agent is a recorded activity, so any run can be
 graded and replayed from its history.
+
+**Scope:** interactive apps only. Loops you own and run yourself, and
+headless evaluation (`codex exec`, `claude -p`), belong to Centurion
+([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
 
 ## Why
 
@@ -95,7 +99,7 @@ sandboxed in this mode. Two live runs with prompts on stopped at the first
 shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 `echo "rc=$?"`) even inside the sandbox and with an allowlist.
 
-## Planned features
+## Features
 
 - **Lua scenarios** declare steps, time windows, repeats, expectations and stops.
 - **Host readers** turn Codex rollout logs and Claude Code hooks and
@@ -112,7 +116,7 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 
 ## Documents
 
-- [`docs/handoff.md`](docs/handoff.md): the full brief for building this and the engine
+- [`docs/handoff.md`](docs/handoff.md): the original build brief (historical)
 - [`docs/design.md`](docs/design.md): architecture and components
 - [`docs/scenario-api.md`](docs/scenario-api.md): the Lua scenario API
 - [`docs/requirements.md`](docs/requirements.md): requirements and acceptance tests
@@ -120,7 +124,7 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 - [`docs/engine.md`](docs/engine.md): the engine submodule; clone with `--recurse-submodules`
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 - [`scenarios/claude-probe/`](scenarios/claude-probe/): a live check of the Claude Code host
-- [`scenarios/t071-claude/`](scenarios/t071-claude/): T-071's chat A on Claude Code, under Planar's session driver
+- [`scenarios/t071-claude/`](scenarios/t071-claude/): T-071 on Claude Code, under Planar's session driver
 
 ## Name
 
