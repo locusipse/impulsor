@@ -130,6 +130,10 @@ public:
     if (type == "impulsor.await_quiet@1") {
       return ok(R"({"outcome":"ok"})");
     }
+    if (type == "impulsor.capture@1") {
+      return ok(
+          R"({"outcome":"ok","status":"blocked","input_ready":false,"blocked":{"signal":"status","screen":"Do you want to proceed?"}})");
+    }
     if (type == "impulsor.fixture@1" || type == "impulsor.host_config@1" || type == "impulsor.release@1") {
       return ok(R"({"outcome":"ok"})");
     }
@@ -252,7 +256,7 @@ auto run_scenario(world& answers, std::string_view name, std::string const& sour
                 .has_value());
     REQUIRE(registry->authorize(type, std::move(needs)).has_value());
   }
-  for (auto const* extra : {"precondition", "await_quiet", "fixture", "host_config", "release"}) {
+  for (auto const* extra : {"precondition", "await_quiet", "fixture", "host_config", "release", "capture"}) {
     auto contract = extra_descriptor(extra);
     auto type     = contract.qualified_name();
     REQUIRE(registry
@@ -582,6 +586,24 @@ workflow.complete(json.encode({ outcome = "completed" }))
   CHECK(text(*member(send, "claude"), "transcript") == "/HOME/t.jsonl");
   CHECK(member(answers.input("A1.turn"), "isolation") != nullptr);
   CHECK(text(*member(answers.input("A1.quiet"), "claude"), "spool") == "/DATA/A.spool.jsonl");
+}
+
+TEST_CASE("capture reads the chat pane once and a showing prompt is an observation not a stop", "[scenario][claude]") {
+  auto answers         = world{};
+  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  auto const source    = std::string{R"(local A = chat("A")
+A:launch()
+local first = A:capture()
+local again = A:capture({ step = "A.capture2", lines = 50 })
+decide("asked", present(first.blocked) and first.input_ready == false, { signal = first.blocked.signal })
+workflow.complete(json.encode({ outcome = "completed" }))
+)"};
+  auto const run       = run_scenario(answers, "claude/capture", scenario::compose("claude/capture", source), t071_config());
+  INFO(run.error_json_.value_or(""));
+  CHECK(completed(run));
+  CHECK(text(answers.input("A.capture"), "pane_id") == text(answers.input("A.capture2"), "pane_id"));
+  CHECK(number(answers.input("A.capture2"), "lines") == 50);
+  CHECK(member(answers.input("A.capture"), "lines") == nullptr);
 }
 
 TEST_CASE("a queued Claude send says how it was delivered, and one handed to a running turn has no turn to wait for",

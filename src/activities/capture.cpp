@@ -11,6 +11,7 @@ module impulsor.activities;
 
 import :support;
 import impulsor.backend;
+import impulsor.host.claude;
 import std;
 
 /// @cond internal
@@ -40,6 +41,8 @@ struct capture_result {
   std::optional<std::string>   recent_;
   std::optional<std::uint32_t> shell_pid_;
   std::vector<process_entry>   foreground_;
+  std::optional<bool>          input_ready_; ///< Claude: its input box shows under a rule, so it waits for a message.
+  std::optional<blocked_info>  blocked_;     ///< A prompt showing, as a send would see it; reported, never answered.
 };
 
 } // namespace impulsor::activities
@@ -76,19 +79,21 @@ public:
       return step{.done_ = succeed(write_result(result)), .wait_ = {}};
     };
 
-    auto const state = terminal.agent(_input.pane_id_);
-    if (!state) {
-      return failed(std::format("cannot read the agent status: {}", describe(state.error())));
+    // One watcher check reads the status and the visible screen, and finds a showing prompt as a send would (R7).
+    auto       watch = watcher(terminal, _input.pane_id_);
+    auto const found = watch.check();
+    if (found.error_) {
+      return failed(std::format("cannot read the chat: {}", describe(*found.error_)));
     }
-    result.agent_  = state->agent_;
-    result.status_ = std::string(backend::to_string(state->status_));
-
-    auto const visible = terminal.read(_input.pane_id_, backend::read_source::visible, std::nullopt);
-    if (!visible) {
-      return failed(std::format("cannot read the screen: {}", describe(visible.error())));
+    result.agent_         = found.state_->agent_;
+    result.status_        = std::string(backend::to_string(found.state_->status_));
+    auto const& screen    = watch.last_screen().value_or("");
+    result.screen_        = screen;
+    result.screen_sha256_ = sha256(screen);
+    result.blocked_       = found.blocked_;
+    if (found.state_->agent_ == "claude") {
+      result.input_ready_ = !found.blocked_ && host::claude::input_box_showing(screen);
     }
-    result.screen_        = visible->text_;
-    result.screen_sha256_ = sha256(visible->text_);
 
     if (_input.lines_) {
       auto const recent = terminal.read(_input.pane_id_, backend::read_source::recent, _input.lines_);

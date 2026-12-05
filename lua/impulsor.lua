@@ -383,6 +383,21 @@ function chat_methods:quiesce(opts)
   return checked(opts.step, call(opts.step, "await_quiet", input))
 end
 
+-- Reads the chat once, as step `opts.step` (default `<label>.capture`): its status, its visible screen, and for a
+-- Claude Code chat `input_ready`, whether it waits at its input box. `blocked` describes a prompt or question showing,
+-- as a send would find it; it is reported, never answered, and it doesn't stop the run: the caller decides.
+-- `opts.lines` also reads that many lines of scrollback into `recent`.
+function chat_methods:capture(opts)
+  self:require_launched("capture")
+  opts = opts or {}
+  local key = opts.step or (self.label .. ".capture")
+  local input = { pane_id = self.pane }
+  if opts.lines then
+    input.lines = opts.lines
+  end
+  return checked(key, call(key, "capture", input))
+end
+
 -- Sends `text` at `opts.at`, then again `opts.every` (5 min) after each send while the turn ends `still-running`,
 -- at most `opts.max` (4) extra times. Returns the last turn; still running after the last repeat stops the run.
 local function continue_while_running(c, text, opts)

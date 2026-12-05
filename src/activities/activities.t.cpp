@@ -355,6 +355,35 @@ TEST_CASE("capture reads the screen, status and processes of an owned pane, and 
   CHECK(text(refused, "reason").contains("not_owned"));
 }
 
+// A supervisor reads a chat's screen between its own turns: whether the chat waits at its input box, and whether a
+// prompt is showing, which it reports and never answers.
+TEST_CASE("capture says whether a Claude chat waits at its input box, and reports a showing prompt without answering",
+          "[activities][capture]") {
+  auto bench = stage(at("2026-12-03T10:00:00.000Z"));
+  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  bench.fake.script_screens(bench.pane, backend::read_source::visible, {"──────\n❯ \n──────\n"});
+  bench.fake.script_processes(backend::processes{.pane_id_ = bench.pane, .shell_pid_ = 100, .foreground_ = {}});
+  auto const idle =
+      parsed(bench.drive(*bench.start(activities::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane))));
+  CHECK(text(idle, "outcome") == "ok");
+  CHECK(flag(idle, "input_ready") == true);
+  CHECK(member(idle, "blocked") == nullptr);
+
+  auto other = stage(at("2026-12-03T10:00:00.000Z"));
+  other.fake.script_processes(backend::processes{.pane_id_ = other.pane, .shell_pid_ = 100, .foreground_ = {}});
+  other.fake.script_agent(other.pane, "claude", {backend::agent_status::blocked});
+  other.fake.script_screens(other.pane, backend::read_source::visible,
+                            {"Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"});
+  auto const asked =
+      parsed(other.drive(*other.start(activities::kind::capture, std::format(R"({{"pane_id":"{}"}})", other.pane))));
+  CHECK(text(asked, "outcome") == "ok"); // an observation, not a stop: the caller decides
+  CHECK(flag(asked, "input_ready") == false);
+  CHECK(text(asked, "blocked.signal") == "status");
+  CHECK(text(asked, "blocked.screen").contains("Do you want to proceed?"));
+  CHECK_FALSE(other.called("send_text"));
+  CHECK_FALSE(other.called("send_keys"));
+}
+
 // ---- impulsor.launch -----------------------------------------------------------------------------------------------
 
 namespace {
