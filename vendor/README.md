@@ -29,12 +29,11 @@ endings on `git add`; stage those files' exact bytes with
 
 zstd's `.gitattributes` forces `eol=crlf` on its Visual Studio files, so
 `git status` lists those files as modified although the committed bytes are
-the archive's. A root `.gitattributes` can't override a nested one; in each
-clone, run once:
-
-```sh
-echo 'vendor/** -text' >> .git/info/attributes && git update-index --really-refresh
-```
+the archive's. A root `.gitattributes` can't override a nested one, so the
+rule `vendor/** -text` goes in each clone's `.git/info/attributes`.
+`make configure`, and any target that configures first, adds it through
+[scripts/git-vendor-attributes.sh](../scripts/git-vendor-attributes.sh); run
+`make git-setup` to add it without configuring.
 
 ## Recorded modifications
 
