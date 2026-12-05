@@ -251,6 +251,13 @@ public:
   /// @param workspace_id The workspace.
   auto adopt(std::string_view workspace_id) -> void;
 
+  /// Takes over one pane of a workspace an earlier run of the campaign created, after the workspace's label and the
+  /// pane's chat were checked against the run's records (design 3.9): the pane can then be read, typed into and
+  /// watched, as if this object had opened it. Nothing else in that workspace can be touched until it is adopted.
+  /// @param workspace_id The workspace.
+  /// @param pane_id The pane.
+  auto adopt_pane(std::string_view workspace_id, std::string_view pane_id) -> void;
+
   auto ping() -> result<server_info> override;
   auto create_workspace(std::string_view label, std::filesystem::path const& cwd) -> result<workspace> override;
   auto create_tab(std::string_view workspace_id, std::string_view label, std::filesystem::path const& cwd)

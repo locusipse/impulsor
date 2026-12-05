@@ -184,6 +184,8 @@ export struct services {
   std::function<std::expected<std::vector<launched_chat>, std::string>(std::string_view run_id)> registered_chats_{};
   /// Lets the ownership guard close a workspace an earlier run created, once its label was checked.
   std::function<void(std::string_view workspace_id)> adopt_workspace_{};
+  /// Lets the ownership guard touch one pane of an earlier run's workspace, once its chat was checked (design 3.9).
+  std::function<void(std::string_view workspace_id, std::string_view pane_id)> adopt_pane_{};
   /// Releases a campaign: its chats and its fixture lock.
   std::function<std::expected<std::size_t, std::string>(std::string_view campaign)> release_campaign_{};
 };

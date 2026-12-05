@@ -724,14 +724,25 @@ TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits f
   CHECK(answers.keys().back() == "CD.quiet");
 }
 
-TEST_CASE("a resume isn't supported yet and stops before launching", "[scenario][t071]") {
-  auto answers       = world{};
-  auto input         = t071_config();
-  input              = replace_all(input, R"("resume":null)", R"("resume":{"from":"B5","bindings_of":"run-0"})");
-  auto const source  = scenario::compose("t071/b", read_text(scenarios / "t071" / "b.lua"));
-  auto const failure = stopped(run_scenario(answers, "t071/b", source, input));
-  CHECK(text(failure, "outcome") == "driver_error");
-  CHECK(answers.keys() == std::vector<std::string>{"pre.t071/probe", "pre.t071/a", "stop"});
+TEST_CASE("a resume reuses the earlier run's chat instead of launching one (design 3.9)", "[scenario][t071]") {
+  auto answers      = world{};
+  auto input        = t071_config();
+  input             = replace_all(input, R"("resume":null)", R"("resume":{"from":"B5","bindings_of":"run-0"})");
+  auto const source = scenario::compose("t071/b", read_text(scenarios / "t071" / "b.lua"));
+  run_scenario(answers, "t071/b", source, input);
+  auto const keys = answers.keys();
+  REQUIRE(keys.size() >= 3);
+  CHECK(keys[2] == "B.launch");
+  auto const launch = answers.input("B.launch");
+  REQUIRE(member(launch, "reuse") != nullptr);
+  CHECK(text(*member(launch, "reuse"), "run_id") == "run-0");
+  CHECK(text(*member(launch, "reuse"), "chat") == "B");
+
+  // Without bindings_of there is no chat to reuse: it stops before launching.
+  auto bare = world{};
+  input     = replace_all(t071_config(), R"("resume":null)", R"("resume":{"from":"B5"})");
+  CHECK(text(stopped(run_scenario(bare, "t071/b", source, input)), "outcome") == "driver_error");
+  CHECK(bare.keys() == std::vector<std::string>{"pre.t071/probe", "pre.t071/a", "stop"});
 }
 
 // ---- The Claude probe ---------------------------------------------------------------------------------------------

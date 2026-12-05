@@ -20,6 +20,12 @@ import std;
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
 namespace impulsor::activities {
 
+/// An earlier run's chat to reuse instead of launching one (design 3.9).
+struct reuse_ref {
+  std::string run_id_; ///< The run that launched it, in this campaign.
+  std::string chat_;   ///< Its label in that run.
+};
+
 struct launch_input {
   std::string                 label_;
   std::string                 cwd_;
@@ -33,6 +39,7 @@ struct launch_input {
   bool                        no_children_{};     ///< The agent has no child processes once it is ready.
   std::vector<std::string>    plugins_disabled_;  ///< R21: Codex plugins its settings must have switched off.
   std::optional<glz::generic> settings_{};        ///< Claude: more settings for the chat's own file, beside the hooks.
+  std::optional<reuse_ref>    reuse_{};           ///< Reuse an earlier run's chat after checking it (design 3.9).
 };
 
 struct seen_process {
@@ -90,10 +97,13 @@ struct launch_result {
   std::optional<blocked_info>   blocked_;
   std::optional<watch_record>   watch_;
   std::optional<std::string>    capture_;
+  std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused (design 3.9).
 };
 
 } // namespace impulsor::activities
 
+template <>
+struct glz::meta<impulsor::activities::reuse_ref> : impulsor::activities::underscore_keys<impulsor::activities::reuse_ref> {};
 template <>
 struct glz::meta<impulsor::activities::launch_input> : impulsor::activities::underscore_keys<impulsor::activities::launch_input> {
 };
@@ -315,7 +325,120 @@ class launch_operation final : public operation {
     return std::nullopt;
   }
 
+  // Design 3.9: binds an earlier run's chat, still open, to this run after checking it is the chat recorded: the run
+  // is in this campaign, the chat is still registered to it, its workspace still carries that run's label, its pane
+  // runs exactly one agent with the recorded pid in the directory asked for, and its spool's SessionStart names the
+  // recorded session. Anything else stops with needs_session; nothing is opened, started or typed.
+  auto reuse() -> step {
+    auto const& from     = *_input.reuse_;
+    auto&       terminal = *_services->terminal_;
+    auto        server   = terminal.ping();
+    if (!server) {
+      return finish(outcome::driver_error, std::format("the backend didn't answer: {}", describe(server.error())));
+    }
+    _result.backend_ =
+        backend_record{.name_ = _services->backend_name_, .version_ = server->version_, .protocol_ = server->protocol_};
+    _result.reused_from_ = from.run_id_;
+    if (!claude()) {
+      return finish(outcome::driver_error, std::format("chat {}: reuse is built for Claude Code chats only", _input.label_));
+    }
+    _result.host_ = "claude";
+    if (!_services->campaign_runs_ || !_services->registered_chats_ || !_services->adopt_pane_ ||
+        _services->claude_dir_.empty()) {
+      return finish(outcome::driver_error, "this process can't read the campaign's runs and chats to reuse one");
+    }
+    auto const runs = _services->campaign_runs_(_services->campaign_);
+    if (!runs) {
+      return finish(outcome::driver_error, std::format("cannot read the campaign's runs: {}", runs.error()));
+    }
+    if (std::ranges::none_of(*runs, [&](earlier_run const& run) { return run.run_id_ == from.run_id_; })) {
+      return finish(outcome::needs_session,
+                    std::format("chat {}: run {} isn't in campaign {}", _input.label_, from.run_id_, _services->campaign_));
+    }
+    auto const chats = _services->registered_chats_(from.run_id_);
+    if (!chats) {
+      return finish(outcome::driver_error, std::format("cannot read run {}'s chats: {}", from.run_id_, chats.error()));
+    }
+    auto const recorded = std::ranges::find_if(*chats, [&](launched_chat const& chat) { return chat.chat_ == from.chat_; });
+    if (recorded == chats->end() || !recorded->pid_ || !recorded->thread_id_) {
+      return finish(outcome::needs_session, std::format("chat {}: chat {} of run {} isn't registered (released, or never bound)",
+                                                        _input.label_, from.chat_, from.run_id_));
+    }
+    // herdr reuses IDs: the workspace must still be that run's before anything in it is touched.
+    auto const expected = std::format("impulsor-{}", from.run_id_);
+    auto const label    = terminal.workspace_label(recorded->workspace_id_);
+    if (!label || *label != expected) {
+      return finish(outcome::needs_session,
+                    std::format("chat {}: workspace {} is no longer {}", _input.label_, recorded->workspace_id_, expected));
+    }
+    _services->adopt_pane_(recorded->workspace_id_, recorded->pane_id_);
+    _result.workspace_id_ = recorded->workspace_id_;
+    _result.pane_id_      = recorded->pane_id_;
+    _watcher.emplace(terminal, recorded->pane_id_);
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    auto const info = terminal.process_info(recorded->pane_id_);
+    if (!info) {
+      return finish(outcome::needs_session,
+                    std::format("chat {}: cannot read pane {}: {}", _input.label_, recorded->pane_id_, describe(info.error())));
+    }
+    auto const is_agent = [&](backend::process const& entry) {
+      return entry.name_ == _input.agent_ ||
+             (!entry.argv_.empty() && std::filesystem::path(entry.argv_.front()).filename() == _input.agent_);
+    };
+    auto       agents              = info->foreground_ | std::views::filter(is_agent);
+    auto const count               = std::ranges::distance(agents);
+    _result.precheck_.one_process_ = count == 1;
+    if (count != 1) {
+      return finish(outcome::needs_session, std::format("chat {}: pane {} runs {} {} process(es), not one", _input.label_,
+                                                        recorded->pane_id_, count, _input.agent_));
+    }
+    auto const& agent    = *agents.begin();
+    _result.pid_         = agent.pid_;
+    _result.argv_        = agent.argv_;
+    _result.process_cwd_ = agent.cwd_;
+    if (static_cast<std::int64_t>(agent.pid_) != *recorded->pid_) {
+      return finish(outcome::needs_session, std::format("chat {}: pane {} runs pid {}, not the recorded pid {}", _input.label_,
+                                                        recorded->pane_id_, agent.pid_, *recorded->pid_));
+    }
+    _result.precheck_.cwd_ = agent.cwd_.has_value() && std::filesystem::path(*agent.cwd_).lexically_normal() ==
+                                                           std::filesystem::path(_input.cwd_).lexically_normal();
+    // The session, from the chat's own spool: its latest SessionStart for the recorded session (a resume or a
+    // compaction starts the same session again).
+    auto const spool = _services->claude_dir_ / std::format("{}-{}.spool.jsonl", from.run_id_, from.chat_);
+    _spool.emplace(spool);
+    _spool->poll();
+    auto const* started = static_cast<host::claude::hook_event const*>(nullptr);
+    for (auto const& event : _spool->events()) {
+      if (event.event_ == "SessionStart" && event.session_id_ == *recorded->thread_id_) {
+        started = &event;
+      }
+    }
+    if (started == nullptr) {
+      return finish(outcome::needs_session, std::format("chat {}: {} has no SessionStart for session {}", _input.label_,
+                                                        spool.string(), *recorded->thread_id_));
+    }
+    _result.spool_                 = spool.string();
+    _result.thread_id_             = started->session_id_;
+    _result.transcript_            = started->transcript_path_;
+    _result.model_                 = started->model_;
+    _result.precheck_.directory_   = started->cwd_ && std::filesystem::path(*started->cwd_).lexically_normal() ==
+                                                          std::filesystem::path(_input.cwd_).lexically_normal();
+    _result.precheck_.server_      = true;
+    _result.precheck_.permissions_ = true;
+    _result.precheck_.thread_time_ = true; // bound at its own launch; the recorded session stands in for the time check
+    _launched_at                   = recorded->launched_at_;
+    _ready_at                      = now();
+    _result.launched_at_ms_        = epoch_ms(recorded->launched_at_);
+    _result.ready_at_ms_           = epoch_ms(_ready_at);
+    return bind();
+  }
+
   auto open() -> step {
+    if (_input.reuse_) {
+      return reuse();
+    }
     auto& terminal = *_services->terminal_;
     auto  server   = terminal.ping();
     if (!server) {

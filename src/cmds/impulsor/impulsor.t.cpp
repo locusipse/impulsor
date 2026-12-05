@@ -936,3 +936,49 @@ TEST_CASE("a run with no --database option uses the environment's database", "[i
   auto const expected = std::format("run p2 claude --settings '{}/", (space.root() / "data" / "claude").string());
   CHECK(std::ranges::any_of(sim->fake().calls(), [&expected](auto const& call) { return call.starts_with(expected); }));
 }
+
+// Design 3.9: a later run reuses the chat an earlier run of the campaign left open, after checking it, and types
+// into it without launching anything.
+TEST_CASE("a later run sends to the Claude chat an earlier run of the campaign left open", "[impulsor][claude][reuse]") {
+  auto const space   = workspace{};
+  auto       sim     = claude_hello(space);
+  auto       env     = space.environment();
+  env.open_terminal_ = [sim]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return sim; };
+  env.executable_    = [] { return std::optional<std::filesystem::path>{"/opt/bin/impulsor"}; };
+
+  auto const [first, first_out, first_err] =
+      run_app(env, {"--database", space.database(), "run", space.path("claude-e2e/hello.lua")});
+  INFO(first_out << first_err);
+  REQUIRE(first == 0);
+  auto const earlier = run_id_of(first_out);
+  auto const runs    = sim->fake().calls();
+  auto const started = std::ranges::count_if(runs, [](auto const& call) { return call.starts_with("run p2 claude"); });
+
+  space.write("claude-e2e/again.lua", R"(local A = chat("A")
+A:launch()
+A:turn(A:send("Again.", { step = "A2" }))
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  space.write("claude-e2e/resume.json",
+              std::format(R"json({{"campaign":"c1","fixture":{{"dir":"/FIXTURE","launch":"claude"}},)json"
+                          R"json("host":{{"kind":"claude","require":{{"cli_version":"2.1.333","entrypoint":"cli"}}}},)json"
+                          R"json("precheck":{{}},"isolation":{{"opening_context_excludes":[],"scope":"descendants"}},)json"
+                          R"json("vars":{{}},"resume":{{"bindings_of":"{}"}}}})json",
+                          earlier));
+  auto const [code, out, err] = run_app(env, {"--database", space.database(), "run", space.path("claude-e2e/again.lua"),
+                                              "--config", space.path("claude-e2e/resume.json")});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  auto const calls = sim->fake().calls();
+  // No second launch, no new tab: the prompt went to the earlier run's pane.
+  CHECK(std::ranges::count_if(calls, [](auto const& call) { return call.starts_with("run p2 claude"); }) == started);
+  CHECK(std::ranges::none_of(calls,
+                             [&](auto const& call) { return call.starts_with("create_workspace impulsor-" + run_id_of(out)); }));
+  CHECK(std::ranges::any_of(calls, [](auto const& call) { return call.starts_with("prompt p2 Again."); }));
+  auto tables = store::tables::open(space.database());
+  REQUIRE(tables.has_value());
+  auto const chats = tables->chats(run_id_of(out));
+  REQUIRE(chats.has_value());
+  REQUIRE(chats->size() == 1);
+  CHECK(chats->front().pane_id_ == "p2");
+}
