@@ -1,7 +1,7 @@
 # Design
 
 Status: draft v1. impulsor is built on
-[centurion-engine](https://github.com/locumipsum/centurion-engine): scenarios are
+[centurion-engine](https://github.com/locusipse/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine has been
 extracted from Centurion; the gaps this design relied on (G1 to G8) are
@@ -37,7 +37,7 @@ Non-goals:
 - Judging output quality inside the runner. Graders judge from the evidence.
 - Headless evaluation (`codex exec`, `claude -p`) and agent loops you own
   and run yourself: Centurion covers those
-  ([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+  ([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
 
 Open: Planar's conductor launches real runs through impulsor, which falls
 outside these non-goals. Whether that is in scope is an open question, not a

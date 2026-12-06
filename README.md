@@ -19,14 +19,14 @@ chats were checked live the same day. The terminal backend is herdr today;
 it sits behind a small interface so another can replace it. Start with
 [`docs/`](docs/).
 
-Built on [centurion-engine](https://github.com/locumipsum/centurion-engine)
+Built on [centurion-engine](https://github.com/locusipse/centurion-engine)
 (C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
 every interaction with an agent is a recorded activity, so any run can be
 graded and replayed from its history.
 
 **Scope:** interactive apps only. Loops you own and run yourself, and
 headless evaluation (`codex exec`, `claude -p`), belong to Centurion
-([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
 
 ## Why
 

@@ -1,6 +1,6 @@
 # The engine dependency
 
-impulsor runs on [centurion-engine](https://github.com/locumipsum/centurion-engine).
+impulsor runs on [centurion-engine](https://github.com/locusipse/centurion-engine).
 Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in
@@ -12,14 +12,14 @@ archive like every other package.
 
 **Pinned:** `24a7d9f`, the engine's `master` on 2026-12-06 (ADR-0030,
 capabilities and grants, merged as
-[PR #95](https://github.com/locumipsum/centurion-engine/pull/95)). Newest
+[PR #95](https://github.com/locusipse/centurion-engine/pull/95)). Newest
 surface: `lua-5.5-v9`. The scenarios stay on `lua-5.5-v5`, which the engine
 still serves. Bump the pin in its own change.
 
 What the bump from `65ba476` brought, as it touches impulsor:
 
 - **Capability grants
-  ([ADR-0030](https://github.com/locumipsum/centurion-engine/blob/master/docs/adr/0030-capabilities-and-grants-on-the-run.md)).**
+  ([ADR-0030](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0030-capabilities-and-grants-on-the-run.md)).**
   A run must hold a grant for every capability an activity's contract
   requires, or the activity fails with `capability_not_granted` without
   running. impulsor's activities require `impulsor.terminal`,
@@ -53,7 +53,7 @@ The bump before, from `cbdf7db` (ADR-0013), brought:
 ## Cloning and updating
 
 ```sh
-git clone --recurse-submodules git@github.com:locumipsum/impulsor.git
+git clone --recurse-submodules git@github.com:locusipse/impulsor.git
 # or, in an existing clone:
 git submodule update --init
 ```

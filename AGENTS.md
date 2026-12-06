@@ -1,13 +1,13 @@
 # impulsor
 
 Scenario tests of the real interactive apps (Codex, Claude Code) through
-[herdr](https://herdr.dev), on [centurion-engine](https://github.com/locumipsum/centurion-engine).
+[herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
 Scope: interactive apps only. Loops you own and run yourself, and headless
 evaluation, belong to Centurion
-([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
 
 ## Context routing table
 
