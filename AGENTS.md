@@ -29,7 +29,9 @@ evaluation, belong to Centurion
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
-| C++ style, modules, naming, Doxygen, CMake, tests, toolchain | centurion-engine's `docs/conventions/` and `docs/toolchain.md`, which this repo follows |
+| C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
+| Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
+| Toolchain | centurion-engine's `docs/toolchain.md`, which this repo follows |
 
 ## Rules
 
@@ -56,7 +58,9 @@ evaluation, belong to Centurion
 - Branch by intent (`feat/`, `fix/`, `docs/`, `chore/`); never commit to
   `main`. Open a draft PR with [the template](.github/pull_request_template.md);
   the owner reviews and merges.
-- Conventional commit subjects (`feat(host): …`).
+- Conventional commit subjects (`feat(host): …`), signed off (`git commit -s`).
+- Bug fixes: commit a failing test first with a subject starting
+  `Red test:`, then the fix ([git rules](https://github.com/locusipse/project-standards/blob/main/general/git.md)).
 
 Before reporting work done, run `make test-all` (unit tests, test discovery,
 format check, documentation lint) and `make test PRESET=asan`. Use `make fmt`
