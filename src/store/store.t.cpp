@@ -1,4 +1,4 @@
-// planar-impulsor's tables in an engine database file: runs by campaign (R22), chat bindings and fixture locks (R13),
+// impulsor's tables in an engine database file: runs by campaign (R22), chat bindings and fixture locks (R13),
 // releases (R23) and notes (R15).
 #include <catch2/catch_test_macros.hpp>
 

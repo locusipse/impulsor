@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements planar-impulsor's migration series and its tables over the engine's SQLite layer.
+ * @brief Implements impulsor's migration series and its tables over the engine's SQLite layer.
  * @see impulsor.store
  */
 module;
@@ -214,7 +214,7 @@ auto tables::open(std::filesystem::path const& path) -> std::expected<tables, er
                                  sql::migration_file{.name_ = "0001_prompter_core.down.sql", .sql_ = core_down},
                                  sql::migration_file{.name_ = "0002_run_fixture.up.sql", .sql_ = run_fixture_up},
                                  sql::migration_file{.name_ = "0002_run_fixture.down.sql", .sql_ = run_fixture_down}};
-  auto       series = engine::migrator::from_files(files, "planar-impulsor:migrations", std::string(migrations_table));
+  auto       series = engine::migrator::from_files(files, "impulsor:migrations", std::string(migrations_table));
   if (!series) {
     return std::unexpected(std::move(series.error()));
   }

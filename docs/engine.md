@@ -1,6 +1,6 @@
 # The engine dependency
 
-planar-impulsor runs on [centurion-engine](https://github.com/locumipsum/centurion-engine).
+impulsor runs on [centurion-engine](https://github.com/locumipsum/centurion-engine).
 Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in
@@ -17,7 +17,7 @@ ADR-0023 (`lua-5.5-v9`). Bump the pin in its own change.
 ## Cloning and updating
 
 ```sh
-git clone --recurse-submodules git@github.com:rdrsss/planar-impulsor.git
+git clone --recurse-submodules git@github.com:locumipsum/impulsor.git
 # or, in an existing clone:
 git submodule update --init
 ```
@@ -49,7 +49,7 @@ packages, so:
 - the engine's packages come from its own `vendor/`, not this one's;
 - Glaze and Catch2, which both repositories pin at the same versions, are
   added once, from this repository's `vendor/`. Keep the two pins equal;
-- `CENTURION_ENGINE_SANITIZER` follows `PLANAR_IMPULSOR_SANITIZER`, so the
+- `CENTURION_ENGINE_SANITIZER` follows `IMPULSOR_SANITIZER`, so the
   ASan and TSan presets instrument the engine too.
 
 Targets link the engine through its aliases, such as

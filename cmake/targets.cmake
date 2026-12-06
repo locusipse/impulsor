@@ -3,7 +3,7 @@
 # registered with the architecture checker. Policy never reaches vendored
 # targets.
 #
-#   planar_impulsor_add_module(<name>
+#   impulsor_add_module(<name>
 #     LAYER lib|domain
 #     [DOMAIN <name>]            # required for LAYER domain
 #     INTERFACES <file.cppm>...  # exported module interface units and partitions
@@ -14,10 +14,10 @@
 #     [PRIVATE_DEPS <target>...] # used only by implementation units
 #     [TEST_DEPS <target>...])   # extra dependencies of the colocated tests
 #
-#   Creates the static library planar_impulsor_<name> and the alias
-#   planar_impulsor::<name>, which is what consumers link.
+#   Creates the static library impulsor_<name> and the alias
+#   impulsor::<name>, which is what consumers link.
 #
-#   planar_impulsor_add_executable(<target>
+#   impulsor_add_executable(<target>
 #     LAYER cmd|service|tool
 #     ENTRY <main.cpp>           # excluded from the colocated test binary
 #     [OUTPUT_NAME <name>]
@@ -32,21 +32,21 @@
 
 include_guard(GLOBAL)
 
-option(PLANAR_IMPULSOR_WARNINGS_AS_ERRORS "Treat first-party compiler warnings as errors" OFF)
-set(PLANAR_IMPULSOR_SANITIZER "" CACHE STRING
+option(IMPULSOR_WARNINGS_AS_ERRORS "Treat first-party compiler warnings as errors" OFF)
+set(IMPULSOR_SANITIZER "" CACHE STRING
   "Sanitizers for first-party targets and tests: empty, address+undefined, or thread")
-set_property(CACHE PLANAR_IMPULSOR_SANITIZER PROPERTY STRINGS "" "address+undefined" "thread")
+set_property(CACHE IMPULSOR_SANITIZER PROPERTY STRINGS "" "address+undefined" "thread")
 
-set(PLANAR_IMPULSOR_TEST_TIMEOUT 60 CACHE STRING "Per-case CTest timeout in seconds")
+set(IMPULSOR_TEST_TIMEOUT 60 CACHE STRING "Per-case CTest timeout in seconds")
 
-if(PLANAR_IMPULSOR_SANITIZER STREQUAL "address+undefined")
+if(IMPULSOR_SANITIZER STREQUAL "address+undefined")
   set(_hp_sanitizer_flags -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
-elseif(PLANAR_IMPULSOR_SANITIZER STREQUAL "thread")
+elseif(IMPULSOR_SANITIZER STREQUAL "thread")
   set(_hp_sanitizer_flags -fsanitize=thread -fno-omit-frame-pointer)
-elseif(PLANAR_IMPULSOR_SANITIZER STREQUAL "")
+elseif(IMPULSOR_SANITIZER STREQUAL "")
   set(_hp_sanitizer_flags "")
 else()
-  message(FATAL_ERROR "PLANAR_IMPULSOR_SANITIZER='${PLANAR_IMPULSOR_SANITIZER}' is not one of: empty, address+undefined, thread")
+  message(FATAL_ERROR "IMPULSOR_SANITIZER='${IMPULSOR_SANITIZER}' is not one of: empty, address+undefined, thread")
 endif()
 
 function(_hp_apply_policy target)
@@ -67,7 +67,7 @@ function(_hp_apply_policy target)
     -Wold-style-cast
     -Woverloaded-virtual
     -Wimplicit-fallthrough
-    $<$<BOOL:${PLANAR_IMPULSOR_WARNINGS_AS_ERRORS}>:-Werror>)
+    $<$<BOOL:${IMPULSOR_WARNINGS_AS_ERRORS}>:-Werror>)
   if(_hp_sanitizer_flags)
     # PUBLIC so that every executable linking an instrumented library links
     # the sanitizer runtime too.
@@ -101,8 +101,8 @@ function(_hp_add_colocated_tests owner)
   endif()
   _hp_apply_policy("${test_target}")
   target_link_libraries("${test_target}" PRIVATE ${arg_LINK} Catch2::Catch2WithMain)
-  planar_impulsor_register_test_target("${test_target}")
-  set_property(GLOBAL APPEND PROPERTY PLANAR_IMPULSOR_TEST_EXECUTABLES "$<TARGET_FILE:${test_target}>")
+  impulsor_register_test_target("${test_target}")
+  set_property(GLOBAL APPEND PROPERTY IMPULSOR_TEST_EXECUTABLES "$<TARGET_FILE:${test_target}>")
 
   # PRE_TEST discovery lists cases when CTest runs, keeping builds free of
   # test execution so a no-change build does no work.
@@ -111,24 +111,24 @@ function(_hp_add_colocated_tests owner)
     DISCOVERY_MODE PRE_TEST
     PROPERTIES
       LABELS "unit;${owner}"
-      TIMEOUT "${PLANAR_IMPULSOR_TEST_TIMEOUT}")
+      TIMEOUT "${IMPULSOR_TEST_TIMEOUT}")
 endfunction()
 
-function(planar_impulsor_add_module name)
+function(impulsor_add_module name)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "LAYER;DOMAIN" "INTERFACES;PRIVATE_INTERFACES;SOURCES;DEPS;PRIVATE_DEPS;TEST_DEPS")
-  set(target "planar_impulsor_${name}")
+  set(target "impulsor_${name}")
   if(NOT arg_LAYER STREQUAL "lib" AND NOT arg_LAYER STREQUAL "domain")
-    message(FATAL_ERROR "planar_impulsor_add_module(${name}): LAYER must be lib or domain")
+    message(FATAL_ERROR "impulsor_add_module(${name}): LAYER must be lib or domain")
   endif()
   if(arg_LAYER STREQUAL "domain" AND NOT arg_DOMAIN)
-    message(FATAL_ERROR "planar_impulsor_add_module(${name}): LAYER domain requires DOMAIN")
+    message(FATAL_ERROR "impulsor_add_module(${name}): LAYER domain requires DOMAIN")
   endif()
   if(NOT arg_INTERFACES)
-    message(FATAL_ERROR "planar_impulsor_add_module(${name}): at least one INTERFACES file is required")
+    message(FATAL_ERROR "impulsor_add_module(${name}): at least one INTERFACES file is required")
   endif()
 
   add_library("${target}" STATIC)
-  add_library("planar_impulsor::${name}" ALIAS "${target}")
+  add_library("impulsor::${name}" ALIAS "${target}")
   target_sources("${target}"
     PUBLIC
       FILE_SET CXX_MODULES
@@ -147,21 +147,21 @@ function(planar_impulsor_add_module name)
   _hp_apply_policy("${target}")
   target_link_libraries("${target}" PUBLIC ${arg_DEPS} PRIVATE ${arg_PRIVATE_DEPS})
 
-  planar_impulsor_register_target("${target}" "${arg_LAYER}")
+  impulsor_register_target("${target}" "${arg_LAYER}")
   if(arg_DOMAIN)
-    set_property(TARGET "${target}" PROPERTY PLANAR_IMPULSOR_DOMAIN "${arg_DOMAIN}")
+    set_property(TARGET "${target}" PROPERTY IMPULSOR_DOMAIN "${arg_DOMAIN}")
   endif()
 
   _hp_add_colocated_tests("${target}" LINK "${target}" ${arg_TEST_DEPS})
 endfunction()
 
-function(planar_impulsor_add_executable target)
+function(impulsor_add_executable target)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "LAYER;ENTRY;OUTPUT_NAME" "INTERFACES;SOURCES;DEPS;TEST_DEPS")
   if(NOT arg_LAYER MATCHES "^(cmd|service|tool)$")
-    message(FATAL_ERROR "planar_impulsor_add_executable(${target}): LAYER must be cmd, service or tool")
+    message(FATAL_ERROR "impulsor_add_executable(${target}): LAYER must be cmd, service or tool")
   endif()
   if(NOT arg_ENTRY)
-    message(FATAL_ERROR "planar_impulsor_add_executable(${target}): ENTRY is required")
+    message(FATAL_ERROR "impulsor_add_executable(${target}): ENTRY is required")
   endif()
 
   add_executable("${target}" "${arg_ENTRY}" ${arg_SOURCES})
@@ -178,7 +178,7 @@ function(planar_impulsor_add_executable target)
     set_property(TARGET "${target}" PROPERTY OUTPUT_NAME "${arg_OUTPUT_NAME}")
   endif()
   set_property(TARGET "${target}" PROPERTY RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
-  planar_impulsor_register_target("${target}" "${arg_LAYER}")
+  impulsor_register_target("${target}" "${arg_LAYER}")
 
   if(NOT arg_LAYER STREQUAL "tool")
     install(TARGETS "${target}" RUNTIME)
@@ -192,8 +192,8 @@ endfunction()
 
 # Writes <build>/test-executables.txt, listing every colocated test binary, for
 # scripts/check-test-discovery.sh.
-function(planar_impulsor_write_test_manifest)
-  get_property(executables GLOBAL PROPERTY PLANAR_IMPULSOR_TEST_EXECUTABLES)
+function(impulsor_write_test_manifest)
+  get_property(executables GLOBAL PROPERTY IMPULSOR_TEST_EXECUTABLES)
   list(JOIN executables "\n" content)
   file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/test-executables.txt" CONTENT "${content}\n")
 endfunction()

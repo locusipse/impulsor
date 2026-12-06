@@ -7,13 +7,13 @@
 
 include_guard(GLOBAL)
 
-find_program(PLANAR_IMPULSOR_CLANG_FORMAT clang-format HINTS "${PLANAR_IMPULSOR_LLVM_ROOT}/bin" NO_DEFAULT_PATH REQUIRED)
+find_program(IMPULSOR_CLANG_FORMAT clang-format HINTS "${IMPULSOR_LLVM_ROOT}/bin" NO_DEFAULT_PATH REQUIRED)
 
 set(_hp_lint_script "${CMAKE_CURRENT_LIST_DIR}/run-lint.cmake")
 set(_hp_lint_args
   -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
   -DBUILD_DIR=${PROJECT_BINARY_DIR}
-  -DCLANG_FORMAT=${PLANAR_IMPULSOR_CLANG_FORMAT})
+  -DCLANG_FORMAT=${IMPULSOR_CLANG_FORMAT})
 
 add_custom_target(format
   COMMAND "${CMAKE_COMMAND}" ${_hp_lint_args} -DMODE=format -P "${_hp_lint_script}"
@@ -24,9 +24,9 @@ add_custom_target(format-check
   COMMENT "clang-format (check)"
   VERBATIM)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  find_program(PLANAR_IMPULSOR_CLANG_TIDY clang-tidy HINTS "${PLANAR_IMPULSOR_LLVM_ROOT}/bin" NO_DEFAULT_PATH REQUIRED)
+  find_program(IMPULSOR_CLANG_TIDY clang-tidy HINTS "${IMPULSOR_LLVM_ROOT}/bin" NO_DEFAULT_PATH REQUIRED)
   add_custom_target(tidy
-    COMMAND "${CMAKE_COMMAND}" ${_hp_lint_args} -DCLANG_TIDY=${PLANAR_IMPULSOR_CLANG_TIDY} -DMODE=tidy -P "${_hp_lint_script}"
+    COMMAND "${CMAKE_COMMAND}" ${_hp_lint_args} -DCLANG_TIDY=${IMPULSOR_CLANG_TIDY} -DMODE=tidy -P "${_hp_lint_script}"
     COMMENT "clang-tidy (advisory)"
     VERBATIM)
 endif()

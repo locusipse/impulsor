@@ -1,5 +1,5 @@
-# planar-impulsor's own tables, as a migration series in the engine's database file (engine ADR-0005, gap G6).
-planar_impulsor_add_module(store
+# impulsor's own tables, as a migration series in the engine's database file (engine ADR-0005, gap G6).
+impulsor_add_module(store
   LAYER domain
   DOMAIN store
   INTERFACES store.cppm

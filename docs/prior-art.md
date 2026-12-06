@@ -50,4 +50,4 @@ testing or evals.
 - [paultyng/testagent](https://github.com/paultyng/testagent): a fake
   coding-agent CLI for testing orchestration tooling (Claude-shaped hooks,
   MCP traffic, stream-json). A candidate for deterministic tests of
-  planar-impulsor itself.
+  impulsor itself.

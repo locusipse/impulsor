@@ -1,4 +1,4 @@
-# A Linux build and test image for planar-impulsor: LLVM 23 (clang, libc++ with its std module, clang-format,
+# A Linux build and test image for impulsor: LLVM 23 (clang, libc++ with its std module, clang-format,
 # clang-tidy) from apt.llvm.org, CMake from Kitware's release archive, Ninja, Doxygen and Graphviz.
 #
 # Use it through scripts/linux/run.sh, which mounts the checkout; see scripts/linux/README.md.

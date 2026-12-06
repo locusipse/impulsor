@@ -1,10 +1,10 @@
-# planar-impulsor
+# impulsor
 
 Scenario tests for coding agents and orchestrators: scripted, timed, live chats
 with the real interactive apps, recorded as evidence a grader can read.
 
 You write a scenario: what to send, when, under which conditions, and when to
-stop. planar-impulsor then:
+stop. impulsor then:
 
 - drives the real interactive agent apps (Codex, Claude Code) in terminal
   panes, through [herdr](https://herdr.dev) for now;
@@ -43,7 +43,7 @@ following scripted conversations with timing rules such as:
 - stop if an approval prompt appears, and never answer it.
 
 Doing this by hand is slow and error-prone. Doing it with a one-off script
-works, but every test needs its own script. planar-impulsor turns those rules
+works, but every test needs its own script. impulsor turns those rules
 into scenario files and one hardened runner.
 
 ## Install
@@ -52,7 +52,7 @@ From a checkout: `make build`, then `build/debug/bin/impulsor`. Running a
 scenario needs herdr (0.8.2 or newer) for the agents' panes.
 
 From a release archive (once releases are published): download
-`planar-impulsor_<version>_<os>_<arch>.tar.gz` and check it against the
+`impulsor_<version>_<os>_<arch>.tar.gz` and check it against the
 release's `checksums.txt`, unpack it, and run `bin/impulsor setup`, which
 links `impulsor` into `~/.local/bin` and creates its data folder. To make an
 archive for your own platform, run `make release`.
@@ -131,4 +131,5 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 ## Name
 
 *Impulsor* is Latin for one who sets something in motion and urges it on,
-as this tool does for agents in a Planar test. Licence: [MIT](LICENSE).
+as this tool does for agents in a Planar test. It was called planar-impulsor
+until 2026-12-05. Licence: [MIT](LICENSE).

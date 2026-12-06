@@ -1,6 +1,6 @@
 # Locate LLVM for the compiler and formatting tools.
 
-if(NOT PLANAR_IMPULSOR_LLVM_ROOT)
+if(NOT IMPULSOR_LLVM_ROOT)
   if(DEFINED ENV{LLVM_ROOT})
     set(_hp_llvm_root "$ENV{LLVM_ROOT}")
   else()
@@ -23,5 +23,5 @@ if(NOT PLANAR_IMPULSOR_LLVM_ROOT)
       cmake_path(GET _hp_bin PARENT_PATH _hp_llvm_root)
     endif()
   endif()
-  set(PLANAR_IMPULSOR_LLVM_ROOT "${_hp_llvm_root}" CACHE PATH "Root of the LLVM installation used for the build and lint tools")
+  set(IMPULSOR_LLVM_ROOT "${_hp_llvm_root}" CACHE PATH "Root of the LLVM installation used for the build and lint tools")
 endif()

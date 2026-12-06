@@ -36,7 +36,7 @@ export inline constexpr std::array<std::string_view, 5> capabilities{
     "chats-outlive-runs", "reuse-chat", "capture-input-ready", "session-scenarios", "claude-trust-dialog",
 };
 
-/// Returns planar-impulsor's release version.
+/// Returns impulsor's release version.
 /// @return `major.minor.patch`, from the top-level `project(VERSION)`.
 export auto version() -> std::string_view;
 
@@ -52,7 +52,7 @@ export struct environment {
   activities::timing timing_{};
   /// The default database: `$IMPULSOR_DATABASE`, else `impulsor.db` in the data folder. Empty: `impulsor.db` here.
   std::filesystem::path database_{};
-  /// The data folder `setup` creates: `$XDG_DATA_HOME/planar-impulsor` or `~/.local/share/planar-impulsor`.
+  /// The data folder `setup` creates: `impulsor` in `$XDG_DATA_HOME` or `~/.local/share` (see data_folder()).
   std::filesystem::path data_dir_{};
   /// Where `setup` links `impulsor`: `$XDG_BIN_HOME` or `~/.local/bin`.
   std::filesystem::path bin_dir_{};
@@ -88,6 +88,12 @@ export auto run_outcome(centurion::engine::store::workflow_run const& run) -> st
 export auto fill_placeholders(std::string_view text, std::map<std::string, std::string, std::less<>> const& values,
                               std::function<std::optional<std::string>(std::string_view)> const& variable)
     -> std::expected<std::string, std::string>;
+
+/// The data folder under a data home: `impulsor`, or `planar-impulsor` when only that one exists, as made before the
+/// rename to impulsor (2026-12-05).
+/// @param data_home `$XDG_DATA_HOME`, or `~/.local/share`.
+/// @return The folder; it need not exist.
+export auto data_folder(std::filesystem::path const& data_home) -> std::filesystem::path;
 
 /// Builds the application.
 /// @param env What the commands act on.

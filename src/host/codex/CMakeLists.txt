@@ -1,5 +1,5 @@
 # The Codex host reader: rollouts, turns, subagents and the opening context.
-planar_impulsor_add_module(host_codex
+impulsor_add_module(host_codex
   LAYER domain
   DOMAIN host
   INTERFACES codex.cppm
@@ -8,7 +8,7 @@ planar_impulsor_add_module(host_codex
   PRIVATE_DEPS glaze::glaze zstd::zstd)
 
 # The redacted rollouts the tests read (provenance in testdata/README.md).
-if(TARGET planar_impulsor_host_codex_tests)
-  target_compile_definitions(planar_impulsor_host_codex_tests
+if(TARGET impulsor_host_codex_tests)
+  target_compile_definitions(impulsor_host_codex_tests
     PRIVATE IMPULSOR_CODEX_TESTDATA="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 endif()

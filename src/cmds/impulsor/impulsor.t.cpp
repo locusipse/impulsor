@@ -643,7 +643,7 @@ TEST_CASE("setup links impulsor onto PATH and creates its data folder, never rep
   std::filesystem::create_directories(install.parent_path());
   std::ofstream(install) << "binary";
   auto env        = space.environment();
-  env.data_dir_   = space.path("data/planar-impulsor");
+  env.data_dir_   = space.path("data/impulsor");
   env.bin_dir_    = space.path("home-bin");
   env.executable_ = [install] { return std::optional{install}; };
   env.variable_   = [](std::string_view name) -> std::optional<std::string> {
@@ -1035,4 +1035,17 @@ TEST_CASE("impulsor version --json says where the session scenarios of this buil
   CHECK(place("checkout/build/debug/bin/impulsor", "checkout/scenarios/session") ==
         std::filesystem::canonical(space.path("checkout/scenarios/session")).string());
   CHECK(place("bare/bin/impulsor", "") == "<absent>");
+}
+
+TEST_CASE("the data folder is impulsor, or planar-impulsor when only that one exists", "[impulsor][setup]") {
+  auto const space = workspace{};
+  auto const home  = std::filesystem::path(space.path("data-home"));
+  std::filesystem::create_directories(home);
+  CHECK(app::data_folder(home) == home / "impulsor");
+
+  std::filesystem::create_directories(home / "planar-impulsor");
+  CHECK(app::data_folder(home) == home / "planar-impulsor");
+
+  std::filesystem::create_directories(home / "impulsor");
+  CHECK(app::data_folder(home) == home / "impulsor");
 }

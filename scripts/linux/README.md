@@ -24,9 +24,9 @@ scripts/linux/run.sh bash                 # a shell
 ```
 
 [run.sh](run.sh) builds the image when it changed, mounts the checkout at
-`/src`, and puts a Docker volume (`planar-impulsor-linux-build`) over
+`/src`, and puts a Docker volume (`impulsor-linux-build`) over
 `build/`, so the Linux trees never mix with the host's `build/<preset>`.
-Remove the volume to start clean: `docker volume rm planar-impulsor-linux-build`.
+Remove the volume to start clean: `docker volume rm impulsor-linux-build`.
 
 The command runs as an unprivileged user (`builder`, uid 1000) started from a
 root shell. The process table then holds another user's processes, as on a
