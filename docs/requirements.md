@@ -243,7 +243,7 @@ report's section 8 lists the files per requirement.
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
 9. Settled: the headless sibling (K7, `codex exec`) stays outside
    impulsor; headless evaluation belongs to Centurion
-   ([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
+   ([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
    Campaign setup and teardown are ordinary scenarios (design 3.13).
 
 Settled: scenarios get real regular expressions through engine gap G8
