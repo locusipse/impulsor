@@ -2,24 +2,24 @@
 # module metadata), clang-format and clang-tidy all come from the same prefix.
 #
 # Resolution order for the installation root:
-#   1. -DPLANAR_IMPULSOR_LLVM_ROOT=<prefix>
+#   1. -DIMPULSOR_LLVM_ROOT=<prefix>
 #   2. the LLVM_ROOT environment variable
 #   3. `brew --prefix llvm` when Homebrew is present
 #   4. the directory containing clang++ on PATH
 # Configure fails rather than falling back to a different compiler.
 
-set(PLANAR_IMPULSOR_LLVM_MIN_MAJOR 23)
+set(IMPULSOR_LLVM_MIN_MAJOR 23)
 
 # The toolchain file is re-read for every try_compile project; forward the
 # selected root so those projects resolve the same installation.
-list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PLANAR_IMPULSOR_LLVM_ROOT)
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES IMPULSOR_LLVM_ROOT)
 
 include("${CMAKE_CURRENT_LIST_DIR}/llvm-root.cmake")
 
-set(_hp_clangxx "${PLANAR_IMPULSOR_LLVM_ROOT}/bin/clang++")
-set(_hp_clang "${PLANAR_IMPULSOR_LLVM_ROOT}/bin/clang")
+set(_hp_clangxx "${IMPULSOR_LLVM_ROOT}/bin/clang++")
+set(_hp_clang "${IMPULSOR_LLVM_ROOT}/bin/clang")
 if(NOT EXISTS "${_hp_clangxx}")
-  message(FATAL_ERROR "No clang++ under PLANAR_IMPULSOR_LLVM_ROOT='${PLANAR_IMPULSOR_LLVM_ROOT}'. Set -DPLANAR_IMPULSOR_LLVM_ROOT to an LLVM ${PLANAR_IMPULSOR_LLVM_MIN_MAJOR}+ installation.")
+  message(FATAL_ERROR "No clang++ under IMPULSOR_LLVM_ROOT='${IMPULSOR_LLVM_ROOT}'. Set -DIMPULSOR_LLVM_ROOT to an LLVM ${IMPULSOR_LLVM_MIN_MAJOR}+ installation.")
 endif()
 
 set(CMAKE_C_COMPILER "${_hp_clang}")
@@ -55,17 +55,17 @@ set(CMAKE_CXX_FLAGS_INIT "-stdlib=libc++ -Wno-reserved-module-identifier")
 # and libunwind statically. On macOS that's unsafe: CoreFoundation loads the system's libc++, and two copies of the
 # runtime in one process free each other's objects (a dist build aborted in ~ios_base). There, scripts/release.sh
 # ships this LLVM's dylibs beside the binary instead.
-list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PLANAR_IMPULSOR_STATIC_RUNTIME)
-if(PLANAR_IMPULSOR_STATIC_RUNTIME AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES IMPULSOR_STATIC_RUNTIME)
+if(IMPULSOR_STATIC_RUNTIME AND NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
   set(_hp_link_flags "-stdlib=libc++ -nostdlib++ ${_hp_libcxx_dir}/libc++.a ${_hp_libcxx_dir}/libc++abi.a")
-  if(EXISTS "${PLANAR_IMPULSOR_LLVM_ROOT}/lib/unwind/libunwind.a")
-    string(APPEND _hp_link_flags " ${PLANAR_IMPULSOR_LLVM_ROOT}/lib/unwind/libunwind.a")
+  if(EXISTS "${IMPULSOR_LLVM_ROOT}/lib/unwind/libunwind.a")
+    string(APPEND _hp_link_flags " ${IMPULSOR_LLVM_ROOT}/lib/unwind/libunwind.a")
   endif()
 else()
   set(_hp_link_flags "-stdlib=libc++ -L${_hp_libcxx_dir} -Wl,-rpath,${_hp_libcxx_dir}")
-  if(EXISTS "${PLANAR_IMPULSOR_LLVM_ROOT}/lib/unwind")
+  if(EXISTS "${IMPULSOR_LLVM_ROOT}/lib/unwind")
     # Homebrew LLVM's libc++ expects its bundled libunwind.
-    string(APPEND _hp_link_flags " -L${PLANAR_IMPULSOR_LLVM_ROOT}/lib/unwind -lunwind")
+    string(APPEND _hp_link_flags " -L${IMPULSOR_LLVM_ROOT}/lib/unwind -lunwind")
   endif()
 endif()
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${_hp_link_flags}")

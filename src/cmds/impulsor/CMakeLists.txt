@@ -1,21 +1,21 @@
-# The `impulsor` binary: the engine's runtime with planar-impulsor's activities and commands (design 3.11).
-planar_impulsor_add_executable(impulsor
+# The `impulsor` binary: the engine's runtime with impulsor's activities and commands (design 3.11).
+impulsor_add_executable(impulsor
   LAYER cmd
   ENTRY main.cpp
   OUTPUT_NAME impulsor
   INTERFACES application.cppm
   SOURCES application.cpp
   DEPS
-    planar_impulsor::activities
-    planar_impulsor::backend
-    planar_impulsor::backend_herdr
-    planar_impulsor::evidence
-    planar_impulsor::host_claude
-    planar_impulsor::host_codex
-    planar_impulsor::host_machine
-    planar_impulsor::scenario
-    planar_impulsor::store
-    planar_impulsor::viewer
+    impulsor::activities
+    impulsor::backend
+    impulsor::backend_herdr
+    impulsor::evidence
+    impulsor::host_claude
+    impulsor::host_codex
+    impulsor::host_machine
+    impulsor::scenario
+    impulsor::store
+    impulsor::viewer
     glaze::glaze
     centurion_engine::async
     centurion_engine::cli

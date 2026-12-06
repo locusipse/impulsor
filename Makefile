@@ -9,7 +9,7 @@ BUILD_DIR := build/$(PRESET)
 
 help:
 	@printf '%s\n' \
-	  'planar-impulsor developer commands (PRESET=debug|asan|tsan|release, default debug):' \
+	  'impulsor developer commands (PRESET=debug|asan|tsan|release, default debug):' \
 	  '  git-setup  Stop Git converting vendor/ line endings in this clone (configure runs it)' \
 	  '  configure  Configure the preset (re-run after changing presets or toolchains)' \
 	  '  build      Build all targets' \

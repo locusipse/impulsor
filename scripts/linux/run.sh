@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and tests planar-impulsor on Linux in Docker (scripts/linux/Dockerfile).
+# Builds and tests impulsor on Linux in Docker (scripts/linux/Dockerfile).
 #
 # The checkout is mounted at /src. Its build/ folder is replaced by a Docker volume, so the Linux build never
 # touches the host's build/<preset> trees. The commands run as an unprivileged user, started from a root shell,
@@ -12,8 +12,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-image="${PLANAR_IMPULSOR_LINUX_IMAGE:-planar-impulsor-linux}"
-volume="${PLANAR_IMPULSOR_LINUX_BUILD_VOLUME:-planar-impulsor-linux-build}"
+image="${IMPULSOR_LINUX_IMAGE:-impulsor-linux}"
+volume="${IMPULSOR_LINUX_BUILD_VOLUME:-impulsor-linux-build}"
 
 docker build --quiet --tag "${image}" "${root}/scripts/linux" >/dev/null
 

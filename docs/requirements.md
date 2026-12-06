@@ -4,7 +4,7 @@ Status: draft v2, checked against the finished T-071 run 1, gate reviews 10
 to 14 and the operator brief through addendum 17. The validation report is
 kept privately with the Planar project
 (`scratch/herdr-prompter-validation.md`, written under this project's former
-name). With planar-impulsor built on centurion-engine, the observation
+name). With impulsor built on centurion-engine, the observation
 requirements (R1 to R4, R6, R10 to R12, R18 to R21) are implemented in the
 impulsor activities and host readers, and the campaign requirements (R13,
 R22, R23) in the activities and impulsor's tables; R5, R14 and R17 rely on
@@ -242,7 +242,7 @@ report's section 8 lists the files per requirement.
    G1 and G8 shipped on `lua-5.5-v5` (engine ADR-0007, ADR-0008).
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
 9. Settled: the headless sibling (K7, `codex exec`) stays outside
-   planar-impulsor; headless evaluation belongs to Centurion
+   impulsor; headless evaluation belongs to Centurion
    ([direction](https://github.com/locumipsum/centurion/blob/main/docs/direction.md)).
    Campaign setup and teardown are ordinary scenarios (design 3.13).
 

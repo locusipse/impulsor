@@ -1,4 +1,4 @@
-# Handoff: planar-impulsor and centurion-engine
+# Handoff: impulsor and centurion-engine
 
 > **Historical (2026-11-30).** Current state: [README](../README.md),
 > [design](design.md).
@@ -12,12 +12,12 @@ decisions, ask the owner.
 
 ## 0. How to work
 
-- **Read first:** this file, then `planar-impulsor/docs/design.md`,
+- **Read first:** this file, then `impulsor/docs/design.md`,
   `docs/scenario-api.md` and `docs/requirements.md`, then
   `centurion-engine/docs/extraction-plan.md`, then Centurion's `CLAUDE.md`
   and `docs/workflow-engine.md`.
 - **Order:** Workstream A (validation) first, because it can change the
-  requirements. B (engine extraction) and C (planar-impulsor) follow. Section 6
+  requirements. B (engine extraction) and C (impulsor) follow. Section 6
   shows what blocks what.
 - **Small PRs on branches**, never straight to `main`/`master`. One phase or
   component per PR, with tests. The owner reviews everything.
@@ -27,7 +27,7 @@ decisions, ask the owner.
   one source of truth per fact, docs updated in the same change, and the
   Doxygen policy. Conventional commit messages (`feat(scope): …`).
   centurion-engine is MIT with DCO (as decided for Centurion), so its
-  commits carry `Signed-off-by:`. planar-impulsor's licence is still open
+  commits carry `Signed-off-by:`. impulsor's licence is still open
   (section 8).
 - **Stop and ask** before: anything listed in section 8 as an open decision;
   any change to Centurion's schema or replay model beyond what this brief
@@ -35,7 +35,7 @@ decisions, ask the owner.
 
 ## 1. What we're building, in one paragraph
 
-**planar-impulsor** runs scripted conversations ("scenarios") against the
+**impulsor** runs scripted conversations ("scenarios") against the
 *interactive* terminal apps of coding agents (the Codex TUI and Claude Code)
 inside [herdr](https://herdr.dev), a terminal workspace manager for agents.
 It times every message from the host's own session logs, never answers an
@@ -58,7 +58,7 @@ we're extracting from the owner's existing C++ project **Centurion**.
   - stop if an approval appears, and never answer it.
 - Typing these by hand failed twice. A Python driver (`herdr_driver.py`)
   using herdr's socket API worked. It went through three review rounds and
-  the T-071 runs have now finished. planar-impulsor turns that one-off driver
+  the T-071 runs have now finished. impulsor turns that one-off driver
   into a general, hardened tool.
 - Prior-art research (in `docs/prior-art.md`) found many terminal drivers
   but nothing that combines timing tied to host events, approval safety and
@@ -75,11 +75,11 @@ we're extracting from the owner's existing C++ project **Centurion**.
 | D4 | **The event history is the evidence and the state** (the Temporal model): scenario code is deterministic, effects are recorded commands, and runs are replayed from history. | Resume, crash recovery, grading and the live view all come from one model, and evidence is complete by construction. |
 | D5 | **Scenarios are code, specifically sandboxed Lua**, not YAML and not Python. | T-071 needs branches, loops and cross-chat waits, which YAML expresses badly. Lua can be sandboxed, so determinism is enforced rather than relied on. Python would be convention only. |
 | D6 | **Build on centurion-engine (C++), extracted from Centurion**, rather than a new Python, Go or Rust engine. | Centurion already has the replay engine, the Lua sandbox, SQLite history, an activity scheduler with effect evidence, an extension registry and bundles. Reuse beats a second engine. C++ is the owner's deepest language. Python, Rust+mlua and Go were all considered and set aside. |
-| D7 | **The engine is the core modules plus a CLI** that runs in-process (no daemon). planar-impulsor reuses and extends the CLI, registers its own activities, and ships its own Lua. | This is what the owner asked for. It keeps the engine small and the consumer in charge. |
+| D7 | **The engine is the core modules plus a CLI** that runs in-process (no daemon). impulsor reuses and extends the CLI, registers its own activities, and ships its own Lua. | This is what the owner asked for. It keeps the engine small and the consumer in charge. |
 | D8 | **The viewer only reads data** (the engine schema and impulsor tables) and never drives a run. It has an overview tab plus a tab per run, and replays finished runs. ~~Later it becomes a herdr plugin pane.~~ (Superseded 2026-12-01: not a plugin.) | Keeps it decoupled, makes replay free, and the same data serves graders. |
 | D9 | **Operator notes**: the agent or person running a scenario can add commentary. Notes are marked as notes, kept out of the decision path, and need a run token so the agents under test can't write them. | To see the operator's reasoning (pivots, judgments) next to what was observed. |
 | D10 | **Parallel runs**, each with its own identity and herdr workspace; a process rule replaces the prototype's allow-list. | Running several scenarios at once was an explicit requirement. |
-| D11 | **Name: `planar-impulsor`.** In theatre, the impulsor sits in the wings feeding lines on cue. `promptr` and `herdr-prompt-flow` were rejected (collisions, and "flow" means workflow in herdr). Latin names are kept for projects that have shipped. | Checked against GitHub and the herdr catalogue. |
+| D11 | **Name: `planar-impulsor`** (renamed `impulsor` on 2026-12-05). In theatre, the impulsor sits in the wings feeding lines on cue. `promptr` and `herdr-prompt-flow` were rejected (collisions, and "flow" means workflow in herdr). Latin names are kept for projects that have shipped. | Checked against GitHub and the herdr catalogue. |
 | D12 | **Superseded 2026-12-01: GitHub releases only, not a herdr plugin; herdr is just the current terminal backend.** Originally: distributed as a herdr plugin and as GitHub releases. One binary; a `[[build]]` step downloads and verifies the release tarball, and `setup` links it onto PATH (copy herdr-workflows' `scripts/install-release.sh`). | Users need no toolchain, and the same binary serves CI. |
 | D13 | **Python bindings later** (nanobind) over the engine's public API, not now. | No current need. |
 | D14 | **Scenario steps in one run are sequential**; concurrent groups are separate runs. | The engine allows one outstanding command per run (gap G3). T-071 fits: A, B and CD are separate runs, and CD is sequential inside. |
@@ -122,14 +122,14 @@ that shape everything else:
 - **The sandbox opens no standard library at all, and JSON crosses only as
   strings.** Scenarios can't realistically be written until gap **G1** adds
   a safe `string`/`table`/`utf8`/`math` subset and `json` on a new engine
-  version. **This is planar-impulsor's critical dependency on the engine.**
+  version. **This is impulsor's critical dependency on the engine.**
 - **Built and useful:** extension-registered activities with effect classes
   and contract pinning (`lua-5.5-v3`+), effect evidence with `intent` before
   effect and `ambiguous_start` reconciliation (ADR-0045/0046), bundles
   (ADR-0047/0048/0055), run control (ADR-0018), recovery, and a
   source-consumer test suite.
 - **Not built:** Lua timers (`timer.sleep`), child workflows and fan-out,
-  and `continue_as_new`. planar-impulsor doesn't need them (gaps G3 and G4).
+  and `continue_as_new`. impulsor doesn't need them (gaps G3 and G4).
 
 ## 6. Workstreams
 
@@ -137,13 +137,13 @@ that shape everything else:
 A  Validation of T-071 ───────────────► updates requirements (C)
 B  Engine:  P0 → P1 → P2 → P3 → P4 ──► P6 (G1 …) ──► P7 public
                                 └────► P5 Centurion consumes the engine (parallel)
-C  planar-impulsor:  C1 → C2 → C3 (fakes) ──► C4 (needs B-P4 + G1) → C5 → C6 → C7 → C8
+C  impulsor:  C1 → C2 → C3 (fakes) ──► C4 (needs B-P4 + G1) → C5 → C6 → C7 → C8
 ```
 
 ### A. Validate the design against the finished T-071 runs (read-only)
 
-Produce `~/.planar/projects/planar/scratch/planar-impulsor-validation.md`,
-then fold the findings into `planar-impulsor/docs/requirements.md` and the
+Produce `~/.planar/projects/planar/scratch/impulsor-validation.md`,
+then fold the findings into `impulsor/docs/requirements.md` and the
 scenarios in a PR.
 
 Rules: read-only apart from the report. Don't launch codex, claude or any
@@ -208,7 +208,7 @@ with its exit criteria. Notes:
   `json.decode`. Freeze the registered host-function set in a test, as
   Centurion does.
 
-### C. Build planar-impulsor (C++, on the engine)
+### C. Build impulsor (C++, on the engine)
 
 Lay it out like the engine (modules, CPM, presets). Suggested modules:
 `impulsor.host.codex`, `impulsor.host.claude`, `impulsor.backend.herdr`,
@@ -276,14 +276,14 @@ Engine (from the extraction plan):
 5. Bundles (G2): concatenate at build time (the plan for now), or engine
    support for frozen multi-file bundles?
 
-planar-impulsor:
+impulsor:
 6. Should a failed expectation be its own outcome, separate from
    `needs_session`?
 7. Viewer: C++ with FTXUI (one toolchain), or a separate Rust binary with
    ratatui (the owner has mentioned wanting to try Rust)?
-8. When should planar-impulsor's repository go public, given that the
+8. When should impulsor's repository go public, given that the
    fixtures need redacting?
-9. planar-impulsor's licence (centurion-engine's is MIT with DCO).
+9. impulsor's licence (centurion-engine's is MIT with DCO).
 
 ## 9. Safety rules
 
@@ -304,12 +304,12 @@ planar-impulsor:
 1. centurion-engine P0 to P4 and G1 are merged. Its CLI runs, replays and
    exports a sample workflow. Centurion consumes it (P5) with all tests
    green.
-2. planar-impulsor C1 to C5 are merged. R1 to R17 have passing tests on
+2. impulsor C1 to C5 are merged. R1 to R17 have passing tests on
    fixtures and fakes.
 3. The four T-071 scenarios run unattended against Planar (the owner starts
    them) with the outcomes the operator brief expects. Each run replays
    without divergence, and its export grades with no code reading.
-4. planar-impulsor installs from its release archive on a clean machine (C8;
+4. impulsor installs from its release archive on a clean machine (C8;
    no longer a herdr plugin, 2026-12-01).
 
 ## 11. Glossary

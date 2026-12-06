@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the release archive for this machine's platform: dist/planar-impulsor_<version>_<os>_<arch>.tar.gz, with
+# Builds the release archive for this machine's platform: dist/impulsor_<version>_<os>_<arch>.tar.gz, with
 # bin/impulsor, the licence and the README, and its line in dist/checksums.txt (design 3.12). On macOS the archive
 # also carries this LLVM's libc++, libc++abi and libunwind in lib/, found through @executable_path/../lib, since a
 # static C++ runtime clashes with the system's (cmake/llvm-toolchain.cmake). The archive's impulsor is run before
@@ -10,12 +10,12 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 say() { echo "release: $*" >&2; }
 
-VERSION=$(sed -n '/^project(planar_impulsor/,/)/s/.*VERSION[[:space:]]\{1,\}\([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -n 1)
+VERSION=$(sed -n '/^project(impulsor/,/)/s/.*VERSION[[:space:]]\{1,\}\([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -n 1)
 [ -n "$VERSION" ] || { say "cannot read the version from CMakeLists.txt"; exit 1; }
 if [ $# -gt 0 ] && [ "$1" != "v$VERSION" ]; then say "tag $1 is not v$VERSION"; exit 1; fi
 case "$(uname -s)" in Darwin) OS=darwin ;; Linux) OS=linux ;; *) say "unsupported OS $(uname -s)"; exit 1 ;; esac
 case "$(uname -m)" in x86_64|amd64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; *) say "unsupported arch $(uname -m)"; exit 1 ;; esac
-NAME="planar-impulsor_${VERSION}_${OS}_${ARCH}"
+NAME="impulsor_${VERSION}_${OS}_${ARCH}"
 
 cmake --preset dist >/dev/null
 cmake --build --preset dist --target impulsor >/dev/null

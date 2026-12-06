@@ -5,7 +5,7 @@
 #
 # - lib may depend only on other libs.
 # - domain may depend on libs, on modules of its own domain, and on modules of
-#   another domain only when declared with planar_impulsor_allow_domain_dependency().
+#   another domain only when declared with impulsor_allow_domain_dependency().
 # - cmd, service and tool may depend on domains and libs, never on each other.
 # - The graph of registered targets must be acyclic.
 #
@@ -17,21 +17,21 @@ include_guard(GLOBAL)
 
 set(_hp_layers lib domain cmd service tool)
 
-function(planar_impulsor_register_target target layer)
+function(impulsor_register_target target layer)
   if(NOT layer IN_LIST _hp_layers)
-    message(FATAL_ERROR "planar_impulsor_register_target(${target}): unknown layer '${layer}'")
+    message(FATAL_ERROR "impulsor_register_target(${target}): unknown layer '${layer}'")
   endif()
-  set_property(GLOBAL APPEND PROPERTY PLANAR_IMPULSOR_ARCH_TARGETS "${target}")
-  set_property(TARGET "${target}" PROPERTY PLANAR_IMPULSOR_LAYER "${layer}")
+  set_property(GLOBAL APPEND PROPERTY IMPULSOR_ARCH_TARGETS "${target}")
+  set_property(TARGET "${target}" PROPERTY IMPULSOR_LAYER "${layer}")
 endfunction()
 
-function(planar_impulsor_register_test_target target)
-  set_property(GLOBAL APPEND PROPERTY PLANAR_IMPULSOR_TEST_TARGETS "${target}")
+function(impulsor_register_test_target target)
+  set_property(GLOBAL APPEND PROPERTY IMPULSOR_TEST_TARGETS "${target}")
 endfunction()
 
 # Declare that modules of domain <from> may depend on modules of domain <to>.
-function(planar_impulsor_allow_domain_dependency from to)
-  set_property(GLOBAL APPEND PROPERTY PLANAR_IMPULSOR_ALLOWED_DOMAIN_EDGES "${from}->${to}")
+function(impulsor_allow_domain_dependency from to)
+  set_property(GLOBAL APPEND PROPERTY IMPULSOR_ALLOWED_DOMAIN_EDGES "${from}->${to}")
 endfunction()
 
 # Direct first-party dependencies of <target>, from both its link and usage
@@ -69,19 +69,19 @@ function(_hp_direct_deps target registered tests out_var)
   set(${out_var} "${result}" PARENT_SCOPE)
 endfunction()
 
-function(planar_impulsor_check_architecture)
-  get_property(registered GLOBAL PROPERTY PLANAR_IMPULSOR_ARCH_TARGETS)
-  get_property(tests GLOBAL PROPERTY PLANAR_IMPULSOR_TEST_TARGETS)
-  get_property(allowed GLOBAL PROPERTY PLANAR_IMPULSOR_ALLOWED_DOMAIN_EDGES)
+function(impulsor_check_architecture)
+  get_property(registered GLOBAL PROPERTY IMPULSOR_ARCH_TARGETS)
+  get_property(tests GLOBAL PROPERTY IMPULSOR_TEST_TARGETS)
+  get_property(allowed GLOBAL PROPERTY IMPULSOR_ALLOWED_DOMAIN_EDGES)
   set(errors "")
 
   foreach(target IN LISTS registered)
-    get_target_property(layer "${target}" PLANAR_IMPULSOR_LAYER)
+    get_target_property(layer "${target}" IMPULSOR_LAYER)
     _hp_direct_deps("${target}" "${registered}" "${tests}" deps)
     set(_deps_${target} "${deps}")
 
     foreach(dep IN LISTS deps)
-      get_target_property(dep_layer "${dep}" PLANAR_IMPULSOR_LAYER)
+      get_target_property(dep_layer "${dep}" IMPULSOR_LAYER)
       set(ok FALSE)
       if(layer STREQUAL "lib")
         if(dep_layer STREQUAL "lib")
@@ -91,8 +91,8 @@ function(planar_impulsor_check_architecture)
         if(dep_layer STREQUAL "lib")
           set(ok TRUE)
         elseif(dep_layer STREQUAL "domain")
-          get_target_property(from_domain "${target}" PLANAR_IMPULSOR_DOMAIN)
-          get_target_property(to_domain "${dep}" PLANAR_IMPULSOR_DOMAIN)
+          get_target_property(from_domain "${target}" IMPULSOR_DOMAIN)
+          get_target_property(to_domain "${dep}" IMPULSOR_DOMAIN)
           if(from_domain STREQUAL to_domain OR "${from_domain}->${to_domain}" IN_LIST allowed)
             set(ok TRUE)
           endif()

@@ -1,5 +1,5 @@
 /// @file
-/// @brief planar-impulsor's own tables (design 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
+/// @brief impulsor's own tables (design 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
 /// operator notes.
 ///
 /// They live in the engine's database file as their own migration series, recorded in `_impulsor_migrations`
@@ -13,7 +13,7 @@ import std;
 
 namespace impulsor::store {
 
-/// The version table of planar-impulsor's migrations.
+/// The version table of impulsor's migrations.
 export inline constexpr std::string_view migrations_table = "_impulsor_migrations";
 
 /// The outcomes a run ends with (design 3.5), and the exit code of each.
@@ -77,7 +77,7 @@ export struct note {
 /// A failed operation: the store's own error, or a refusal such as a held lock.
 export using error = centurion::engine::store::error;
 
-/// planar-impulsor's tables in one database file.
+/// impulsor's tables in one database file.
 export class tables {
   centurion::engine::store::database _database;
 

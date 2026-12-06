@@ -824,10 +824,9 @@ auto production_environment() -> environment {
                               .transform([](std::string const& home) { return std::filesystem::path(home); })
                               .value_or(std::filesystem::path(variable("HOME").value_or(".")) / ".codex");
   auto const home       = std::filesystem::path(variable("HOME").value_or("."));
-  auto const data_dir   = variable("XDG_DATA_HOME")
-                              .transform([](std::string const& dir) { return std::filesystem::path(dir); })
-                              .value_or(home / ".local" / "share") /
-                          "planar-impulsor";
+  auto const data_dir   = data_folder(variable("XDG_DATA_HOME")
+                                          .transform([](std::string const& dir) { return std::filesystem::path(dir); })
+                                          .value_or(home / ".local" / "share"));
   // $IMPULSOR_DATABASE, else impulsor.db in the data folder once setup has made it; empty means impulsor.db here.
   auto const database = variable("IMPULSOR_DATABASE")
                             .transform([](std::string const& file) { return std::filesystem::path(file); })
@@ -973,6 +972,17 @@ auto session_scenarios(environment const& env) -> std::optional<std::filesystem:
 }
 
 } // namespace
+
+auto data_folder(std::filesystem::path const& data_home) -> std::filesystem::path {
+  auto       error   = std::error_code{};
+  auto const current = data_home / "impulsor";
+  auto const earlier = data_home / "planar-impulsor";
+  // Before the rename to impulsor (2026-12-05) the folder was planar-impulsor; keep using one that exists.
+  if (!std::filesystem::exists(current, error) && std::filesystem::is_directory(earlier, error)) {
+    return earlier;
+  }
+  return current;
+}
 
 auto make_application(environment env) -> std::expected<cli::application, std::string> {
   auto app    = cli::application("impulsor", "Scripted, timed live chats with coding agents, recorded as evidence");

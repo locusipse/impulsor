@@ -1,6 +1,6 @@
 # Design
 
-Status: draft v1. planar-impulsor is built on
+Status: draft v1. impulsor is built on
 [centurion-engine](https://github.com/locumipsum/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine has been
@@ -11,7 +11,7 @@ Sources: the T-071 prototype driver (`herdr_driver.py`), the design
 discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
 design against the finished T-071 run 1, gate reviews 10 to 14 and the
 operator brief through addendum 17 (the report is kept privately with the
-Planar project as `scratch/planar-impulsor-validation.md`; its findings are
+Planar project as `scratch/impulsor-validation.md`; its findings are
 folded into this document and [requirements](requirements.md)).
 
 ## 1. Goals and non-goals
@@ -45,7 +45,7 @@ decision.
 
 ## 2. How it fits on the engine
 
-| Concept | In planar-impulsor | In centurion-engine |
+| Concept | In impulsor | In centurion-engine |
 |---|---|---|
 | Scenario | a Lua script using the impulsor library | a workflow bundle (frozen source) |
 | One scenario execution | a run (one per chat group, e.g. T-071's A, B, CD) | a workflow run |
@@ -728,7 +728,7 @@ use today (owner decision, 2026-12-01). It's released as tarballs for macOS
 and Linux (`amd64`/`arm64`) with `checksums.txt`.
 
 - **`scripts/release.sh [tag]`** (`make release`) builds the `dist` preset
-  and writes `dist/planar-impulsor_<version>_<os>_<arch>.tar.gz` and its
+  and writes `dist/impulsor_<version>_<os>_<arch>.tar.gz` and its
   line in `dist/checksums.txt`. The version comes from `project(VERSION)`
   in CMakeLists.txt, and a given tag must be `v<version>`. The archive
   holds `bin/impulsor`, the licence, the README and the generic session
@@ -745,9 +745,10 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   `~/.local/bin`, and creates the data folder. It never replaces a file or
   link it didn't make. Every command's default database, when no
   `--database` is given, is `$IMPULSOR_DATABASE`, or else `impulsor.db` in
-  `$XDG_DATA_HOME/planar-impulsor` or `~/.local/share/planar-impulsor` once
+  `$XDG_DATA_HOME/impulsor` or `~/.local/share/impulsor` once
   setup has made that folder, or else `impulsor.db` in the working
-  directory. A run keeps its chats' settings files and spools in `claude/`
+  directory. A data folder made before the rename to impulsor
+  (`planar-impulsor`) is still used when it is the only one. A run keeps its chats' settings files and spools in `claude/`
   and the settings backups in `backups/` beside the database, named by
   absolute paths, since each chat starts in its fixture.
 - **Not done, because each needs the owner:**
@@ -799,7 +800,7 @@ chats open; `--from b` starts later, after a fix; `--teardown` runs the
 teardown alone.
 
 A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign,
-but planar-impulsor doesn't drive it: headless evaluation belongs to
+but impulsor doesn't drive it: headless evaluation belongs to
 Centurion (see [requirements](requirements.md), open question 9).
 
 ## 4. Risks

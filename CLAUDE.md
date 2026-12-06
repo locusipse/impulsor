@@ -1,4 +1,4 @@
-# planar-impulsor
+# impulsor
 
 Scenario tests of the real interactive apps (Codex, Claude Code) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/locumipsum/centurion-engine).
@@ -39,8 +39,8 @@ evaluation, belong to Centurion
   underscore; data members of plain structs a trailing one.
 - Every `.cppm` starts with `@file`/`@brief`, and every exported declaration
   has a `///` contract. `make doc-lint` must pass.
-- Create targets only through `planar_impulsor_add_module()` /
-  `planar_impulsor_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
+- Create targets only through `impulsor_add_module()` /
+  `impulsor_add_executable()` ([cmake/targets.cmake](cmake/targets.cmake)).
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,

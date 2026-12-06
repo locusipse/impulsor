@@ -1,5 +1,5 @@
 # The scenario library (lua/impulsor.lua, embedded) and the bundle builder (design 3.1, gap G2 option a).
-planar_impulsor_add_module(scenario
+impulsor_add_module(scenario
   LAYER domain
   DOMAIN scenario
   INTERFACES scenario.cppm
@@ -7,7 +7,7 @@ planar_impulsor_add_module(scenario
   PRIVATE_DEPS glaze::glaze centurion_engine::crypto
   TEST_DEPS
     glaze::glaze
-    planar_impulsor::activities
+    impulsor::activities
     centurion_engine::activity
     centurion_engine::async
     centurion_engine::extension
@@ -19,7 +19,7 @@ planar_impulsor_add_module(scenario
 set_property(SOURCE scenario.cpp APPEND PROPERTY OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/lua/impulsor.lua")
 
 # The T-071 scenarios the tests run.
-if(TARGET planar_impulsor_scenario_tests)
-  target_compile_definitions(planar_impulsor_scenario_tests
+if(TARGET impulsor_scenario_tests)
+  target_compile_definitions(impulsor_scenario_tests
     PRIVATE IMPULSOR_SCENARIOS="${PROJECT_SOURCE_DIR}/scenarios")
 endif()
