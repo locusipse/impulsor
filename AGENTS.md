@@ -32,6 +32,14 @@ evaluation, belong to Centurion
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
 | Toolchain | centurion-engine's `docs/toolchain.md`, which this repo follows |
+| Raising a need, handing off work, or items addressed to this repository | [Planar's inbox](https://github.com/locusipse/products/tree/main/planar/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
+
+## Owning product and inbox
+
+Planar owns this repository ([product map](https://github.com/locusipse/products/blob/main/AGENTS.md#product-map)). To raise a need or hand
+off work, add a file to [Planar's inbox](https://github.com/locusipse/products/tree/main/planar/inbox) in the products repository.
+Before starting work, check that inbox for items addressed to this
+repository. How it works: [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md).
 
 ## Rules
 
