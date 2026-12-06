@@ -286,7 +286,8 @@ auto run_scenario(world& answers, std::string_view name, std::string const& sour
                               .auto_resume_    = true,
                               // The engine's default admits 16 attempts in 30 min;
                               // a T-071 run needs more (engine ADR-0012).
-                              .budget_ = rt::run_budget{.attempt_ceiling_ = 512, .run_deadline_ = std::chrono::hours{6}}});
+                              .budget_ = rt::run_budget{.attempt_ceiling_ = 512, .run_deadline_ = std::chrono::hours{6}},
+                              .grants_ = activities::grants()});
   REQUIRE(run.has_value());
   REQUIRE(host->start().has_value());
   auto const settled      = host->run_until_settled(run->id_, std::chrono::seconds{30});

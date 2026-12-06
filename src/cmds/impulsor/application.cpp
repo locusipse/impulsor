@@ -325,7 +325,8 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
                                                                      .input_json_     = config->json_,
                                                                      .principal_      = "local",
                                                                      .auto_resume_    = true,
-                                                                     .budget_         = {}});
+                                                                     .budget_         = {},
+                                                                     .grants_         = activities::grants()});
     if (!run) {
       return fail(io, store::outcome::driver_error, std::format("cannot start {}: {}", name, run.error().message()));
     }

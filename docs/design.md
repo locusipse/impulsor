@@ -159,9 +159,11 @@ reconciler.
 **As built** (`impulsor.activities`, contract version 1): `launch`, `send`,
 `await_turn` and `capture`, plus two that touch nothing outside the engine:
 `decide`, which records a reply-driven decision (R5), and `stop`
-(section 3.5). The first four are authorized with the capabilities
+(section 3.5). The first four require the capabilities
 `impulsor.terminal` (all four) and `impulsor.host.codex` (send and
-await_turn). Effect classes: `launch` is `at_most_once`, `send` is
+await_turn). The engine runs an activity only when its run holds a grant
+for each capability it requires (engine ADR-0030), so every run impulsor
+starts requests `activities::grants()`: those two and `impulsor.machine`. Effect classes: `launch` is `at_most_once`, `send` is
 `reconcilable`, `await_turn` and `capture` are `pure`. Each activity is a
 state machine that the engine adapter advances on a timer-capable executor,
 so a long wait holds no thread. A result always names its `outcome` (`ok`,

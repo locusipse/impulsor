@@ -140,6 +140,12 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
   return std::make_unique<refused>("unknown impulsor activity");
 }
 
+auto grants() -> std::vector<engine::store::capability_grant> {
+  return {{.capability_ = std::string(host_capability), .limits_json_ = "{}"},
+          {.capability_ = std::string(machine_capability), .limits_json_ = "{}"},
+          {.capability_ = std::string(terminal_capability), .limits_json_ = "{}"}};
+}
+
 auto register_activities(engine::extension::registry& into, services& with, engine::async::executor& on)
     -> std::expected<void, engine::extension::error> {
   for (auto const which : all_kinds) {
