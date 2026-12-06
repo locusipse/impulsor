@@ -99,12 +99,19 @@ contract for the run configuration. `lua-5.5-v5` has no Lua patterns, so
 reply text is matched with `regex` (RE2).
 
 A run needs a larger resource budget than the engine's compiled default of
-16 activity attempts and a 30-minute deadline: T-071's B needs 18 attempts
-before any repeat, and real runs wait on agents for longer. Since engine
-ADR-0012, whoever starts a run can set its budget (`runtime::run_budget`,
-up to 65,536 attempts and 24 hours). `impulsor run` (C5) sets one for
-each scenario run. A run that exhausts its budget fails with
-`resource_exhausted` or `run_deadline_exceeded`.
+16 activity attempts, a 30-minute deadline and 1 MiB of each byte class:
+T-071's B needs 18 attempts before any repeat, real runs wait on agents for
+longer, and one scrollback capture can pass 1 MiB. Since engine ADR-0012,
+whoever starts a run can set its budget (`runtime::run_budget`, up to
+65,536 attempts, 24 hours and 1 GiB of each byte class). `impulsor run`
+(C5) sets one for each scenario run (`scenario_budget`): the attempts and
+deadline it is given, 64 MiB of activity input, and 256 MiB of results over
+4 live attempts. Each attempt reserves a quarter of the result bytes,
+64 MiB, which holds a capture's two herdr answers (each at most 16 MiB) as
+JSON. A run that exhausts its budget fails with `resource_exhausted` or
+`run_deadline_exceeded`; since the engine at `65ba476`, a result larger
+than its attempt's reservation fails that activity with
+`result_exceeds_reservation`, which the run reports as a `crash`.
 
 ### 3.2 Activities
 
