@@ -955,6 +955,7 @@ workflow.complete(json.encode({status = seen.status, outcome = seen.outcome, ref
                                                        .input_json_     = std::format(R"({{"pane":"{}"}})", ws->pane_id_),
                                                        .principal_      = "local",
                                                        .auto_resume_    = true,
+                                                       .grants_         = activities::grants(),
                                                    });
       REQUIRE(run.has_value());
       REQUIRE(host->start().has_value());
@@ -1017,6 +1018,7 @@ workflow.complete(json.encode({outcome = sent.outcome, turn = sent.turn_id})))",
                      .input_json_     = std::format(R"({{"pane":"{}","thread":"{}"}})", ws->pane_id_, synthetic_thread),
                      .principal_      = "local",
                      .auto_resume_    = true,
+                     .grants_         = activities::grants(),
                  });
       REQUIRE(run.has_value());
       REQUIRE(host->start().has_value());

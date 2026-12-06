@@ -255,6 +255,11 @@ export auto register_activities(centurion::engine::extension::registry& into, se
                                 centurion::engine::async::executor& on)
     -> std::expected<void, centurion::engine::extension::error>;
 
+/// The grants a run must hold to call impulsor's activities: one for each capability they require, with no limits
+/// (engine ADR-0030 §5). The engine fails an activity whose run lacks one, without running it.
+/// @return The terminal, host and machine grants.
+export [[nodiscard]] auto grants() -> std::vector<centurion::engine::store::capability_grant>;
+
 // ---- Pure parts, exported for their tests ---------------------------------------------------------------------
 
 /// The approval overlay texts of Codex 0.172.0, exactly (handoff section 7). A fallback only: replies can quote them.

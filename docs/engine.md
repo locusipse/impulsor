@@ -10,11 +10,30 @@ on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
 
-**Pinned:** `65ba476`, the engine's `master` on 2026-12-05 (ADR-0024,
-newest surface `lua-5.5-v9`). The scenarios stay on `lua-5.5-v5`, which the
-engine still serves. Bump the pin in its own change.
+**Pinned:** `6dfbf3d`, the head of engine
+[PR #95](https://github.com/locumipsum/centurion-engine/pull/95) (ADR-0030,
+capabilities and grants), which this pin depends on. Once #95 merges, move
+the pin to its merge commit on `master`. Newest surface: `lua-5.5-v9`. The
+scenarios stay on `lua-5.5-v5`, which the engine still serves. Bump the pin
+in its own change.
 
-What the bump from `cbdf7db` (ADR-0013) brought, as it touches impulsor:
+What the bump from `65ba476` brought, as it touches impulsor:
+
+- **Capability grants
+  ([ADR-0030](https://github.com/locumipsum/centurion-engine/blob/master/docs/adr/0030-capabilities-and-grants-on-the-run.md)).**
+  A run must hold a grant for every capability an activity's contract
+  requires, or the activity fails with `capability_not_granted` without
+  running. impulsor's activities require `impulsor.terminal`,
+  `impulsor.host.codex` and `impulsor.machine`, so every run impulsor
+  starts requests them (`activities::grants()`). A run started on an older
+  engine holds no grants, so resuming one fails its next activity this way.
+- Engine migration 0008 (`run_capability_grants`,
+  `workflow_bundle_grants`), which applies when impulsor opens its database.
+- The shared daemon's transport and client (ADR-0014, ADR-0027), shared
+  command families (ADR-0025) and remote workers (ADR-0028). impulsor uses
+  none of them yet.
+
+The bump before, from `cbdf7db` (ADR-0013), brought:
 
 - ADRs 0014 to 0024: the shared daemon, child workflows and fan-out
   (`lua-5.5-v6`), evaluation leases, lanes, call options and failures as
