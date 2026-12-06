@@ -10,12 +10,11 @@ on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
 
-**Pinned:** `6dfbf3d`, the head of engine
-[PR #95](https://github.com/locumipsum/centurion-engine/pull/95) (ADR-0030,
-capabilities and grants), which this pin depends on. Once #95 merges, move
-the pin to its merge commit on `master`. Newest surface: `lua-5.5-v9`. The
-scenarios stay on `lua-5.5-v5`, which the engine still serves. Bump the pin
-in its own change.
+**Pinned:** `24a7d9f`, the engine's `master` on 2026-12-06 (ADR-0030,
+capabilities and grants, merged as
+[PR #95](https://github.com/locumipsum/centurion-engine/pull/95)). Newest
+surface: `lua-5.5-v9`. The scenarios stay on `lua-5.5-v5`, which the engine
+still serves. Bump the pin in its own change.
 
 What the bump from `65ba476` brought, as it touches impulsor:
 
