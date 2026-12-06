@@ -9,6 +9,7 @@ export module impulsor.cmd.impulsor.application;
 
 import std;
 import centurion.engine.cli;
+import centurion.engine.runtime;
 import centurion.engine.store;
 import impulsor.activities;
 import impulsor.backend;
@@ -79,6 +80,25 @@ export auto production_environment() -> environment;
 /// @param run The engine run, once settled.
 /// @return The outcome and its reason.
 export auto run_outcome(centurion::engine::store::workflow_run const& run) -> std::pair<store::outcome, std::string>;
+
+/// The most result bytes one activity attempt may return: a capture reads the screen and the scrollback, two herdr
+/// answers of at most 16 MiB each, and its JSON result may escape them. The engine refuses a larger result as
+/// `result_exceeds_reservation` (engine ADR-0012 and ADR-0024).
+export inline constexpr std::uint64_t largest_capture_bytes = std::uint64_t{64} << 20U;
+
+/// The live activity attempts a scenario run may hold. A run calls its activities one at a time, so this only leaves
+/// room for attempts a lost worker left uncertain.
+export inline constexpr std::uint64_t scenario_activity_concurrency = 4;
+
+/// The resource budget `impulsor run` gives each scenario run (engine ADR-0012). Each attempt reserves
+/// `result_bytes / activity_concurrency` for its result, which must hold `largest_capture_bytes`; the engine's
+/// compiled default (1 MiB of results for the whole run, 256 KiB an attempt) does not hold one scrollback read.
+/// Input bytes, the canonical inputs of every attempt, grow with the run's sends. Evidence keeps the engine's
+/// default: each completion records one byte.
+/// @param attempts Activity attempts the run may make.
+/// @param deadline How long the run may take.
+/// @return The budget.
+export auto scenario_budget(std::uint64_t attempts, std::chrono::milliseconds deadline) -> centurion::engine::runtime::run_budget;
 
 /// Fills `${NAME}` placeholders in a configuration from @p values, then from @p variable.
 /// @param text The configuration.

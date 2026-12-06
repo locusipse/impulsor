@@ -272,6 +272,46 @@ TEST_CASE("impulsor run drives a scenario on the fake backend, records it, and e
   CHECK(revoked_out.contains("needs_session: pre.e2e/first: needs_session: the latest run of e2e/first"));
 }
 
+TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read twice, completes (engine ADR-0012)",
+          "[impulsor][run][budget]") {
+  auto const space = workspace{};
+  space.ready_chat("p2");
+  // After the launch's /status read, the scrollback holds a megabyte of output above the /status lines. The engine's
+  // default budget reserves 256 KiB for each attempt's result and admits 1 MiB of results for the whole run.
+  auto const filler = std::string(255, 'x') + "\n";
+  space.fake->on_call("run", "p2", [&space, &filler] {
+    auto big = std::string{};
+    for (auto line = 0; line < 4096; ++line) {
+      big += filler;
+    }
+    big += std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
+                       "  Directory:    /FIXTURE\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
+                       space.thread("p2"));
+    space.fake->script_screens("p2", backend::read_source::recent, {std::move(big)});
+  });
+  space.write("e2e/scrollback.lua", R"(local A = chat("A")
+A:launch()
+local first = A:capture({ step = "A.scrollback", lines = 5000 })
+local second = A:capture({ step = "A.scrollback.again", lines = 5000 })
+if #first.recent < 1048576 or #second.recent < 1048576 then
+  error("the scrollback came back short", 0)
+end
+workflow.complete(json.encode({ outcome = "completed" }))
+)");
+  auto const [code, out, err] = space.run("e2e/scrollback.lua", "c1");
+  INFO(out << err);
+  CHECK(code == 0);
+  CHECK(latest(space, "c1", "e2e/scrollback")->outcome_ == store::outcome::completed);
+
+  auto const budget = app::scenario_budget(1000, std::chrono::minutes{360});
+  CHECK(budget.attempt_ceiling_ == 1000U);
+  CHECK(budget.run_deadline_ == std::chrono::minutes{360});
+  // Each attempt reserves result_bytes / activity_concurrency; it must hold the largest capture herdr can answer.
+  REQUIRE(budget.result_bytes_.has_value());
+  REQUIRE(budget.activity_concurrency_.has_value());
+  CHECK(*budget.result_bytes_ / *budget.activity_concurrency_ >= app::largest_capture_bytes);
+}
+
 TEST_CASE("a fixture held by another campaign isn't run until that campaign is released (R13)", "[impulsor][run]") {
   auto const space = workspace{};
   space.ready_chat("p2");

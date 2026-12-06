@@ -312,10 +312,8 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   auto outcome = std::pair{store::outcome::crash, std::string{}};
   auto run_id  = std::string{};
   {
-    auto host = rt::runtime::open(
-        rt::runtime_options{.database_   = {.path_ = database},
-                            .extensions_ = registry,
-                            .budget_     = rt::run_budget{.attempt_ceiling_ = attempts, .run_deadline_ = deadline}});
+    auto host = rt::runtime::open(rt::runtime_options{
+        .database_ = {.path_ = database}, .extensions_ = registry, .budget_ = scenario_budget(attempts, deadline)});
     if (!host) {
       return fail(io, store::outcome::driver_error, std::format("cannot open the engine: {}", host.error().message()));
     }
@@ -912,6 +910,15 @@ auto run_outcome(engine::workflow_run const& run) -> std::pair<store::outcome, s
   default:
     return {store::outcome::driver_error, "the run hasn't finished"};
   }
+}
+
+auto scenario_budget(std::uint64_t attempts, std::chrono::milliseconds deadline) -> rt::run_budget {
+  return rt::run_budget{.input_bytes_          = std::uint64_t{64} << 20U,
+                        .result_bytes_         = largest_capture_bytes * scenario_activity_concurrency,
+                        .evidence_bytes_       = std::nullopt,
+                        .activity_concurrency_ = scenario_activity_concurrency,
+                        .attempt_ceiling_      = attempts,
+                        .run_deadline_         = deadline};
 }
 
 auto fill_placeholders(std::string_view text, std::map<std::string, std::string, std::less<>> const& values,

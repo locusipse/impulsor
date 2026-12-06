@@ -10,9 +10,27 @@ on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
 
-**Pinned:** `cbdf7db` (engine ADR-0013), serving the scenarios' surface
-`lua-5.5-v5`. On 2026-12-05 the engine's `master` was 122 commits ahead, at
-ADR-0023 (`lua-5.5-v9`). Bump the pin in its own change.
+**Pinned:** `65ba476`, the engine's `master` on 2026-12-05 (ADR-0024,
+newest surface `lua-5.5-v9`). The scenarios stay on `lua-5.5-v5`, which the
+engine still serves. Bump the pin in its own change.
+
+What the bump from `cbdf7db` (ADR-0013) brought, as it touches impulsor:
+
+- ADRs 0014 to 0024: the shared daemon, child workflows and fan-out
+  (`lua-5.5-v6`), evaluation leases, lanes, call options and failures as
+  values (`v7`), durable timers (`v8`), signals (`v9`), deduplicated starts
+  and exclusive keys, and proven overruns settling in full.
+- Engine migrations 0002 to 0007 in the database file; they apply when
+  impulsor opens it. Impulsor's own series (`_impulsor_migrations`) is
+  unchanged.
+- Three new run statuses (`waiting_children`, `waiting_timer`,
+  `waiting_signal`), which the viewer names.
+- A worker completion larger than its attempt's result reservation now
+  fails the activity with `result_exceeds_reservation` (engine PR #73).
+  Before, it committed and left the reservation held. The engine's default
+  budget reserves 256 KiB for each attempt and 1 MiB of results for a
+  run, less than one scrollback capture, so `impulsor run` now sets the
+  byte classes of its budget too ([design 3.1](design.md#31-scenarios-lua)).
 
 ## Cloning and updating
 

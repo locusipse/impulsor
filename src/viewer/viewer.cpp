@@ -85,6 +85,12 @@ auto status_name(engine::run_status status) -> std::string {
     return "cancelled";
   case engine::run_status::nondeterministic:
     return "nondeterministic";
+  case engine::run_status::waiting_children:
+    return "waiting_children";
+  case engine::run_status::waiting_timer:
+    return "waiting_timer";
+  case engine::run_status::waiting_signal:
+    return "waiting_signal";
   }
   return "unknown";
 }
