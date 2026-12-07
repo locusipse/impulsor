@@ -1,6 +1,7 @@
 # ADR 0001 — herdr is the terminal backend, behind an interface
 
-**Status** · Accepted by the owner on 2026-12-07, recording a decision
+**Status** · Superseded by [ADR 0007](0007-impulsor-owns-its-terminal-layer.md) on 2026-12-07.
+Accepted by the owner on 2026-12-07, recording a decision
 made on or before 2026-11-29 (the date the handoff was written) in
 [docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decision D1.
 

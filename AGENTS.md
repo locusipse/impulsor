@@ -1,7 +1,11 @@
 # impulsor
 
 Scenario tests of the real interactive apps (Codex, Claude Code) through
-[herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine).
+[herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine),
+until the refactor ([ADR 0008](docs/adr/0008-library-and-single-session-cli.md)):
+impulsor becomes a terminal library and a single-session CLI without the
+engine, with its own terminal layer on libghostty-vt instead of herdr
+([ADR 0007](docs/adr/0007-impulsor-owns-its-terminal-layer.md)).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
@@ -19,7 +23,8 @@ boundary are the owning product's
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
 | How it is built: components, host readers, activities, evidence, packaging, campaigns | [docs/architecture.md](docs/architecture.md) |
-| Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule); adding a decision | [docs/adr/README.md](docs/adr/README.md) |
+| The target and the refactor: the terminal library, what stays, what is recut, what moves to Centurion, the five steps | [docs/spec.md, Direction](docs/spec.md#direction), [architecture 5](docs/architecture.md#5-target-the-terminal-library); the steps' order and status in [products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md) |
+| Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule, the own terminal layer on libghostty-vt in ADR 0007, the library and single-session CLI without the engine in ADR 0008); adding a decision | [docs/adr/README.md](docs/adr/README.md) |
 | History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
 | Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |

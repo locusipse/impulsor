@@ -1,6 +1,7 @@
 # ADR 0006 — centurion-engine as a git submodule until both repositories are public
 
-**Status** · Accepted by the owner on 2026-12-07, recording a decision
+**Status** · Superseded by [ADR 0008](0008-library-and-single-session-cli.md) on 2026-12-07.
+Accepted by the owner on 2026-12-07, recording a decision
 made on 2026-11-30 (the commit that added the submodule) in
 [docs/engine.md](../engine.md#the-engine-dependency), in
 [cmake/dependencies.cmake](../../cmake/dependencies.cmake) and in the
