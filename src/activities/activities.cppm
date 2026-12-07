@@ -206,10 +206,25 @@ export struct request {
   std::string input_json_;  ///< Its input.
 };
 
+/// How an operation finished. The engine adapter maps it one to one onto the engine's execution status.
+export enum class result_status : std::uint8_t {
+  succeeded, ///< A result: an expected stop is a success too, carrying its outcome.
+  failed,    ///< A failure no retry could fix: malformed input, or a `stop`.
+};
+
+/// How an operation ended, in terms no engine type appears in.
+export struct result {
+  result_status              status_{};        ///< Whether it succeeded.
+  std::optional<std::string> result_json_{};   ///< For a success, the result's JSON.
+  std::string                error_class_{};   ///< For a failure, its stable class.
+  std::string                error_message_{}; ///< For a failure, its one-line diagnostic.
+  std::optional<std::string> error_json_{};    ///< For a failure, its structured JSON.
+};
+
 /// What one `advance` decided.
 export struct step {
-  std::optional<centurion::engine::activity::execution_result> done_;   ///< The result, once finished.
-  std::chrono::milliseconds                                    wait_{}; ///< Otherwise, the delay before the next round.
+  std::optional<result>     done_;   ///< The result, once finished.
+  std::chrono::milliseconds wait_{}; ///< Otherwise, the delay before the next round.
 };
 
 /// One activity in progress.
@@ -244,6 +259,12 @@ protected:
 /// @param hooks Where to record effect evidence.
 /// @return The operation.
 export auto start(kind which, request call, services& with, evidence_hooks hooks = {}) -> std::unique_ptr<operation>;
+
+/// The engine adapter's result mapping: one to one, with no retry delay and no park, as `succeed` and `invalid_input`
+/// build their results.
+/// @param done The operation's result.
+/// @return The engine's execution result.
+export auto to_engine(result done) -> centurion::engine::activity::execution_result;
 
 /// Registers and authorizes every activity. Each attempt runs as an operation on @p on, which must support timers
 /// (an `async::thread_executor`); with `with.evidence_` set, sends record their effect evidence there.
@@ -325,6 +346,8 @@ export auto reconcile_send(std::string_view intent_json, host::codex::session_in
 
 /// @cond internal
 // Not exported: each activity's starter, defined in its own implementation unit.
+auto succeed(std::string result_json) -> result;
+auto invalid_input(std::string message) -> result;
 auto start_launch(request call, services& with) -> std::unique_ptr<operation>;
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation>;
 auto start_await_turn(request call, services& with) -> std::unique_ptr<operation>;

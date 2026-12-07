@@ -6,7 +6,6 @@
  */
 module impulsor.activities;
 
-import :support;
 import centurion.engine.activity;
 import centurion.engine.async;
 import centurion.engine.extension;
@@ -75,7 +74,7 @@ public:
     while (true) {
       auto next = operation->advance();
       if (next.done_) {
-        co_return std::move(*next.done_);
+        co_return to_engine(std::move(*next.done_));
       }
       if (co_await engine::async::sleep_for(next.wait_, context.cancellation_) == engine::async::wait_status::cancelled) {
         co_return cancelled();
@@ -85,6 +84,20 @@ public:
 };
 
 } // namespace
+
+auto to_engine(result done) -> engine::activity::execution_result {
+  return engine::activity::execution_result{
+      .status_        = done.status_ == result_status::succeeded ? engine::activity::execution_status::succeeded
+                                                                 : engine::activity::execution_status::failed,
+      .result_json_   = std::move(done.result_json_),
+      .error_class_   = std::move(done.error_class_),
+      .error_message_ = std::move(done.error_message_),
+      .error_json_    = std::move(done.error_json_),
+      .retry_after_   = std::nullopt,
+      .park_          = false,
+      .park_timeout_  = std::nullopt,
+  };
+}
 
 refused::refused(std::string message) : _message(std::move(message)) {
 }

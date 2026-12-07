@@ -14,8 +14,7 @@ module;
 
 module impulsor.activities;
 
-import :support;
-import centurion.engine.activity;
+import :json;
 import std;
 
 /// @cond internal
@@ -65,13 +64,11 @@ struct glz::meta<impulsor::activities::stop_error> : impulsor::activities::under
 namespace impulsor::activities {
 namespace {
 
-namespace engine = centurion::engine;
-
 class finished final : public operation {
-  engine::activity::execution_result _result;
+  result _result;
 
 public:
-  explicit finished(engine::activity::execution_result result) : _result(std::move(result)) {
+  explicit finished(result done) : _result(std::move(done)) {
   }
   auto advance() -> step override {
     return step{.done_ = _result, .wait_ = {}};
@@ -106,13 +103,12 @@ auto start_stop(request call) -> std::unique_ptr<operation> {
                                             .reason_    = input->reason_,
                                             .detail_    = input->detail_,
                                             .retryable_ = false});
-  return std::make_unique<finished>(engine::activity::execution_result{
-      .status_        = engine::activity::execution_status::failed,
+  return std::make_unique<finished>(result{
+      .status_        = result_status::failed,
       .result_json_   = std::nullopt,
       .error_class_   = "stopped",
       .error_message_ = std::format("{}: {}", input->outcome_, input->reason_),
       .error_json_    = std::move(error_json),
-      .retry_after_   = std::nullopt,
   });
 }
 

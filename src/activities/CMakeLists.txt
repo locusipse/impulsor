@@ -4,8 +4,9 @@ impulsor_add_module(activities
   LAYER domain
   DOMAIN activities
   INTERFACES activities.cppm
-  PRIVATE_INTERFACES support.cppm
-  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp bookkeeping.cpp campaign.cpp machine.cpp
+  PRIVATE_INTERFACES support.cppm json.cppm
+  SOURCES activities.cpp contract.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp quiet.cpp bookkeeping.cpp
+          precondition.cpp machine.cpp
   DEPS
     impulsor::backend
     impulsor::host_codex

@@ -8,7 +8,6 @@ module;
 
 module impulsor.activities:support;
 
-import centurion.engine.activity;
 import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
@@ -81,12 +80,6 @@ auto epoch_ms(host::codex::timestamp at) -> std::int64_t;
 
 /// Lowercase hexadecimal SHA-256.
 auto sha256(std::string_view text) -> std::string;
-
-/// A successful activity result.
-auto succeed(std::string result_json) -> centurion::engine::activity::execution_result;
-
-/// A failed activity result that is never retried, for input no retry could fix.
-auto invalid_input(std::string message) -> centurion::engine::activity::execution_result;
 
 /// Describes a backend error in one line.
 auto describe(backend::error const& failure) -> std::string;

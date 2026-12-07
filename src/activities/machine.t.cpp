@@ -4,7 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
-import centurion.engine.activity;
 import impulsor.activities;
 import impulsor.backend;
 import impulsor.host.machine;
@@ -104,7 +103,7 @@ public:
     for (auto round = 0; round < 1000; ++round) {
       auto next = operation->advance();
       if (next.done_) {
-        REQUIRE(next.done_->status_ == centurion::engine::activity::execution_status::succeeded);
+        REQUIRE(next.done_->status_ == activities::result_status::succeeded);
         auto parsed = node{};
         REQUIRE_FALSE(glz::read_json(parsed, next.done_->result_json_.value_or("")));
         return parsed;
@@ -216,7 +215,7 @@ TEST_CASE("a fixture step acts only on the run's locked fixture", "[activities][
       activities::kind::fixture,
       activities::request{.run_id_ = "r", .command_key_ = "k", .input_json_ = R"({"action":"restore","dir":"/"})"},
       stage.services);
-  CHECK(operation->advance().done_->status_ != centurion::engine::activity::execution_status::succeeded);
+  CHECK(operation->advance().done_->status_ != activities::result_status::succeeded);
 }
 
 TEST_CASE("Codex trusts the fixture and its plugin is switched off, then both are undone to the backup's bytes",
@@ -276,7 +275,7 @@ TEST_CASE("Claude Code trusts the fixture and forgets it again", "[activities][h
                                                          .command_key_ = "k",
                                                          .input_json_  = R"({"host":"claude","plugin":"x@y","enabled":false})"},
                                      stage.services);
-  CHECK(operation->advance().done_->status_ != centurion::engine::activity::execution_status::succeeded);
+  CHECK(operation->advance().done_->status_ != activities::result_status::succeeded);
 }
 
 TEST_CASE("a release closes each earlier run's workspace, waits for its agents to exit, then releases (R23)",
