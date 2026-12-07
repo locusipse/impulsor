@@ -107,6 +107,19 @@ TEST_CASE("spawn opens a tab and runs the exact command line in it", "[session][
   CHECK(t.since(at) == std::vector<std::string>{"create_tab w1 A /FIXTURE", "run p2 codex -s workspace-write"});
 }
 
+TEST_CASE("a terminal adapter rejects direct launch before opening a tab", "[session][terminal_host]") {
+  auto       t       = bench{};
+  auto       attempt = request(t.group.group_id_);
+  auto const at      = t.mark();
+  attempt.command_.clear();
+  attempt.argv_      = {"/usr/bin/true"};
+  auto const started = t.host.spawn(attempt);
+  REQUIRE_FALSE(started.has_value());
+  CHECK(started.error().error_.kind_ == session::error_kind::unsupported);
+  CHECK_FALSE(started.error().opened_.has_value());
+  CHECK(t.since(at).empty());
+}
+
 TEST_CASE("a spawn that fails after the tab opened carries the IDs it opened", "[session][terminal_host]") {
   auto t = bench{};
   t.fake.fail_next("run", backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});

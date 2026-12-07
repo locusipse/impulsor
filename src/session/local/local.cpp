@@ -558,11 +558,20 @@ auto local_host::spawn(spawn_request const& request) -> spawn_result {
       return std::unexpected(spawn_error{.error_ = not_owned("group", request.group_id_), .opened_ = std::nullopt});
     }
   }
-  if (request.command_.empty()) {
+  if (request.command_.empty() && request.argv_.empty()) {
     return std::unexpected(spawn_error{.error_ = rejected("a session needs a command to run"), .opened_ = std::nullopt});
   }
-  auto started = _impl->start(request.group_id_, request.cwd_, {_impl->settings.shell_.string(), "-c", request.command_},
-                              request.env_, request.size_.value_or(default_size), request.recording_path_);
+  if (!request.argv_.empty() &&
+      (!request.command_.empty() || !std::filesystem::path(request.argv_.front()).is_absolute() ||
+       std::ranges::any_of(request.argv_, [](std::string const& argument) { return argument.contains('\0'); }))) {
+    return std::unexpected(spawn_error{
+        .error_  = rejected("a direct launch needs an absolute executable, arguments without NUL, and no shell command"),
+        .opened_ = std::nullopt});
+  }
+  auto argv =
+      request.argv_.empty() ? std::vector{_impl->settings.shell_.string(), std::string{"-c"}, request.command_} : request.argv_;
+  auto started = _impl->start(request.group_id_, request.cwd_, std::move(argv), request.env_,
+                              request.size_.value_or(default_size), request.recording_path_);
   if (!started) {
     return std::unexpected(spawn_error{.error_ = started.error(), .opened_ = std::nullopt});
   }

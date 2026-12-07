@@ -82,7 +82,7 @@ public:
   /// @param group_id The group.
   /// @return Success, the first recording failure, or `not_owned`.
   auto close_group(std::string_view group_id) -> result<void> override;
-  /// Opens a session in a group and runs the command line in it with the shell's `-c`.
+  /// Opens a session in a group and runs its shell command or executes an absolute executable with exact arguments.
   /// A recording path opts in to a new private asciicast file, created before the command starts. If startup fails,
   /// the provisional file is removed when the path still names it and can be unlinked.
   /// @param request What to start; the size defaults to 80 by 24.

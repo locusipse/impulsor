@@ -16,7 +16,7 @@
 # targets must never link them (checked below).
 #
 # A module marked ENGINE_FREE (the terminal library) must not use
-# centurion-engine at all; _hp_check_engine_free() below states the rule.
+# centurion-engine at all; _impulsor_check_engine_free() below states the rule.
 
 include_guard(GLOBAL)
 
@@ -43,7 +43,7 @@ endfunction()
 # target (impulsor::backend) to the target it aliases (impulsor_backend).
 # Anything else (a generator expression, a plain library name) is returned
 # unchanged.
-function(_hp_resolve dep out_var)
+function(_impulsor_resolve dep out_var)
   if(dep MATCHES "^\\$<LINK_ONLY:([^$<>]+)>$")
     set(dep "${CMAKE_MATCH_1}")
   endif()
@@ -60,7 +60,7 @@ endfunction()
 # requirements. Edges written as aliases (impulsor::backend) count as edges to
 # the aliased target. Fails on generator expressions naming first-party
 # targets, because they cannot be evaluated reliably at configure time.
-function(_hp_direct_deps target registered tests out_var)
+function(_impulsor_direct_deps target registered tests out_var)
   get_target_property(link "${target}" LINK_LIBRARIES)
   get_target_property(iface "${target}" INTERFACE_LINK_LIBRARIES)
   set(result "")
@@ -71,7 +71,7 @@ function(_hp_direct_deps target registered tests out_var)
     # A PRIVATE dependency of a static library propagates as $<LINK_ONLY:dep>
     # and first-party edges are written as aliases; both are plain production
     # edges.
-    _hp_resolve("${dep}" dep)
+    _impulsor_resolve("${dep}" dep)
     if(dep MATCHES "\\$<")
       foreach(candidate IN LISTS registered tests)
         string(REGEX REPLACE "^impulsor_" "impulsor::" alias "${candidate}")
@@ -104,7 +104,7 @@ endfunction()
 #   (b) the same walk starts from the test target, so TEST_DEPS are covered.
 #   (c) the module's own directory (not recursive) has no *.cppm, *.cpp or
 #       *.t.cpp line that imports, includes or names centurion.
-function(_hp_check_engine_free target registered)
+function(_impulsor_check_engine_free target registered)
   set(errors "")
   set(roots "${target}")
   get_target_property(test_target "${target}" IMPULSOR_TEST_TARGET)
@@ -123,7 +123,7 @@ function(_hp_check_engine_free target registered)
         if(NOT raw OR raw MATCHES "-NOTFOUND$")
           continue()
         endif()
-        _hp_resolve("${raw}" dep)
+        _impulsor_resolve("${raw}" dep)
         if(dep MATCHES "\\$<")
           if(dep MATCHES "centurion")
             list(APPEND errors "${root}: ${current} links '${raw}', a generator expression naming centurion")
@@ -138,7 +138,10 @@ function(_hp_check_engine_free target registered)
           continue()
         endif()
         get_target_property(source_dir "${dep}" SOURCE_DIR)
-        if(source_dir AND source_dir MATCHES "^${PROJECT_SOURCE_DIR}/extern/centurion-engine(/|$)")
+        # The parent can provide the pinned Glaze package from the engine's vendor tree. Its verified alias
+        # is the only exception to the source directory check. Still traverse its links as for any library.
+        if(source_dir AND source_dir MATCHES "^${PROJECT_SOURCE_DIR}/extern/centurion-engine(/|$)"
+           AND NOT dep STREQUAL "${_impulsor_reused_glaze_target}")
           list(APPEND errors "${root}: ${current} links ${dep}, built from the engine in ${source_dir}")
           continue()
         endif()
@@ -181,7 +184,7 @@ function(impulsor_check_architecture)
 
   foreach(target IN LISTS registered)
     get_target_property(layer "${target}" IMPULSOR_LAYER)
-    _hp_direct_deps("${target}" "${registered}" "${tests}" deps)
+    _impulsor_direct_deps("${target}" "${registered}" "${tests}" deps)
     set(_deps_${target} "${deps}")
 
     foreach(dep IN LISTS deps)
@@ -257,7 +260,7 @@ function(impulsor_check_architecture)
   foreach(target IN LISTS registered)
     get_target_property(free "${target}" IMPULSOR_ENGINE_FREE)
     if(free)
-      _hp_check_engine_free("${target}" "${registered}")
+      _impulsor_check_engine_free("${target}" "${registered}")
       math(EXPR engine_free_count "${engine_free_count} + 1")
     endif()
   endforeach()

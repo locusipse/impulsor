@@ -56,10 +56,11 @@ export struct spawn_request {
   std::string                                      group_id_;         ///< The group the new session joins.
   std::string                                      label_;            ///< The session's label (its tab's title).
   std::filesystem::path                            cwd_;              ///< The working directory.
-  std::string                                      command_;          ///< The exact command line, typed and run as written.
+  std::string                                      command_;          ///< The shell command. Leave empty for a direct launch.
   std::vector<std::pair<std::string, std::string>> env_;              ///< Extra variables for the command; none by default.
   std::optional<size>                              size_;             ///< The terminal's size; the host's default when absent.
   std::optional<std::filesystem::path>             recording_path_{}; ///< A new asciicast file, or empty for no recording.
+  std::vector<std::string>                         argv_{}; ///< Local only. An absolute executable followed by its arguments.
 };
 
 /// A session a host started.

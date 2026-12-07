@@ -34,11 +34,13 @@ for each local run. Fixture locking uses the configured default database,
 shared with herdr runs using that database. See the
 [CLI contract](cli.md#commands) for local run limits.
 
-The local session library can write an asciicast v3 recording when the caller
-supplies a new file path at spawn. It records terminal output, resize and
-exit information, and session events. Input is omitted. Replay applies the
-recorded output and resizes to a fresh terminal emulator and returns its
-screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
+The local session library can start a shell command or launch an absolute
+executable with exact arguments. Direct launch uses the same environment
+and process permissions as shell launch. It can write an asciicast v3
+recording when the caller supplies a new file path at spawn. It records
+terminal output, resize and exit information, and session events. Input is
+omitted. Replay applies the recorded output and resizes to a fresh terminal
+emulator and returns its screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
 
 ## What impulsor does
 
