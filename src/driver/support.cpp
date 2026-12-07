@@ -199,6 +199,11 @@ auto find_overlay(std::string_view screen) -> std::optional<std::string_view> {
       return text;
     }
   }
+  // Codex 0.174.0 asks at startup before /status is available. Match its prompt and choice independently of line wraps.
+  constexpr auto trust_prompt = std::string_view{"Trust this folder?"};
+  if (screen.contains(trust_prompt) && screen.contains("Trust and continue")) {
+    return trust_prompt;
+  }
   return std::nullopt;
 }
 

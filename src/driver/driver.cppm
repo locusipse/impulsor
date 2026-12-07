@@ -251,7 +251,7 @@ export inline constexpr std::array<std::string_view, 1> claude_dialog_texts{
     "Yes, I trust this folder",
 };
 
-/// Finds an approval overlay text, or a Claude Code dialog text, on a screen.
+/// Finds an approval overlay or a Codex or Claude Code trust dialog on a screen.
 /// @param screen The visible screen.
 /// @return The first overlay text found, or nothing.
 export auto find_overlay(std::string_view screen) -> std::optional<std::string_view>;

@@ -254,6 +254,8 @@ TEST_CASE("overlay texts are matched exactly", "[activities][overlay]") {
         "Would you like to run the following command?");
   CHECK(driver::find_overlay("Yes, and don't ask again for this command") == "Yes, and don't ask again for");
   CHECK_FALSE(driver::find_overlay("would you like to run the following command?").has_value());
+  CHECK_FALSE(driver::find_overlay("The prompt says: Trust this folder?").has_value());
+  CHECK_FALSE(driver::find_overlay("Use the Trust and continue option.").has_value());
   CHECK_FALSE(driver::find_overlay("› ").has_value());
 }
 

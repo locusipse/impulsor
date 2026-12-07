@@ -199,7 +199,8 @@ stop the run; the same files with the root renamed pass.
 state is `blocked`, from any code path.
 *Test:* an approval appears in the middle of a step, in the middle of a
 repeat wait, and at launch. Each ends with `blocked`, and the backend
-recorded no sends after detection.
+records no sends after detection. The Codex folder-trust screen also stops
+a local launch before it types `/status` or presses Enter.
 
 **R8. Stops leave chats running.** Every outcome other than `completed`
 leaves panes and host processes alive.
