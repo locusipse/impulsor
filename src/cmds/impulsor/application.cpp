@@ -32,6 +32,7 @@ import impulsor.host.claude;
 import impulsor.host.codex;
 import impulsor.host.machine;
 import impulsor.scenario;
+import impulsor.session;
 import impulsor.store;
 import impulsor.viewer;
 
@@ -195,9 +196,10 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
     return fail(io, store::outcome::driver_error, terminal.error());
   }
   auto guard     = backend::owned{**terminal};
+  auto adapter   = session::terminal_host{guard};
   auto sessions  = host::codex::session_index(env.sessions_, env.sessions_max_age_);
   auto with      = activities::services{};
-  with.terminal_ = &guard;
+  with.terminal_ = &adapter;
   with.sessions_ = &sessions;
   with.timing_   = env.timing_;
   // The chats' files and the settings backups sit beside the database, as absolute paths: a chat starts in its
@@ -532,7 +534,8 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
   if (!terminal) {
     report(false, "terminal backend", terminal.error());
   } else {
-    auto const server = (*terminal)->ping();
+    auto       adapter = session::terminal_host{**terminal};
+    auto const server  = adapter.info();
     report(server.has_value(), "terminal backend",
            server ? std::format("{} protocol {}", server->version_, server->protocol_)
                   : backend::to_string(server.error().kind_));

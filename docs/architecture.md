@@ -157,7 +157,8 @@ Command keys are the scenario's step IDs.
 takes JSON input and returns an `operation` whose `advance` does one short
 round of backend and host reads and finishes with a `driver::result` (a
 `succeeded` or `failed` status, the result or error JSON, the error class and
-message). The module imports `impulsor.backend`, the host readers and
+message). The module reaches the terminal through `impulsor.session`'s `host`
+(see [3.3](#33-terminal-backend-herdr)), and imports the host readers and
 `impulsor.digest`, and names no engine type; the build enforces that
 ([5.2](#52-construction-plan)). `impulsor.activities` (`src/activities/`) is
 the engine side: the registration, the frozen contracts (`contract.cpp`), the
@@ -187,6 +188,16 @@ The effect-class names above are descriptive. The engine classes
 (`store::activity_effect`, set in `src/activities/contract.cpp`): `launch`
 and `fixture` are `at_most_once`, `send` is `reconcilable`, `host_config`
 and `release` are `idempotent`, and the rest are `pure`.
+
+**Launch order.** A launch opens the run's workspace if it has none, builds
+the launch command, and then spawns the chat in a new tab. For a Claude Code
+chat the command carries the chat's own hook settings, so it is built, and
+its settings file written, before the tab exists: a Claude launch whose command
+can't be built (no hook command, unwritable folder, invalid `host.settings`)
+ends `driver_error` without opening a tab. Before step 2 the tab was opened
+first and left behind. A spawn that fails after the tab opened still records
+the workspace, tab and pane IDs in the result, so the tab can be found and
+closed.
 
 **Safety invariant.** While a run is waiting, it is always waiting on a
 impulsor activity, and every such activity watches its chat (and, for
@@ -254,6 +265,19 @@ gets its own **herdr workspace**. Pin and check a minimum herdr version (its
 protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
 later alternatives behind the same interface
 ([ADR 0001](adr/0001-herdr-terminal-backend.md)).
+
+The driver doesn't call this interface directly. It works through the session
+interface, `impulsor.session` (`src/session/`, [ADR 0009](adr/0009-session-interface-and-local-backend.md)):
+a `host` with groups (herdr's workspaces), sessions (its panes), `spawn`,
+input, reads, `status`, `list_processes`, and for a host that can, `resize`,
+snapshots, events, `kill` and the exit status. `terminal_host` adapts any
+`backend::terminal` behind it, forwarding one call to one call (`spawn` is
+`create_tab` then `run`); what herdr can't do (`resize`, `kill`, the exit
+status, a spawn with extra variables or a size) answers `unsupported`, and a
+failed `run` after the tab opened returns the IDs it opened in the error.
+The CLI wraps the ownership guard in a `terminal_host`; the guard's adopt
+hooks stay on the guard. The value types of the backend are re-exported by
+the session module until step 5 moves them.
 
 Built as `impulsor.backend` (the `terminal` interface, the `owned` guard that
 refuses any workspace, tab or pane the run didn't create, and a scripted
@@ -821,6 +845,7 @@ Each step keeps the tests green.
    | `impulsor.digest` | `src/libs/digest/` | A local SHA-256 ([3.4](#34-host-readers)). |
    | `impulsor.backend` | `src/backend/` | The `terminal` interface, the `owned` guard and the fake ([3.3](#33-terminal-backend-herdr)). |
    | `impulsor.backend.herdr` | `src/backend/herdr/` | The herdr backend. |
+   | `impulsor.session` | `src/session/` | The session interface, `host`, and `terminal_host`, which adapts a `backend::terminal` behind it ([3.3](#33-terminal-backend-herdr)). Step 2. |
    | `impulsor.host.codex`, `.claude`, `.machine` | `src/host/` | The host and machine readers ([3.4](#34-host-readers)). |
    | `impulsor.driver` | `src/driver/` | The eight operations behind `driver::start` ([3.2](#32-activities)). |
    | `impulsor.activities` | `src/activities/` | On top, and engine-bound: the registration, contracts, adapter and the activities that touch only the engine's records. Not in the library. |

@@ -27,6 +27,7 @@ boundary are the owning product's
 | Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule, the own terminal layer on libghostty-vt in ADR 0007, the library and single-session CLI without the engine in ADR 0008, the session interface, local backend and Zig build in ADR 0009); adding a decision | [docs/adr/README.md](docs/adr/README.md) |
 | History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
 | Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
+| The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), [architecture 3.3](docs/architecture.md#33-terminal-backend-herdr), [ADR 0009](docs/adr/0009-session-interface-and-local-backend.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [architecture 3.12](docs/architecture.md#312-packaging) |
 | Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
@@ -70,7 +71,7 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
   a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
   [ADR 0006](docs/adr/0006-engine-as-a-git-submodule.md)).
 - **Engine-free library.** Modules marked `ENGINE_FREE` in
-  `impulsor_add_module()` (backend, backend.herdr, host.*, digest, driver)
+  `impulsor_add_module()` (backend, backend.herdr, session, host.*, digest, driver)
   must not link or import centurion-engine, directly or through a module
   that does; configure fails otherwise
   ([architecture 5.2](docs/architecture.md#52-construction-plan)). Engine

@@ -60,6 +60,7 @@ export enum class error_kind : std::uint8_t {
   rejected,             ///< The backend answered with an error (`code_` and `message_` are its own).
   protocol,             ///< The backend's answer wasn't what its protocol promises.
   unsupported_protocol, ///< The backend speaks a protocol version this build wasn't checked against.
+  unsupported,          ///< The backend can't do what was asked, such as a resize through herdr's adapter.
 };
 
 /// Returns the kind's name.

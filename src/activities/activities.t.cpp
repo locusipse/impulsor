@@ -15,12 +15,14 @@ import impulsor.activities;
 import impulsor.backend;
 import impulsor.digest;
 import impulsor.host.codex;
+import impulsor.session;
 import std;
 
 namespace {
 
 namespace activities = impulsor::activities;
 namespace backend    = impulsor::backend;
+namespace session    = impulsor::session;
 namespace codex      = impulsor::host::codex;
 namespace engine     = centurion::engine;
 
@@ -74,16 +76,17 @@ public:
 
 // One chat on the fake backend, behind the guard, with services over a sessions folder and a manual clock.
 struct stage {
-  sessions_folder      folder;
-  backend::fake        fake;
-  backend::owned       guard{fake};
-  codex::session_index sessions{folder.root(), std::nullopt};
-  clock_point          now{};
-  activities::services services;
-  std::string          pane;
+  sessions_folder        folder;
+  backend::fake          fake;
+  backend::owned         guard{fake};
+  session::terminal_host adapter{guard};
+  codex::session_index   sessions{folder.root(), std::nullopt};
+  clock_point            now{};
+  activities::services   services;
+  std::string            pane;
 
   explicit stage(clock_point start) : now(start) {
-    services.terminal_ = &guard;
+    services.terminal_ = &adapter;
     services.sessions_ = &sessions;
     services.now_      = [this] { return now; };
     auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
@@ -237,6 +240,7 @@ TEST_CASE("a v5 scenario calls the activities through the engine's extension reg
   auto       folder   = sessions_folder{};
   auto       fake     = backend::fake{};
   auto       guard    = backend::owned{fake};
+  auto       adapter  = session::terminal_host{guard};
   auto       sessions = codex::session_index(folder.root(), std::nullopt);
   auto const ws       = guard.create_workspace("impulsor-test", fixture_dir);
   REQUIRE(ws.has_value());
@@ -244,7 +248,7 @@ TEST_CASE("a v5 scenario calls the activities through the engine's extension reg
   fake.script_screens(ws->pane_id_, {"› "});
 
   auto with      = activities::services{};
-  with.terminal_ = &guard;
+  with.terminal_ = &adapter;
   with.sessions_ = &sessions;
   auto result    = std::optional<std::string>{};
   {
@@ -286,6 +290,7 @@ TEST_CASE("a send through the engine records its intent and outcome as effect ev
   auto       folder   = sessions_folder{};
   auto       fake     = backend::fake{};
   auto       guard    = backend::owned{fake};
+  auto       adapter  = session::terminal_host{guard};
   auto       sessions = codex::session_index(folder.root(), std::nullopt);
   auto const ws       = guard.create_workspace("impulsor-test", fixture_dir);
   REQUIRE(ws.has_value());
@@ -304,7 +309,7 @@ TEST_CASE("a send through the engine records its intent and outcome as effect ev
                                      stamp(wall - std::chrono::seconds{5}), stamp(wall + std::chrono::seconds{3})));
 
   auto with          = activities::services{};
-  with.terminal_     = &guard;
+  with.terminal_     = &adapter;
   with.sessions_     = &sessions;
   with.timing_.poll_ = std::chrono::milliseconds{20};
   auto result        = std::optional<std::string>{};

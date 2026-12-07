@@ -14,6 +14,7 @@ import :support;
 import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 /// @cond internal
@@ -326,7 +327,7 @@ class launch_operation final : public operation {
   auto reuse() -> step {
     auto const& from     = *_input.reuse_;
     auto&       terminal = *_services->terminal_;
-    auto        server   = terminal.ping();
+    auto        server   = terminal.info();
     if (!server) {
       return finish(outcome::driver_error, std::format("the backend didn't answer: {}", describe(server.error())));
     }
@@ -360,7 +361,7 @@ class launch_operation final : public operation {
     }
     // herdr reuses IDs: the workspace must still be that run's before anything in it is touched.
     auto const expected = std::format("impulsor-{}", from.run_id_);
-    auto const label    = terminal.workspace_label(recorded->workspace_id_);
+    auto const label    = terminal.group_label(recorded->workspace_id_);
     if (!label || *label != expected) {
       return finish(outcome::needs_session,
                     std::format("chat {}: workspace {} is no longer {}", _input.label_, recorded->workspace_id_, expected));
@@ -372,7 +373,7 @@ class launch_operation final : public operation {
     if (auto stop = watched()) {
       return std::move(*stop);
     }
-    auto const info = terminal.process_info(recorded->pane_id_);
+    auto const info = terminal.list_processes(recorded->pane_id_);
     if (!info) {
       return finish(outcome::needs_session,
                     std::format("chat {}: cannot read pane {}: {}", _input.label_, recorded->pane_id_, describe(info.error())));
@@ -434,7 +435,7 @@ class launch_operation final : public operation {
       return reuse();
     }
     auto& terminal = *_services->terminal_;
-    auto  server   = terminal.ping();
+    auto  server   = terminal.info();
     if (!server) {
       return finish(outcome::driver_error, std::format("the backend didn't answer: {}", describe(server.error())));
     }
@@ -447,21 +448,14 @@ class launch_operation final : public operation {
     // Each run gets its own workspace (architecture 3.3); its first tab stays a plain shell, and each chat gets a tab.
     auto workspace = _services->workspaces_.find(_call.run_id_);
     if (workspace == _services->workspaces_.end()) {
-      auto created = terminal.create_workspace(std::format("impulsor-{}", _call.run_id_), _input.cwd_);
+      auto created = terminal.open_group(std::format("impulsor-{}", _call.run_id_), _input.cwd_);
       if (!created) {
         return finish(outcome::driver_error, std::format("cannot create the run's workspace: {}", describe(created.error())));
       }
-      workspace = _services->workspaces_.emplace(_call.run_id_, created->workspace_id_).first;
+      workspace = _services->workspaces_.emplace(_call.run_id_, created->group_id_).first;
     }
-    auto tab = terminal.create_tab(workspace->second, _input.label_, _input.cwd_);
-    if (!tab) {
-      return finish(outcome::driver_error, std::format("cannot open a tab: {}", describe(tab.error())));
-    }
-    _result.workspace_id_ = tab->workspace_id_;
-    _result.tab_id_       = tab->tab_id_;
-    _result.pane_id_      = tab->pane_id_;
-    _watcher.emplace(terminal, tab->pane_id_);
 
+    // The Claude command is built before the tab is opened: a launch that can't build it opens nothing (architecture 3.2).
     auto command = _input.command_;
     if (claude()) {
       _result.host_ = "claude";
@@ -471,9 +465,28 @@ class launch_operation final : public operation {
       }
       command = std::move(*built);
     }
-    if (auto const ran = terminal.run(tab->pane_id_, command); !ran) {
-      return finish(outcome::driver_error, std::format("cannot start the agent: {}", describe(ran.error())));
+    auto const started = terminal.spawn(session::spawn_request{.group_id_ = workspace->second,
+                                                               .label_    = _input.label_,
+                                                               .cwd_      = _input.cwd_,
+                                                               .command_  = std::move(command),
+                                                               .env_      = {},
+                                                               .size_     = std::nullopt});
+    if (!started) {
+      // A spawn that failed after the tab opened still records where it is, and is watched, as a failed run was before.
+      auto const& failure = started.error();
+      if (failure.opened_) {
+        _result.workspace_id_ = failure.opened_->group_id_;
+        _result.tab_id_       = failure.opened_->tab_id_;
+        _result.pane_id_      = failure.opened_->session_id_;
+        _watcher.emplace(terminal, failure.opened_->session_id_);
+        return finish(outcome::driver_error, std::format("cannot start the agent: {}", describe(failure.error_)));
+      }
+      return finish(outcome::driver_error, std::format("cannot open a tab: {}", describe(failure.error_)));
     }
+    _result.workspace_id_ = started->group_id_;
+    _result.tab_id_       = started->tab_id_;
+    _result.pane_id_      = started->session_id_;
+    _watcher.emplace(terminal, started->session_id_);
     _launched_at            = now();
     _result.launched_at_ms_ = epoch_ms(_launched_at);
     _phase                  = phase::wait_ready;
@@ -504,7 +517,7 @@ class launch_operation final : public operation {
   }
 
   auto check_processes() -> step {
-    auto const info = _services->terminal_->process_info(*_result.pane_id_);
+    auto const info = _services->terminal_->list_processes(*_result.pane_id_);
     if (!info) {
       return finish(outcome::driver_error, std::format("cannot read the pane's processes: {}", describe(info.error())));
     }

@@ -9,12 +9,14 @@ import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 namespace {
 
 namespace driver  = impulsor::driver;
 namespace backend = impulsor::backend;
+namespace session = impulsor::session;
 namespace codex   = impulsor::host::codex;
 
 using node        = glz::generic;
@@ -120,16 +122,17 @@ public:
 
 // One chat on the fake backend, behind the guard, with services over a sessions folder and a manual clock.
 struct stage {
-  sessions_folder      folder;
-  backend::fake        fake;
-  backend::owned       guard{fake};
-  codex::session_index sessions{folder.root(), std::nullopt};
-  clock_point          now{};
-  driver::services     services;
-  std::string          pane;
+  sessions_folder        folder;
+  backend::fake          fake;
+  backend::owned         guard{fake};
+  session::terminal_host adapter{guard};
+  codex::session_index   sessions{folder.root(), std::nullopt};
+  clock_point            now{};
+  driver::services       services;
+  std::string            pane;
 
   explicit stage(clock_point start) : now(start) {
-    services.terminal_ = &guard;
+    services.terminal_ = &adapter;
     services.sessions_ = &sessions;
     services.now_      = [this] { return now; };
     auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
@@ -924,6 +927,36 @@ TEST_CASE("await_quiet waits until no subagent in scope is running, and reports 
   CHECK(text(timed_out, "outcome") == "needs_session");
   CHECK(text(timed_out, "reason") == "1 subagent(s) still running after 5 s");
   CHECK(size_of(timed_out, "running") == 1U);
+}
+
+// The Claude command is built before the tab is opened (architecture 3.2): a launch that can't build it opens no tab and
+// types nothing. The run's workspace is still opened first.
+TEST_CASE("a Claude launch whose command can't be built opens no tab", "[activities][launch][claude]") {
+  auto       bench  = stage(at("2026-12-07T10:00:00.000Z")); // no claude_dir_ or hook command: the command can't be built
+  auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, input)));
+  CHECK(text(result, "outcome") == "driver_error");
+  CHECK(text(result, "reason").contains("no folder or hook command"));
+  CHECK(bench.called("create_workspace impulsor-run-1"));
+  CHECK_FALSE(bench.called("create_tab w2"));
+  CHECK_FALSE(bench.called("run"));
+  CHECK(text(result, "tab_id") == "<absent>");
+  CHECK(text(result, "pane_id") == "<absent>");
+}
+
+TEST_CASE("a start that fails after the tab opened still records the workspace, tab and pane", "[activities][launch]") {
+  auto bench = stage(at("2026-12-07T10:00:00.000Z"));
+  bench.fake.fail_next("run",
+                       backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
+  CHECK(text(result, "outcome") == "driver_error");
+  CHECK(text(result, "reason").contains("cannot start the agent"));
+  CHECK(text(result, "reason").contains("pane_gone"));
+  CHECK(text(result, "workspace_id") == "w2");
+  CHECK(text(result, "tab_id") == "t3");
+  CHECK(text(result, "pane_id") == "p3");
+  CHECK(bench.called("create_tab w2 A /FIXTURE"));
+  CHECK(bench.called("run p3 codex -s workspace-write -a on-request"));
 }
 
 TEST_CASE("a launch records the chat's binding, and a failed record is a driver error", "[activities][launch]") {

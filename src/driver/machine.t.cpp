@@ -7,12 +7,14 @@
 import impulsor.driver;
 import impulsor.backend;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 namespace {
 
 namespace driver  = impulsor::driver;
 namespace backend = impulsor::backend;
+namespace session = impulsor::session;
 namespace machine = impulsor::host::machine;
 
 using node = glz::generic;
@@ -45,6 +47,7 @@ public:
   std::filesystem::path                                                  root;
   backend::fake                                                          fake;
   backend::owned                                                         guard{fake};
+  session::terminal_host                                                 adapter{guard};
   std::chrono::system_clock::time_point                                  now{};
   std::vector<machine::process>                                          table;
   std::vector<driver::earlier_run>                                       runs;
@@ -60,7 +63,7 @@ public:
     write_text(root / "snapshot/repos/w/.git/HEAD", "ref: refs/heads/main\n");
     write_text(root / "codex/config.toml", codex_config);
     write_text(root / "claude.json", R"({"numStartups": 3, "projects": {}})");
-    services.terminal_      = &guard;
+    services.terminal_      = &adapter;
     services.now_           = [this] { return now; };
     services.campaign_      = "c1";
     services.fixture_       = root / "fixture";

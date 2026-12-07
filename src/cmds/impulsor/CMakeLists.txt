@@ -14,6 +14,7 @@ impulsor_add_executable(impulsor
     impulsor::host_codex
     impulsor::host_machine
     impulsor::scenario
+    impulsor::session
     impulsor::store
     impulsor::viewer
     glaze::glaze

@@ -10,6 +10,7 @@ add_subdirectory(backend)
 add_subdirectory(host/codex)
 add_subdirectory(host/claude)
 add_subdirectory(host/machine)
+add_subdirectory(session)
 add_subdirectory(driver)
 add_subdirectory(activities)
 add_subdirectory(scenario)
@@ -18,7 +19,9 @@ add_subdirectory(cmds/impulsor)
 
 # Domain edges. A domain may depend on another domain only when declared here;
 # cmake/architecture.cmake checks every other edge.
+impulsor_allow_domain_dependency(session backend)
 impulsor_allow_domain_dependency(driver backend)
+impulsor_allow_domain_dependency(driver session)
 impulsor_allow_domain_dependency(driver host)
 impulsor_allow_domain_dependency(activities driver)
 impulsor_allow_domain_dependency(evidence store)

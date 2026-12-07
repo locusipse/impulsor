@@ -13,13 +13,14 @@
 /// `steered`, `driver_error`, `needs_session`) are successful results carrying the evidence; the scenario library
 /// turns them into the run's outcome. Only malformed input fails an operation itself.
 ///
-/// The interface is JSON in and JSON out, as the activities' contracts are. It is not the final session API: a typed
-/// session interface comes with architecture 5.3.
+/// The interface is JSON in and JSON out, as the activities' contracts are. It reaches the terminal only through `session::host`
+/// (architecture 5.1); the typed operations on it come with architecture 5.3.
 export module impulsor.driver;
 
 import impulsor.backend;
 import impulsor.host.codex;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 namespace impulsor::driver {
@@ -93,7 +94,7 @@ export struct earlier_run {
 /// What the operations act on. The operations of one process share it, and whatever runs them does so on one thread, so
 /// none of it needs locking.
 export struct services {
-  backend::terminal*                                     terminal_{}; ///< The backend, behind the ownership guard.
+  session::host*                                         terminal_{}; ///< The terminal, behind the ownership guard.
   host::codex::session_index*                            sessions_{}; ///< The host's sessions folder.
   std::function<std::chrono::system_clock::time_point()> now_{[] { return std::chrono::system_clock::now(); }}; ///< The clock.
   timing                                                 timing_{};              ///< Delays and bounds.

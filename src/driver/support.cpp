@@ -14,6 +14,7 @@ import :support;
 import impulsor.backend;
 import impulsor.digest;
 import impulsor.host.codex;
+import impulsor.session;
 import std;
 
 /// @cond internal
@@ -104,14 +105,14 @@ auto invalid_input(std::string message) -> result {
   };
 }
 
-auto describe(backend::error const& failure) -> std::string {
+auto describe(session::error const& failure) -> std::string {
   if (failure.code_.empty()) {
     return std::format("{}: {}", backend::to_string(failure.kind_), failure.message_);
   }
   return std::format("{} {}: {}", backend::to_string(failure.kind_), failure.code_, failure.message_);
 }
 
-watcher::watcher(backend::terminal& terminal, std::string pane, std::vector<std::string> also)
+watcher::watcher(session::host& terminal, std::string pane, std::vector<std::string> also)
     : _terminal(&terminal), _pane(std::move(pane)), _also(std::move(also)) {
 }
 
@@ -121,7 +122,7 @@ auto watcher::check() -> finding {
   panes.insert(panes.end(), _also.begin(), _also.end());
   for (auto const& pane : panes) {
     auto const primary = pane == _pane;
-    auto       state   = _terminal->agent(pane);
+    auto       state   = _terminal->status(pane);
     if (!state) {
       found.error_ = std::move(state.error());
       return found;
