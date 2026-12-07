@@ -74,6 +74,9 @@ source tree lists the rest: highway (Apache-2.0 OR BSD-3-Clause), simdutf
 translate_c (MIT) are marked linked; aro (MIT AND Unicode-3.0) is used at build
 time only. A release archive that links the library has to ship these notices
 ([architecture 3.12](../docs/architecture.md#312-packaging)).
+The uucode package omits two notices listed in its licence. The release
+bundles those files from the corresponding [upstream
+revision](https://github.com/jacobsandlund/uucode/tree/1fb73433bba5d93366c57f23ff2e9d7939746500/licenses).
 
 ## Recorded modifications
 

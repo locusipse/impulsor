@@ -10,6 +10,7 @@ import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.machine;
 import impulsor.cmd.impulsor.application;
+import impulsor.session;
 import impulsor.store;
 import std;
 
@@ -271,6 +272,163 @@ TEST_CASE("impulsor run drives a scenario on the fake backend, records it, and e
   CHECK(revoked == 3);
   CHECK(revoked_out.contains("needs_session: pre.e2e/first: needs_session: the latest run of e2e/first"));
 }
+
+TEST_CASE("a local run drives a fresh scenario through its selected host and leaves a settled record", "[impulsor][run][local]") {
+  auto const space = workspace{};
+  space.ready_chat("p2");
+  auto env           = space.environment();
+  env.database_      = space.path("fixture-registry.db");
+  env.open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
+    FAIL("the local command opened herdr");
+    return std::unexpected("herdr should be unused");
+  };
+  env.open_local_             = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  auto const [code, out, err] = run_app(
+      env, {"--database", space.database(), "run", space.path("e2e/first.lua"), "--backend", "local", "--set", "CAMPAIGN=local"});
+  INFO(out << err);
+  REQUIRE(code == 0);
+  REQUIRE(out.contains(" completed\n"));
+  auto const first = latest(space, "local", "e2e/first");
+  REQUIRE(first.has_value());
+  CHECK(first->outcome_ == store::outcome::completed);
+  auto runtime = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = space.database()}});
+  REQUIRE(runtime.has_value());
+  auto const run = runtime->workflows().run(first->run_id_);
+  REQUIRE(run.has_value());
+  REQUIRE(run->has_value());
+  CHECK_FALSE((*run)->auto_resume_);
+  auto const grants = runtime->workflows().grants(first->run_id_);
+  REQUIRE(grants.has_value());
+  CHECK(std::ranges::none_of(*grants, [](auto const& grant) { return grant.capability_ == "impulsor.machine"; }));
+  auto tables = store::tables::open(space.database());
+  REQUIRE(tables.has_value());
+  auto const registered = tables->registered_chats();
+  REQUIRE(registered.has_value());
+  CHECK(registered->empty());
+  auto fixture_registry = store::tables::open(env.database_);
+  REQUIRE(fixture_registry.has_value());
+  auto const held = fixture_registry->lock_fixture(
+      "/FIXTURE", "next-campaign", std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+  REQUIRE(held.has_value());
+  CHECK_FALSE(held->has_value());
+  auto const [exported, evidence, export_err] = run_app(env, {"--database", space.database(), "export", first->run_id_});
+  INFO(export_err);
+  REQUIRE(exported == 0);
+  CHECK(evidence.contains(R"("author":"backend:local")"));
+}
+
+TEST_CASE("local selections refuse unavailable or incompatible work before opening a database", "[impulsor][run][local]") {
+  auto const space   = workspace{};
+  auto       env     = space.environment();
+  env.open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
+    FAIL("the rejected command opened herdr");
+    return std::unexpected("herdr should be unused");
+  };
+  auto       rejection = std::string_view{};
+  auto       words     = std::vector<std::string>{"--database", space.database(), "run",   space.path("e2e/first.lua"),
+                                                  "--backend",  "local",          "--set", "CAMPAIGN=local"};
+  auto const use_fake  = [&] {
+    env.open_local_ = [&] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  };
+
+  SECTION("unknown backend") {
+    words[5]  = "missing";
+    rejection = "choose herdr or local";
+  }
+  SECTION("build lacks the backend") {
+    rejection = "does not have a local terminal backend";
+  }
+  SECTION("database is implicit") {
+    use_fake();
+    env.database_ = space.database();
+    words.erase(words.begin(), words.begin() + 2);
+    rejection = "requires --database with a new database path";
+  }
+  SECTION("configuration reuses another session") {
+    use_fake();
+    space.write("e2e/config.json", R"({"campaign":"local","fixture":{"dir":"/FIXTURE"},"resume":{"bindings_of":"other"}})");
+    rejection = "cannot resume or reuse an earlier session";
+  }
+  SECTION("campaign command") {
+    words     = {"--database", space.database(), "campaign", space.path("e2e"), "--backend", "local"};
+    rejection = "cannot run a campaign";
+  }
+
+  auto const [code, out, err] = run_app(env, std::move(words));
+  INFO(out << err);
+  CHECK(code == 2);
+  CHECK(err.contains(rejection));
+  CHECK_FALSE(std::filesystem::exists(space.database()));
+}
+
+TEST_CASE("a local run leaves an existing or interrupted database untouched", "[impulsor][run][local]") {
+  auto const space    = workspace{};
+  auto       env      = space.environment();
+  env.database_       = space.path("fixture-registry.db");
+  env.open_local_     = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  auto protected_file = std::string_view{"impulsor.db"};
+  SECTION("a database already exists") {
+  }
+  SECTION("an earlier SQLite journal occupies the path") {
+    protected_file = "impulsor.db-journal";
+  }
+  space.write(protected_file, "untouched");
+  auto const [code, out, err] = run_app(
+      env, {"--database", space.database(), "run", space.path("e2e/first.lua"), "--backend", "local", "--set", "CAMPAIGN=local"});
+  INFO(out << err);
+  CHECK(code == 2);
+  CHECK(err.contains("needs a new database path"));
+  auto       input = std::ifstream{space.path(protected_file)};
+  auto const text  = std::string{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+  CHECK(text == "untouched");
+  auto fixture_registry = store::tables::open(env.database_);
+  REQUIRE(fixture_registry.has_value());
+  auto const held = fixture_registry->lock_fixture(
+      "/FIXTURE", "next-campaign", std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+  REQUIRE(held.has_value());
+  CHECK_FALSE(held->has_value());
+}
+
+TEST_CASE("a local run respects a herdr campaign's lock in the shared registry", "[impulsor][run][local]") {
+  auto const space = workspace{};
+  auto       env   = space.environment();
+  env.database_    = space.database();
+  env.open_local_  = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  space.write("e2e/empty.lua", R"(workflow.complete(json.encode({ outcome = "completed" })))");
+  auto const [herdr_code, herdr_out, herdr_err] =
+      run_app(env, {"run", space.path("e2e/empty.lua"), "--set", "CAMPAIGN=existing-herdr"});
+  INFO(herdr_out << herdr_err);
+  REQUIRE(herdr_code == 0);
+  auto const execution                          = space.path("local-history.db");
+  auto const [local_code, local_out, local_err] = run_app(env, {"--database", execution, "run", space.path("e2e/first.lua"),
+                                                                "--backend", "local", "--set", "CAMPAIGN=existing-herdr"});
+  INFO(local_out << local_err);
+  CHECK(local_code == 3);
+  CHECK(local_err.contains("fixture /FIXTURE is locked by existing-herdr"));
+  CHECK_FALSE(std::filesystem::exists(execution));
+  auto fixture_registry = store::tables::open(env.database_);
+  REQUIRE(fixture_registry.has_value());
+  auto const held = fixture_registry->lock_fixture(
+      "/FIXTURE", "next-campaign", std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now()));
+  REQUIRE(held.has_value());
+  CHECK(*held == "existing-herdr");
+}
+
+#if defined(IMPULSOR_VT)
+TEST_CASE("doctor reports the real local backend without opening herdr", "[impulsor][local]") {
+  auto const space   = workspace{};
+  auto       env     = space.environment();
+  env.open_local_    = app::production_environment().open_local_;
+  env.open_terminal_ = []() -> std::expected<std::shared_ptr<backend::terminal>, std::string> {
+    FAIL("local doctor opened herdr");
+    return std::unexpected("herdr should be unused");
+  };
+  auto const [code, out, err] = run_app(env, {"--database", space.database(), "doctor", "--backend", "local"});
+  INFO(out << err);
+  CHECK(code == 0);
+  CHECK(out.contains("terminal backend: libghostty-vt"));
+}
+#endif
 
 TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read twice, completes (engine ADR-0012)",
           "[impulsor][run][budget]") {

@@ -170,6 +170,36 @@ if(IMPULSOR_VT)
   if(NOT TARGET ghostty::vt)
     message(FATAL_ERROR "ghostty::vt was not provided.")
   endif()
+
+  # The release script installs this component alongside the statically linked emulator.
+  set(_hp_vt_manifest "${ghostty_vt_SOURCE_DIR}/deps/libghostty-vt-third-party.json")
+  set(_hp_vt_licenses "licenses/libghostty-vt")
+  install(FILES "${ghostty_vt_SOURCE_DIR}/LICENSE" "${_hp_vt_manifest}"
+    DESTINATION "${_hp_vt_licenses}" COMPONENT terminal-licenses)
+  file(READ "${_hp_vt_manifest}" _hp_vt_packages)
+  string(JSON _hp_vt_last LENGTH "${_hp_vt_packages}" third_party)
+  math(EXPR _hp_vt_last "${_hp_vt_last} - 1")
+  foreach(_hp_vt_index RANGE ${_hp_vt_last})
+    string(JSON _hp_vt_package GET "${_hp_vt_packages}" third_party ${_hp_vt_index})
+    string(JSON _hp_vt_name GET "${_hp_vt_package}" name)
+    string(JSON _hp_vt_kind GET "${_hp_vt_package}" kind)
+    if(_hp_vt_kind STREQUAL "vendored")
+      string(JSON _hp_vt_path GET "${_hp_vt_package}" path)
+      set(_hp_vt_dir "${ghostty_vt_SOURCE_DIR}/${_hp_vt_path}")
+    else()
+      string(JSON _hp_vt_hash GET "${_hp_vt_package}" hash)
+      set(_hp_vt_dir "${ghostty_vt_deps_SOURCE_DIR}/${_hp_vt_hash}")
+    endif()
+    file(GLOB _hp_vt_notices LIST_DIRECTORIES FALSE "${_hp_vt_dir}/LICENSE*" "${_hp_vt_dir}/NOTICE*")
+    if(NOT _hp_vt_notices)
+      message(FATAL_ERROR "No licence notices found for the libghostty-vt dependency ${_hp_vt_name}")
+    endif()
+    install(FILES ${_hp_vt_notices} DESTINATION "${_hp_vt_licenses}/${_hp_vt_name}" COMPONENT terminal-licenses)
+  endforeach()
+  # Ghostty's Zig package for uucode omits the notices linked by its LICENSE.md.
+  install(FILES "${PROJECT_SOURCE_DIR}/scripts/release-notices/uucode/LICENSE_unicode"
+    "${PROJECT_SOURCE_DIR}/scripts/release-notices/uucode/LICENSE_Bjoern_Hoehrmann"
+    DESTINATION "${_hp_vt_licenses}/uucode/licenses" COMPONENT terminal-licenses)
 endif()
 
 if(BUILD_TESTING)

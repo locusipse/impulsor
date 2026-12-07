@@ -9,7 +9,7 @@ product's PRD, in the private products repository
 
 ## Direction
 
-Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided on 2026-12-07
+Status (2026-12-07): step 1 is built and step 2 is in progress. The owner decided on 2026-12-07
 what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
 [ADR 0008](adr/0008-library-and-single-session-cli.md)):
 
@@ -26,10 +26,19 @@ what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
   calls run through a Centurion capability that links the library.
 
 The refactor goes in five steps
-([architecture 5](architecture.md#5-target-the-terminal-library)). Until
-they land, everything below, R1 to R24 included, describes today's
-behaviour: scenarios on the engine, driving the interactive apps through
-herdr. Each step updates this spec in the change that lands it.
+([architecture 5](architecture.md#5-target-the-terminal-library)). The
+requirements below describe the default herdr scenario runner. On macOS,
+`run --backend local` also runs a fresh scenario with the local library and
+closes its sessions when the command exits. The execution database is new
+for each local run. Fixture locking uses the configured default database,
+shared with herdr runs using that database. See the
+[CLI contract](cli.md#commands) for local run limits.
+
+The local session library can write an asciicast v3 recording when the caller
+supplies a new file path at spawn. It records terminal output, resize and
+exit information, and session events. Input is omitted. Replay applies the
+recorded output and resizes to a fresh terminal emulator and returns its
+screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
 
 ## What impulsor does
 

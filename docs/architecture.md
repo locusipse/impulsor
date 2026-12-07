@@ -704,8 +704,9 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   in CMakeLists.txt, and a given tag must be `v<version>`. The archive
   holds `bin/impulsor`, the licence, the README and the generic session
   scenarios (`scenarios/session/`: launch, send and capture, for a tool
-  that supervises sessions). The script runs the archived binary before it
-  writes the archive.
+  that supervises sessions). Builds with the local backend also carry the
+  libghostty-vt notices in `licenses/libghostty-vt/`. The script runs the
+  staged binary before it writes the archive.
 - **The C++ runtime.** On Linux the `dist` preset links libc++, libc++abi
   and libunwind statically. On macOS that crashes: CoreFoundation loads
   the system's libc++, and two copies free each other's objects. So the
@@ -787,7 +788,7 @@ but impulsor doesn't drive it: it launches no headless run (see the
 
 ## 5. Target: the terminal library
 
-Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided that impulsor
+Status (2026-12-07): step 1 is built and step 2 is in progress. The owner decided that impulsor
 becomes a library for terminal programs and a single-session CLI, owns its
 terminal layer and stops depending on centurion-engine
 ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
@@ -849,6 +850,7 @@ Each step keeps the tests green.
    | `impulsor.session.vt` | `src/session/vt/` | The libghostty-vt wrapper: a byte stream in, a screen and a cursor out. Step 2, macOS first (`IMPULSOR_VT`). |
    | `impulsor.session.pty` | `src/session/pty/` | The pseudo-terminal layer: a program on a pty, started in its own session, fed, resized, signalled and reaped with its exit status. Step 2, macOS first (`IMPULSOR_VT`). Its tests start `impulsor_session_probe` (`src/tools/session_probe/`), a scripted program that is not installed. |
    | `impulsor.session.local` | `src/session/local/` | The local host: `session::host` over the pty and vt layers. One I/O thread drains every session into its emulation, writes back the terminal's replies, keeps the event log and calls the sinks; a session is `shell -c command` (a group's first one is a plain shell); status is derived from the foreground process and the quiet window and is never `blocked`. Step 2, macOS first (`IMPULSOR_VT`). Its tests start the probe. |
+   | `impulsor.session.recording` | `src/session/recording/` | Asciicast v3 writer and replay through libghostty-vt. Step 2, macOS first (`IMPULSOR_VT`). |
    | `impulsor.host.codex`, `.claude`, `.machine` | `src/host/` | The host and machine readers ([3.4](#34-host-readers)). |
    | `impulsor.driver` | `src/driver/` | The eight operations behind `driver::start` ([3.2](#32-activities)). |
    | `impulsor.activities` | `src/activities/` | On top, and engine-bound: the registration, contracts, adapter and the activities that touch only the engine's records. Not in the library. |
@@ -872,6 +874,15 @@ Each step keeps the tests green.
    layer starts and supervises the program, feeds its output to
    libghostty-vt, records the session and emits events. The existing
    scenarios run against both backends until they agree.
+
+   A local caller opts in to recording by passing a path when it spawns a
+   session. The [asciicast v3](https://docs.asciinema.org/manual/asciicast/v3/)
+   stream carries timed terminal output, resizes, exit status and Impulsor
+   events. The custom `p` event carries Impulsor's event kind and data as JSON
+   inside the asciicast string payload. Output preserves valid UTF-8 across
+   pseudo-terminal reads and replaces malformed byte sequences. Replay reads
+   output and resizes into a fresh emulator and returns its screen at the end
+   or at a requested elapsed time.
 3. **Build the session capability in centurion on the library.** It is
    implemented in centurion and links the impulsor library; centurion
    becomes a consumer of impulsor. That change is centurion's.

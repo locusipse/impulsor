@@ -55,7 +55,7 @@ auto text_of(glz::generic const& value, std::string_view name) -> std::optional<
 }
 
 // Each impulsor activity's author and kind in the export (docs/cli.md): who observed what. `host` is the run's host,
-// `host:codex` or `host:claude`.
+// `host:codex` or `host:claude`. `backend` is the terminal backend named by the launch.
 struct shape {
   std::string_view author_;
   std::string_view kind_;
@@ -63,11 +63,11 @@ struct shape {
 
 auto shape_of(std::string_view type) -> std::optional<shape> {
   static constexpr auto shapes = std::array{
-      std::pair{std::string_view{"impulsor.launch@1"}, shape{"backend:herdr", "chat_launched"}},
-      std::pair{std::string_view{"impulsor.send@1"}, shape{"backend:herdr", "sent"}},
+      std::pair{std::string_view{"impulsor.launch@1"}, shape{"backend", "chat_launched"}},
+      std::pair{std::string_view{"impulsor.send@1"}, shape{"backend", "sent"}},
       std::pair{std::string_view{"impulsor.await_turn@1"}, shape{"host", "turn_ended"}},
       std::pair{std::string_view{"impulsor.await_quiet@1"}, shape{"host", "quiet"}},
-      std::pair{std::string_view{"impulsor.capture@1"}, shape{"backend:herdr", "captured"}},
+      std::pair{std::string_view{"impulsor.capture@1"}, shape{"backend", "captured"}},
       std::pair{std::string_view{"impulsor.precondition@1"}, shape{"scenario", "precondition"}},
       std::pair{std::string_view{"impulsor.decide@1"}, shape{"scenario", "decision"}},
       std::pair{std::string_view{"impulsor.stop@1"}, shape{"scenario", "stop"}},
@@ -88,6 +88,7 @@ struct chats {
   std::optional<std::string>                      backend_json;  // the first launch's backend record
   std::optional<std::string>                      identity_json; // the first send's host identity
   std::string                                     host{"codex"}; // the first launch's host: who observes the turns
+  std::string                                     backend{"herdr"};
 };
 
 auto json_of(glz::generic const* value) -> std::optional<std::string> {
@@ -117,7 +118,11 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
         }
       }
       if (!found.backend_json) {
-        found.backend_json = json_of(member(result, "backend"));
+        auto const* backend = member(result, "backend");
+        found.backend_json  = json_of(backend);
+        if (backend != nullptr) {
+          found.backend = text_of(*backend, "name").value_or("herdr");
+        }
         found.host =
             text_of(result, "host").or_else([&] { return text_of(parse(activity.input_json_), "agent"); }).value_or("codex");
       }
@@ -262,11 +267,16 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
 
     if (shaped && activity != nullptr && (event.event_type_ == "activity.completed" || event.event_type_ == "activity.failed")) {
       // The step's own record: what was asked and what came back, as the history holds them.
-      auto const data = std::format(R"({{"input":{},"result":{},"error":{}}})", activity->input_json_,
-                                    activity->result_json_.value_or("null"), activity->error_json_.value_or("null"));
-      lines.push_back(line(seq, event.created_at_, run_id, chat,
-                           shaped->author_ == "host" ? "host:" + known.host : std::string(shaped->author_), shaped->kind_,
-                           event.command_key_, refs, data, excluded));
+      auto const data   = std::format(R"({{"input":{},"result":{},"error":{}}})", activity->input_json_,
+                                      activity->result_json_.value_or("null"), activity->error_json_.value_or("null"));
+      auto       author = std::string(shaped->author_);
+      if (shaped->author_ == "host") {
+        author = "host:" + known.host;
+      } else if (shaped->author_ == "backend") {
+        author = "backend:" + known.backend;
+      }
+      lines.push_back(
+          line(seq, event.created_at_, run_id, chat, author, shaped->kind_, event.command_key_, refs, data, excluded));
       continue;
     }
     lines.push_back(line(seq, event.created_at_, run_id, chat, "engine", event.event_type_, event.command_key_, refs,
