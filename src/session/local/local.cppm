@@ -78,11 +78,13 @@ public:
   /// @param group_id The group.
   /// @return Its label, or `not_owned` for a group this host did not open (or already closed).
   auto group_label(std::string_view group_id) -> result<std::string> override;
-  /// Closes a group: kills and reaps its sessions and forgets them.
+  /// Closes a group: kills and reaps its sessions, finishes their recordings, and forgets them.
   /// @param group_id The group.
-  /// @return Success, or `not_owned`.
+  /// @return Success, the first recording failure, or `not_owned`.
   auto close_group(std::string_view group_id) -> result<void> override;
   /// Opens a session in a group and runs the command line in it with the shell's `-c`.
+  /// A recording path opts in to a new private asciicast file, created before the command starts. If startup fails,
+  /// the provisional file is removed when the path still names it and can be unlinked.
   /// @param request What to start; the size defaults to 80 by 24.
   /// @return The session, or `not_owned` for an unknown group (nothing was opened), or `rejected` when the program
   ///         could not start (the shell is missing, the directory is not one, or the command is empty).
@@ -102,6 +104,10 @@ public:
   /// @param text The prompt.
   /// @return Success means the bytes were written, not that the agent took them.
   auto prompt(std::string_view session_id, std::string_view text) -> result<void> override;
+  /// Reports whether recording has encountered a write failure. A running session may still have buffered writes.
+  /// @param session_id The session.
+  /// @return Success, a recording failure, `unsupported` for an unrecorded session or `not_owned`.
+  auto recording_status(std::string_view session_id) -> result<void> override;
   /// Changes the size of the terminal and of the emulation, and emits `resized` with `COLSxROWS`.
   /// @param session_id The session.
   /// @param to The new size; both dimensions must be at least 1.
@@ -151,9 +157,9 @@ public:
   /// @param session_id The session.
   /// @return Its exit, or nothing while it runs.
   auto exit_status_of(std::string_view session_id) -> result<std::optional<exit_status>> override;
-  /// Closes a session: kills and reaps its program and forgets the session, its log and its subscriptions.
+  /// Closes a session: kills and reaps its program, finishes its recording, and forgets its log and subscriptions.
   /// @param session_id The session.
-  /// @return Success, or `not_owned`.
+  /// @return Success, a recording failure, or `not_owned`.
   auto close(std::string_view session_id) -> result<void> override;
 
 private:

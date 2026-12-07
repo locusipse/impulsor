@@ -11,5 +11,6 @@ impulsor_add_module(session
 if(IMPULSOR_VT)
   add_subdirectory(vt)
   add_subdirectory(pty)
+  add_subdirectory(recording)
   add_subdirectory(local)
 endif()

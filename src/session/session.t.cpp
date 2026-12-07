@@ -144,6 +144,16 @@ TEST_CASE("a spawn the terminal can't honour is unsupported and calls nothing", 
   auto sized  = request(t.group.group_id_);
   sized.size_ = session::size{.cols_ = 100, .rows_ = 30};
   CHECK(t.host.spawn(sized).error().error_.kind_ == backend::error_kind::unsupported);
+
+  auto with_recording            = request(t.group.group_id_);
+  with_recording.recording_path_ = fixture / "session.cast";
+  auto const refused_recording   = t.host.spawn(with_recording);
+  REQUIRE_FALSE(refused_recording.has_value());
+  CHECK(refused_recording.error().error_.kind_ == backend::error_kind::unsupported);
+  CHECK_FALSE(refused_recording.error().opened_.has_value());
+  auto const status = t.host.recording_status(t.group.session_id_);
+  REQUIRE_FALSE(status.has_value());
+  CHECK(status.error().kind_ == backend::error_kind::unsupported);
   CHECK(t.since(at).empty());
 }
 

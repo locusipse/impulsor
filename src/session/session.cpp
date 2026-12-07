@@ -16,6 +16,10 @@ auto unsupported(std::string_view what) -> error {
 
 } // namespace
 
+auto host::recording_status(std::string_view) -> result<void> {
+  return std::unexpected(unsupported("recording"));
+}
+
 terminal_host::terminal_host(backend::terminal& inner) : _inner(inner) {
 }
 
@@ -50,6 +54,9 @@ auto terminal_host::spawn(spawn_request const& request) -> spawn_result {
   }
   if (request.size_) {
     return std::unexpected(spawn_error{.error_ = unsupported("a size at spawn"), .opened_ = std::nullopt});
+  }
+  if (request.recording_path_) {
+    return std::unexpected(spawn_error{.error_ = unsupported("recording"), .opened_ = std::nullopt});
   }
   auto opened = _inner.create_tab(request.group_id_, request.label_, request.cwd_);
   if (!opened) {

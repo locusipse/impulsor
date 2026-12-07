@@ -6,7 +6,8 @@ impulsor_add_module(session_local
   INTERFACES local.cppm
   SOURCES local.cpp
   DEPS impulsor::session
-  PRIVATE_DEPS impulsor::session_pty impulsor::session_vt impulsor::host_machine
+  PRIVATE_DEPS impulsor::session_pty impulsor::session_vt impulsor::session_recording impulsor::host_machine
+  TEST_DEPS impulsor::session_recording
   ENGINE_FREE)
 
 # The tests start the probe by its path.

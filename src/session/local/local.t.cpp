@@ -10,12 +10,14 @@
 
 import impulsor.session;
 import impulsor.session.local;
+import impulsor.session.recording;
 import std;
 
 namespace {
 
-namespace session = impulsor::session;
-namespace local   = impulsor::session::local;
+namespace session   = impulsor::session;
+namespace local     = impulsor::session::local;
+namespace recording = impulsor::session::recording;
 using namespace std::chrono_literals;
 
 constexpr auto deadline = 4000ms;
@@ -107,6 +109,27 @@ auto alive(int pid) -> bool {
   return ::kill(pid, 0) == 0;
 }
 
+class cast_directory {
+  std::filesystem::path _path;
+
+public:
+  cast_directory()
+      : _path(std::filesystem::temp_directory_path() /
+              std::format("impulsor-cast-{}-{}", ::getpid(), std::chrono::steady_clock::now().time_since_epoch().count())) {
+    REQUIRE(std::filesystem::create_directory(_path));
+  }
+  ~cast_directory() {
+    auto ignored = std::error_code{};
+    std::filesystem::remove_all(_path, ignored);
+  }
+  cast_directory(cast_directory const&)                    = delete;
+  auto operator=(cast_directory const&) -> cast_directory& = delete;
+
+  auto path() const -> std::filesystem::path {
+    return _path / "probe.cast";
+  }
+};
+
 } // namespace
 
 TEST_CASE("the host reports the linked libghostty-vt", "[local]") {
@@ -182,6 +205,118 @@ TEST_CASE("a program's output is the screen, and its exit is reported", "[local]
   auto const log = events_of(bench.host, id);
   CHECK(log.back().kind_ == session::event_kind::exited);
   CHECK(log.back().data_ == "exit 3");
+}
+
+TEST_CASE("a recorded local session replays the probe screen, title and size", "[local][recording]") {
+  auto const cast    = cast_directory{};
+  auto       bench   = ::bench{};
+  auto const started = bench.host.spawn(
+      {.group_id_       = bench.group.group_id_,
+       .label_          = "recorded",
+       .cwd_            = {},
+       .command_        = probe({"put", "\x1b]2;recorded title\x07", "say", "before", "winch", "say", "after", "exit", "7"}),
+       .env_            = {},
+       .size_           = session::size{.cols_ = 40, .rows_ = 10},
+       .recording_path_ = cast.path()});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "waiting"));
+  REQUIRE(bench.host.watch(id, "waiting").has_value());
+  REQUIRE(bench.host.resize(id, {.cols_ = 52, .rows_ = 12}).has_value());
+  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
+  CHECK(exit_of(bench.host, id).code_ == 7);
+  REQUIRE(bench.host.recording_status(id).has_value());
+
+  auto const live = bench.host.take_snapshot(id);
+  REQUIRE(live.has_value());
+  auto const replayed = recording::replay(cast.path());
+  REQUIRE(replayed.has_value());
+  CHECK(replayed->text_ == live->text_);
+  CHECK(replayed->text_.contains("size:52x12\nafter"));
+  CHECK(replayed->title_ == "recorded title");
+  REQUIRE(replayed->size_.has_value());
+  CHECK(replayed->size_->cols_ == 52);
+  CHECK(replayed->size_->rows_ == 12);
+
+  auto file = std::ifstream{cast.path()};
+  REQUIRE(file.is_open());
+  auto const wire = std::string(std::istreambuf_iterator<char>{file}, {});
+  CHECK(wire.contains(R"("p")"));
+  CHECK(wire.contains(R"(\"matched\")"));
+  CHECK(wire.contains(R"(\"title\")"));
+  CHECK(wire.contains(R"("r","52x12")"));
+  CHECK(wire.contains(R"("x","7")"));
+}
+
+TEST_CASE("closing a recorded session flushes the cast with the process signal status", "[local][recording]") {
+  auto const cast    = cast_directory{};
+  auto       bench   = ::bench{};
+  auto const started = bench.host.spawn({.group_id_       = bench.group.group_id_,
+                                         .label_          = "recorded",
+                                         .cwd_            = {},
+                                         .command_        = "exec " + probe({"say", "before close", "hold"}),
+                                         .env_            = {},
+                                         .size_           = std::nullopt,
+                                         .recording_path_ = cast.path()});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "holding"));
+  REQUIRE(bench.host.close(id).has_value());
+
+  auto const replayed = recording::replay(cast.path());
+  REQUIRE(replayed.has_value());
+  CHECK(replayed->text_ == "before close\nholding");
+  auto file = std::ifstream{cast.path()};
+  REQUIRE(file.is_open());
+  auto const wire = std::string(std::istreambuf_iterator<char>{file}, {});
+  CHECK(wire.contains(std::format("\"x\",\"{}\"", 128 + SIGKILL)));
+
+  namespace fs = std::filesystem;
+  CHECK((fs::status(cast.path()).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+}
+
+TEST_CASE("a local spawn reports a recording destination it cannot open", "[local][recording]") {
+  auto const cast    = cast_directory{};
+  auto       bench   = ::bench{};
+  auto const started = bench.host.spawn({.group_id_       = bench.group.group_id_,
+                                         .label_          = "recorded",
+                                         .cwd_            = {},
+                                         .command_        = probe({"hold"}),
+                                         .env_            = {},
+                                         .size_           = std::nullopt,
+                                         .recording_path_ = cast.path() / "missing.cast"});
+  REQUIRE_FALSE(started.has_value());
+  CHECK_FALSE(started.error().opened_.has_value());
+}
+
+TEST_CASE("a failed recorded spawn releases the path for a retry without replacing existing casts", "[local][recording]") {
+  auto const cast    = cast_directory{};
+  auto       bench   = ::bench{};
+  auto       request = session::spawn_request{.group_id_       = bench.group.group_id_,
+                                              .label_          = "recorded",
+                                              .cwd_            = cast.path().parent_path() / "missing-working-directory",
+                                              .command_        = probe({"say", "retried", "exit", "0"}),
+                                              .env_            = {},
+                                              .size_           = std::nullopt,
+                                              .recording_path_ = cast.path()};
+  auto const failed  = bench.host.spawn(request);
+  REQUIRE_FALSE(failed.has_value());
+  CHECK_FALSE(failed.error().opened_.has_value());
+  CHECK_FALSE(std::filesystem::exists(cast.path()));
+
+  request.cwd_.clear();
+  auto const started = bench.host.spawn(request);
+  REQUIRE(started.has_value());
+  CHECK(exit_of(bench.host, started->session_id_).code_ == 0);
+  REQUIRE(bench.host.close(started->session_id_).has_value());
+
+  auto const collision = bench.host.spawn(request);
+  REQUIRE_FALSE(collision.has_value());
+  CHECK_FALSE(collision.error().opened_.has_value());
+
+  auto const replayed = recording::replay(cast.path());
+  REQUIRE(replayed.has_value());
+  CHECK(replayed->text_ == "retried");
 }
 
 TEST_CASE("typed text and keys reach the program, and the terminal echoes them", "[local]") {
@@ -498,9 +633,14 @@ TEST_CASE("the environment is the parent's with TERM forced and the request's va
   auto id    = bench.start(probe({"env", "TERM", "env", "IMPULSOR_LOCAL_VAR", "env", "PATH", "env", "IMPULSOR_LOCAL_ABSENT"}),
                            {{"TERM", "dumb"}, {"IMPULSOR_LOCAL_VAR", "first"}, {"IMPULSOR_LOCAL_VAR", "second"}});
   REQUIRE(has_event(bench.host, id, session::event_kind::exited));
-  auto const text = screen_of(bench.host, id);
-  CHECK(text.contains("TERM=xterm-256color\n"));
-  CHECK(text.contains("IMPULSOR_LOCAL_VAR=second\n"));
+  auto text = std::string{};
+  for (auto const& event : events_of(bench.host, id)) {
+    if (event.kind_ == session::event_kind::output) {
+      text += event.data_;
+    }
+  }
+  CHECK(text.contains("TERM=xterm-256color\r\n"));
+  CHECK(text.contains("IMPULSOR_LOCAL_VAR=second\r\n"));
   CHECK(text.contains("PATH="));
   CHECK(text.contains("IMPULSOR_LOCAL_ABSENT unset"));
 }

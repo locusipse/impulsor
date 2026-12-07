@@ -11,6 +11,7 @@ module impulsor.session.local;
 import impulsor.host.machine;
 import impulsor.session;
 import impulsor.session.pty;
+import impulsor.session.recording;
 import impulsor.session.vt;
 import std;
 
@@ -64,8 +65,8 @@ struct watching {
 };
 
 // One session. `proc_lock` guards the child's state (try_wait, signal); `write_lock` keeps two writers' bytes from
-// interleaving; everything under "impl::mutex" is read and written only with the host's mutex held; the I/O-thread-only
-// members are touched by the I/O thread alone.
+// interleaving. The host mutex guards events, emulation and recording; pump_lock serializes the I/O thread and teardown
+// so each session has only one PTY reader and one finalizer.
 struct session_state {
   std::string id;
   std::string group_id;
@@ -75,24 +76,30 @@ struct session_state {
   vt::terminal term;
   std::mutex   proc_lock;
   std::mutex   write_lock;
+  std::mutex   pump_lock;
 
   // Under impl::mutex.
-  std::deque<event>          log;
-  std::uint64_t              next_seq{1};
-  steady::time_point         last_output{steady::now()};
-  bool                       idle_pending{};
-  std::string                last_text;
-  std::vector<watching>      watches;
-  bool                       ended{};
-  std::optional<exit_status> exit;
-  size                       dimensions;
+  std::deque<event>                  log;
+  std::uint64_t                      next_seq{1};
+  steady::time_point                 last_output{steady::now()};
+  bool                               idle_pending{};
+  std::string                        last_text;
+  std::vector<watching>              watches;
+  bool                               ended{};
+  std::optional<exit_status>         exit;
+  size                               dimensions;
+  std::optional<recording::recorder> recorder;
+  steady::time_point                 recording_started;
+  bool                               recording_finished{};
 
-  // I/O thread only.
+  // Under pump_lock.
   bool        eof{};
   std::string reply_buffer;
 
-  session_state(pty::process running, vt::terminal emulation, size initial)
-      : proc(std::move(running)), term(std::move(emulation)), dimensions(initial) {
+  session_state(pty::process running, vt::terminal emulation, size initial, std::optional<recording::recorder> recording,
+                steady::time_point started)
+      : proc(std::move(running)), term(std::move(emulation)), dimensions(initial), recorder(std::move(recording)),
+        recording_started(started) {
   }
   session_state(session_state const&)                    = delete;
   auto operator=(session_state const&) -> session_state& = delete;
@@ -118,23 +125,6 @@ void kill_groups(session_state& s, int signal_number) {
   }
 }
 
-// Stops a session for good: kills it and waits for it to be reaped. macOS holds a process's exit until the output it left
-// in the terminal is read, so the terminal is drained, and the output dropped, while waiting.
-void stop_session(session_state& s) {
-  kill_groups(s, SIGKILL);
-  auto const give_up = steady::now() + 2000ms;
-  while (steady::now() < give_up) {
-    {
-      auto const lock   = std::lock_guard{s.proc_lock};
-      auto const status = s.proc.try_wait();
-      if (!status || status->has_value()) {
-        return;
-      }
-    }
-    s.proc.read_some(5ms);
-  }
-}
-
 } // namespace
 
 struct local_host::impl {
@@ -157,7 +147,30 @@ struct local_host::impl {
 
   // ---- events (mutex held) ------------------------------------------------------------------------------------
 
+  auto recording_elapsed(session_state const& s) const -> std::chrono::microseconds {
+    return std::chrono::duration_cast<std::chrono::microseconds>(steady::now() - s.recording_started);
+  }
+
+  void finish_recording(session_state& s) {
+    if (s.recorder && !s.recording_finished) {
+      s.recording_finished = true;
+      static_cast<void>(s.recorder->finish(recording_elapsed(s)));
+    }
+  }
+
   void emit(session_state& s, event_kind kind, std::string data) {
+    if (s.recorder && !s.recording_finished) {
+      auto const elapsed = recording_elapsed(s);
+      if (kind == event_kind::exited) {
+        if (s.exit && (s.exit->code_ || s.exit->signal_)) {
+          auto const cast_status = s.exit->code_.value_or(128 + s.exit->signal_.value_or(0));
+          static_cast<void>(s.recorder->append(kind, std::to_string(cast_status), elapsed));
+        }
+        finish_recording(s);
+      } else {
+        static_cast<void>(s.recorder->append(kind, data, elapsed));
+      }
+    }
     auto record = event{.seq_        = s.next_seq++,
                         .kind_       = kind,
                         .session_id_ = s.id,
@@ -200,16 +213,30 @@ struct local_host::impl {
   // ---- starting a session -------------------------------------------------------------------------------------
 
   auto start(std::string_view group_id, std::filesystem::path const& cwd, std::vector<std::string> argv,
-             std::vector<std::pair<std::string, std::string>> env, size dimensions) -> result<std::shared_ptr<session_state>> {
-    auto started = pty::process::spawn({.argv_ = std::move(argv), .cwd_ = cwd, .env_ = std::move(env), .size_ = dimensions});
-    if (!started) {
-      return std::unexpected(started.error());
+             std::vector<std::pair<std::string, std::string>> env, size dimensions,
+             std::optional<std::filesystem::path> const& recording_path = {}) -> result<std::shared_ptr<session_state>> {
+    if (recording_path && !recording::recorder::supports_size(dimensions)) {
+      return std::unexpected(rejected("unsupported recording dimensions"));
     }
     auto emulation = vt::terminal::create(dimensions);
     if (!emulation) {
       return std::unexpected(emulation.error());
     }
-    auto state = std::make_shared<session_state>(std::move(*started), std::move(*emulation), dimensions);
+    auto recorder = std::optional<recording::recorder>{};
+    if (recording_path) {
+      auto opened = recording::recorder::create(*recording_path, dimensions);
+      if (!opened) {
+        return std::unexpected(std::move(opened.error()));
+      }
+      recorder.emplace(std::move(*opened));
+    }
+    auto const recording_started = steady::now();
+    auto started = pty::process::spawn({.argv_ = std::move(argv), .cwd_ = cwd, .env_ = std::move(env), .size_ = dimensions});
+    if (!started) {
+      return std::unexpected(started.error());
+    }
+    auto state = std::make_shared<session_state>(std::move(*started), std::move(*emulation), dimensions, std::move(recorder),
+                                                 recording_started);
     auto lock  = std::lock_guard{mutex};
     auto group = groups.find(group_id);
     if (group == groups.end()) {
@@ -291,8 +318,23 @@ struct local_host::impl {
     return any;
   }
 
+  // The caller owns pump_lock. Read any last buffered output before publishing the exit or closing the recording.
+  void end(session_state& s, std::optional<exit_status> status) {
+    s.eof = false;
+    drain(s);
+    auto const lock = std::lock_guard{mutex};
+    s.ended         = true;
+    s.exit          = status;
+    if (s.exit) {
+      emit(s, event_kind::exited, describe_exit(*s.exit));
+    } else {
+      finish_recording(s);
+    }
+  }
+
   // One turn for one session: output, the end of the program, the quiet window. True when something happened.
   auto pump(session_state& s) -> bool {
+    auto const pumping = std::lock_guard{s.pump_lock};
     {
       auto const lock = std::lock_guard{mutex};
       if (s.ended) {
@@ -307,13 +349,7 @@ struct local_host::impl {
       status          = s.proc.try_wait();
     }
     if (!status || status->has_value()) {
-      // Whatever the program wrote before it ended is still in the terminal's buffer: take it before the end is reported.
-      s.eof = false;
-      drain(s);
-      auto const lock = std::lock_guard{mutex};
-      s.ended         = true;
-      s.exit          = status ? **status : exit_status{};
-      emit(s, event_kind::exited, describe_exit(*s.exit));
+      end(s, status ? **status : exit_status{});
       return true;
     }
     auto const lock = std::lock_guard{mutex};
@@ -407,12 +443,42 @@ struct local_host::impl {
     return s.proc.write_all(bytes);
   }
 
-  void close_session(std::shared_ptr<session_state> const& s) {
+  void stop_session(session_state& s) {
+    auto const pumping = std::lock_guard{s.pump_lock};
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (s.ended) {
+        return;
+      }
+    }
+    kill_groups(s, SIGKILL);
+    auto const give_up = steady::now() + 2000ms;
+    while (steady::now() < give_up) {
+      {
+        auto waited = [&] {
+          auto const lock = std::lock_guard{s.proc_lock};
+          return s.proc.try_wait();
+        }();
+        if (!waited || waited->has_value()) {
+          end(s, waited ? *waited : std::nullopt);
+          return;
+        }
+      }
+      // macOS can hold the child's exit until its output is read.
+      if (!drain(s)) {
+        std::this_thread::sleep_for(io_wait);
+      }
+    }
+    end(s, std::nullopt);
+  }
+
+  auto close_session(std::shared_ptr<session_state> const& s) -> result<void> {
     stop_session(*s);
     auto const lock = std::lock_guard{mutex};
     sessions.erase(s->id);
     std::erase_if(subscriptions, [&](auto const& entry) { return entry.second.session_id == s->id; });
     std::erase_if(outbox, [&](event const& record) { return record.session_id_ == s->id; });
+    return s->recorder ? s->recorder->status() : result<void>{};
   }
 };
 
@@ -428,7 +494,7 @@ local_host::~local_host() {
     remaining.push_back(entry.second);
   }
   for (auto const& s : remaining) {
-    stop_session(*s);
+    _impl->stop_session(*s);
   }
 }
 
@@ -476,10 +542,13 @@ auto local_host::close_group(std::string_view group_id) -> result<void> {
     }
     _impl->groups.erase(at);
   }
+  auto closed = result<void>{};
   for (auto const& s : members) {
-    _impl->close_session(s);
+    if (auto next = _impl->close_session(s); !next && closed) {
+      closed = std::move(next);
+    }
   }
-  return {};
+  return closed;
 }
 
 auto local_host::spawn(spawn_request const& request) -> spawn_result {
@@ -493,7 +562,7 @@ auto local_host::spawn(spawn_request const& request) -> spawn_result {
     return std::unexpected(spawn_error{.error_ = rejected("a session needs a command to run"), .opened_ = std::nullopt});
   }
   auto started = _impl->start(request.group_id_, request.cwd_, {_impl->settings.shell_.string(), "-c", request.command_},
-                              request.env_, request.size_.value_or(default_size));
+                              request.env_, request.size_.value_or(default_size), request.recording_path_);
   if (!started) {
     return std::unexpected(spawn_error{.error_ = started.error(), .opened_ = std::nullopt});
   }
@@ -550,16 +619,35 @@ auto local_host::prompt(std::string_view session_id, std::string_view text) -> r
   return _impl->send(**found, enter);
 }
 
+auto local_host::recording_status(std::string_view session_id) -> result<void> {
+  auto found = _impl->find(session_id);
+  if (!found) {
+    return std::unexpected(found.error());
+  }
+  auto const  lock = std::lock_guard{_impl->mutex};
+  auto const& rec  = (*found)->recorder;
+  if (!rec) {
+    return std::unexpected(error{.kind_ = error_kind::unsupported, .code_ = {}, .message_ = "this session is not recorded"});
+  }
+  return rec->status();
+}
+
 auto local_host::resize(std::string_view session_id, size to) -> result<void> {
   auto found = _impl->find_running(session_id);
   if (!found) {
     return std::unexpected(found.error());
   }
-  auto& s = **found;
+  auto&      s    = **found;
+  auto const lock = std::lock_guard{_impl->mutex};
+  if (s.ended) {
+    return std::unexpected(rejected(std::format("session {} has ended", session_id)));
+  }
+  if (s.recorder && !recording::recorder::supports_size(to)) {
+    return std::unexpected(rejected("unsupported recording dimensions"));
+  }
   if (auto const resized = s.proc.resize(to); !resized) {
     return resized;
   }
-  auto const lock = std::lock_guard{_impl->mutex};
   if (auto const resized = s.term.resize(to); !resized) {
     return resized;
   }
@@ -716,8 +804,7 @@ auto local_host::close(std::string_view session_id) -> result<void> {
       std::erase(group->second.sessions, (*found)->id);
     }
   }
-  _impl->close_session(*found);
-  return {};
+  return _impl->close_session(*found);
 }
 
 auto local_host::watch(std::string_view session_id, std::string_view pattern) -> result<void> {

@@ -53,12 +53,13 @@ export struct group {
 
 /// What to start in a session.
 export struct spawn_request {
-  std::string                                      group_id_; ///< The group the new session joins.
-  std::string                                      label_;    ///< The session's label (its tab's title).
-  std::filesystem::path                            cwd_;      ///< The working directory.
-  std::string                                      command_;  ///< The exact command line, typed and run as written.
-  std::vector<std::pair<std::string, std::string>> env_;      ///< Extra variables for the command; none by default.
-  std::optional<size>                              size_;     ///< The terminal's size; the host's default when absent.
+  std::string                                      group_id_;         ///< The group the new session joins.
+  std::string                                      label_;            ///< The session's label (its tab's title).
+  std::filesystem::path                            cwd_;              ///< The working directory.
+  std::string                                      command_;          ///< The exact command line, typed and run as written.
+  std::vector<std::pair<std::string, std::string>> env_;              ///< Extra variables for the command; none by default.
+  std::optional<size>                              size_;             ///< The terminal's size; the host's default when absent.
+  std::optional<std::filesystem::path>             recording_path_{}; ///< A new asciicast file, or empty for no recording.
 };
 
 /// A session a host started.
@@ -183,6 +184,11 @@ public:
   /// @param text The prompt.
   /// @return Success, or why not. Success means the host accepted it, not that the agent received it.
   virtual auto prompt(std::string_view session_id, std::string_view text) -> result<void> = 0;
+
+  /// Reports a recording failure for a session, or succeeds while no failure has been detected.
+  /// @param session_id The session.
+  /// @return Success, the recording failure, or `unsupported` when there is no recording.
+  virtual auto recording_status(std::string_view session_id) -> result<void>;
 
   /// Changes a session's size.
   /// @param session_id The session.
