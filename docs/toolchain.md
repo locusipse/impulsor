@@ -68,6 +68,39 @@ under `vendor/`.
   archive must carry the notices of the libraries linked in
   ([architecture 3.12](architecture.md#312-packaging)).
 
+## Building the session library in a consumer
+
+An external CMake project can add the Impulsor source tree under its own
+LLVM toolchain. Set `IMPULSOR_LIBRARY_ONLY=ON` and `IMPULSOR_VT=ON` before
+adding the subdirectory, then link `impulsor::session_library`.
+
+```cmake
+set(IMPULSOR_LIBRARY_ONLY ON)
+set(IMPULSOR_VT ON)
+add_subdirectory(extern/impulsor EXCLUDE_FROM_ALL SYSTEM)
+target_link_libraries(my_target PRIVATE impulsor::session_library)
+set_target_properties(my_target PROPERTIES CXX_EXTENSIONS OFF)
+```
+
+The target exposes `impulsor.session`, `impulsor.session.local` and
+`impulsor.session.recording` for macOS arm64. In this mode Impulsor skips its
+engine submodule, CLI, and own test targets. The parent must provide a C++26
+toolchain with `import std` and use the standard C++ dialect for its importing
+target. If it already provides Glaze, its `glaze::glaze`
+target must come from the matching CPM pin. With `EXCLUDE_FROM_ALL`, CMake
+skips Impulsor's install rules when installing the parent. A consumer
+distributing the linked library installs the notices from Impulsor's binary
+directory. [CMake `EXCLUDE_FROM_ALL`](https://cmake.org/cmake/help/latest/prop_dir/EXCLUDE_FROM_ALL.html)
+
+```sh
+cmake --install build/extern/impulsor --component terminal-licenses --prefix /path/to/package
+```
+
+Run `scripts/test-session-consumer.sh` for a standalone consumer probe. Pass
+a centurion-engine source path to run the probe with the engine configured
+before Impulsor. Each probe starts a scripted terminal command, records its
+output and replays it.
+
 ## Building
 
 ```sh

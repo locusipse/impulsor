@@ -48,7 +48,7 @@ boundary are the owning product's
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
-| Toolchain, including Zig 0.17.1 for libghostty-vt and `IMPULSOR_VT` | [docs/toolchain.md](docs/toolchain.md), which follows centurion-engine's |
+| Toolchain and CMake consumption, including Zig 0.17.1, `IMPULSOR_VT` and `IMPULSOR_LIBRARY_ONLY` | [docs/toolchain.md](docs/toolchain.md), which follows centurion-engine's |
 | Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
 
 ## Owning product and inbox

@@ -844,9 +844,10 @@ Each step keeps the tests green.
 1. **Extract the library behind a clear interface.** Built. The library
    holds `backend/`, `host/` and the work of `activities/`, and uses no
    engine type. The CLI stays on the engine meanwhile, on top of the
-   library. The library is a set of modules, each marked `ENGINE_FREE` in
-   CMake, not one target; an aggregate `impulsor::library` target and how
-   centurion pins impulsor are left to step 3 ([5.3](#53-open)).
+   library. The modules are marked `ENGINE_FREE` in CMake. The
+   [consumer entry](toolchain.md#building-the-session-library-in-a-consumer)
+   exposes the local session modules through `impulsor::session_library`.
+   How Centurion pins Impulsor is left to step 3 ([5.3](#53-open)).
 
    | Module | Directory | Holds |
    |---|---|---|
@@ -881,6 +882,11 @@ Each step keeps the tests green.
    layer starts and supervises the program, feeds its output to
    libghostty-vt, records the session and emits events. The existing
    scenarios run against both backends until they agree.
+
+   A local caller can provide the command line for the shell or an absolute
+   executable with an argument vector. A direct launch passes each argument
+   to the executable without shell interpretation. The herdr adapter only
+   supports the command-line form.
 
    A local caller opts in to recording by passing a path when it spawns a
    session. The [asciicast v3](https://docs.asciinema.org/manual/asciicast/v3/)

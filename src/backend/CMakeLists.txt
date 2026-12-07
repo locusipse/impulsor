@@ -6,4 +6,6 @@ impulsor_add_module(backend
   SOURCES backend.cpp
   ENGINE_FREE)
 
-add_subdirectory(herdr)
+if(NOT IMPULSOR_LIBRARY_ONLY)
+  add_subdirectory(herdr)
+endif()

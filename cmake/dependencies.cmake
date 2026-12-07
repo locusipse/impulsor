@@ -7,10 +7,18 @@
 
 include_guard(GLOBAL)
 
-set(CPM_SOURCE_CACHE "${PROJECT_SOURCE_DIR}/vendor" CACHE PATH "Committed third-party source cache")
-# Never substitute an ambient installation for a pinned package.
-set(CPM_USE_LOCAL_PACKAGES OFF CACHE BOOL "" FORCE)
-set(CPM_LOCAL_PACKAGES_ONLY OFF CACHE BOOL "" FORCE)
+# Keep dependency overrides in the child scope when a consumer configures this library.
+# Its CPM cache may already point at a different repository's source tree.
+if(IMPULSOR_LIBRARY_ONLY)
+  set(CPM_SOURCE_CACHE "${PROJECT_SOURCE_DIR}/vendor")
+  set(CPM_USE_LOCAL_PACKAGES OFF)
+  set(CPM_LOCAL_PACKAGES_ONLY OFF)
+else()
+  set(CPM_SOURCE_CACHE "${PROJECT_SOURCE_DIR}/vendor" CACHE PATH "Committed third-party source cache")
+  # Never substitute an ambient installation for a pinned package.
+  set(CPM_USE_LOCAL_PACKAGES OFF CACHE BOOL "" FORCE)
+  set(CPM_LOCAL_PACKAGES_ONLY OFF CACHE BOOL "" FORCE)
+endif()
 
 # CPM.cmake v0.43.2, from
 # https://github.com/cpm-cmake/CPM.cmake/releases/download/v0.43.2/CPM.cmake
@@ -19,79 +27,98 @@ include("${CMAKE_CURRENT_LIST_DIR}/CPM.cmake")
 
 # Glaze: JSON parsing for the host readers. Header-only; included only in
 # implementation units. The same version centurion-engine pins.
-CPMAddPackage(
-  NAME glaze
-  VERSION 9.1.0
-  URL "https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v9.1.0"
-  URL_HASH "SHA256=55f8a675397c505f9bee6c160e1c26b0085868f185d04d7a7727531fdbff4bd4"
-  SYSTEM YES
-  OPTIONS
-    "glaze_INSTALL OFF"
-    "glaze_DEVELOPER_MODE OFF"
-    "glaze_BUILD_EXAMPLES OFF")
+set(_impulsor_glaze_version 9.1.0)
+if(IMPULSOR_LIBRARY_ONLY AND TARGET glaze::glaze)
+  CPMGetPackageVersion(glaze _impulsor_existing_glaze_version)
+  if(NOT "glaze" IN_LIST CPM_PACKAGES OR NOT _impulsor_existing_glaze_version STREQUAL _impulsor_glaze_version)
+    message(FATAL_ERROR "The consumer's glaze::glaze must be registered with CPM at ${_impulsor_glaze_version}; "
+      "got '${_impulsor_existing_glaze_version}'.")
+  endif()
+  get_target_property(_impulsor_reused_glaze_target glaze::glaze ALIASED_TARGET)
+  if(NOT _impulsor_reused_glaze_target)
+    message(FATAL_ERROR "The consumer's glaze::glaze must alias the CPM Glaze library.")
+  endif()
+  get_target_property(_impulsor_reused_glaze_source "${_impulsor_reused_glaze_target}" SOURCE_DIR)
+  if(NOT _impulsor_reused_glaze_source STREQUAL CPM_PACKAGE_glaze_SOURCE_DIR)
+    message(FATAL_ERROR "The consumer's glaze::glaze does not come from CPM's registered Glaze source.")
+  endif()
+else()
+  CPMAddPackage(
+    NAME glaze
+    VERSION "${_impulsor_glaze_version}"
+    URL "https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v9.1.0"
+    URL_HASH "SHA256=55f8a675397c505f9bee6c160e1c26b0085868f185d04d7a7727531fdbff4bd4"
+    SYSTEM YES
+    OPTIONS
+      "glaze_INSTALL OFF"
+      "glaze_DEVELOPER_MODE OFF"
+      "glaze_BUILD_EXAMPLES OFF")
+endif()
 if(NOT TARGET glaze::glaze)
   message(FATAL_ERROR "glaze::glaze was not provided by vendor/.")
 endif()
 
-# Zstandard 1.6.0: decompression of `.jsonl.zst` rollouts, which Codex writes
-# once a session is old (validation report §7.5). https://github.com/facebook/zstd.
-# 1.6.0 fixes CVE-2026-124851 in streaming decompression, the path used here.
-# zstd's own CMake lives in build/cmake and builds the compressor, the CLI and
-# threading too, so the release is vendored DOWNLOAD_ONLY and only its
-# decompression sources (lib/common and lib/decompress, less the pool and
-# threading units the decoder doesn't use) are compiled here as C. The x86-64
-# assembly Huffman decoder is disabled so one source list serves every target;
-# the legacy formats (pre-0.8 frames) are off, as they are upstream since 1.6.0.
-# Upgrading zstd means checking that list again.
-CPMAddPackage(
-  NAME zstd
-  VERSION 1.6.0
-  URL "https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
-  URL_HASH "SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
-  DOWNLOAD_ONLY YES
-  EXCLUDE_FROM_ALL YES
-  SYSTEM YES)
-if(zstd_ADDED)
-  set(_hp_zstd_sources
-      common/debug.c common/entropy_common.c common/error_private.c common/fse_decompress.c common/xxhash.c
-      common/zstd_common.c decompress/huf_decompress.c decompress/zstd_ddict.c decompress/zstd_decompress.c
-      decompress/zstd_decompress_block.c)
-  list(TRANSFORM _hp_zstd_sources PREPEND "${zstd_SOURCE_DIR}/lib/")
-  add_library(impulsor_zstd STATIC ${_hp_zstd_sources})
-  set_target_properties(impulsor_zstd PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
-  target_compile_definitions(impulsor_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 XXH_NAMESPACE=ZSTD_)
-  # Third-party code: its warnings are upstream's to fix.
-  target_compile_options(impulsor_zstd PRIVATE -w)
-  target_include_directories(impulsor_zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
-  add_library(zstd::zstd ALIAS impulsor_zstd)
-endif()
-if(NOT TARGET zstd::zstd)
-  message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
-endif()
+if(NOT IMPULSOR_LIBRARY_ONLY)
+  # Zstandard 1.6.0: decompression of `.jsonl.zst` rollouts, which Codex writes
+  # once a session is old (validation report §7.5). https://github.com/facebook/zstd.
+  # 1.6.0 fixes CVE-2026-124851 in streaming decompression, the path used here.
+  # zstd's own CMake lives in build/cmake and builds the compressor, the CLI and
+  # threading too, so the release is vendored DOWNLOAD_ONLY and only its
+  # decompression sources (lib/common and lib/decompress, less the pool and
+  # threading units the decoder doesn't use) are compiled here as C. The x86-64
+  # assembly Huffman decoder is disabled so one source list serves every target;
+  # the legacy formats (pre-0.8 frames) are off, as they are upstream since 1.6.0.
+  # Upgrading zstd means checking that list again.
+  CPMAddPackage(
+    NAME zstd
+    VERSION 1.6.0
+    URL "https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
+    URL_HASH "SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
+    DOWNLOAD_ONLY YES
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES)
+  if(zstd_ADDED)
+    set(_hp_zstd_sources
+        common/debug.c common/entropy_common.c common/error_private.c common/fse_decompress.c common/xxhash.c
+        common/zstd_common.c decompress/huf_decompress.c decompress/zstd_ddict.c decompress/zstd_decompress.c
+        decompress/zstd_decompress_block.c)
+    list(TRANSFORM _hp_zstd_sources PREPEND "${zstd_SOURCE_DIR}/lib/")
+    add_library(impulsor_zstd STATIC ${_hp_zstd_sources})
+    set_target_properties(impulsor_zstd PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+    target_compile_definitions(impulsor_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0 XXH_NAMESPACE=ZSTD_)
+    # Third-party code: its warnings are upstream's to fix.
+    target_compile_options(impulsor_zstd PRIVATE -w)
+    target_include_directories(impulsor_zstd SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
+    add_library(zstd::zstd ALIAS impulsor_zstd)
+  endif()
+  if(NOT TARGET zstd::zstd)
+    message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
+  endif()
 
-# FTXUI: the terminal UI of `impulsor view` (architecture 3.10; the owner chose FTXUI over a Rust viewer).
-CPMAddPackage(
-  NAME ftxui
-  VERSION 7.0.3
-  URL "https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3"
-  URL_HASH "SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88"
-  EXCLUDE_FROM_ALL YES
-  SYSTEM YES
-  OPTIONS
-    "FTXUI_ENABLE_INSTALL OFF"
-    "FTXUI_QUIET ON"
-    "FTXUI_BUILD_EXAMPLES OFF"
-    "FTXUI_BUILD_TESTS OFF"
-    "FTXUI_BUILD_DOCS OFF")
-if(NOT TARGET ftxui::component)
-  message(FATAL_ERROR "ftxui::component was not provided by vendor/.")
+  # FTXUI: the terminal UI of `impulsor view` (architecture 3.10; the owner chose FTXUI over a Rust viewer).
+  CPMAddPackage(
+    NAME ftxui
+    VERSION 7.0.3
+    URL "https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3"
+    URL_HASH "SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88"
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES
+    OPTIONS
+      "FTXUI_ENABLE_INSTALL OFF"
+      "FTXUI_QUIET ON"
+      "FTXUI_BUILD_EXAMPLES OFF"
+      "FTXUI_BUILD_TESTS OFF"
+      "FTXUI_BUILD_DOCS OFF")
+  if(NOT TARGET ftxui::component)
+    message(FATAL_ERROR "ftxui::component was not provided by vendor/.")
+  endif()
 endif()
 
 # libghostty-vt 1.0.2: the terminal emulation of impulsor's own backend (ADR 0007, ADR 0009). It is written in Zig,
 # so it is built here with the pinned Zig from two vendored release archives: the source and the dependency
 # packages the build fetches (`zig build --system`). GitHub's tag archive is never used (it lacks LIB_VERSION).
 # Both archives are DOWNLOAD_ONLY and never add_subdirectory'd: the custom command below builds into
-# ${CMAKE_BINARY_DIR}/_deps/ghostty-vt and nothing is written under vendor/. macOS only for now: Linux follows
+# ${PROJECT_BINARY_DIR}/_deps/ghostty-vt and nothing is written under vendor/. macOS only for now: Linux follows
 # (docs/toolchain.md).
 if(APPLE)
   set(_hp_vt_default ON)
@@ -102,7 +129,14 @@ option(IMPULSOR_VT "Build impulsor's own terminal backend on libghostty-vt (need
   ${_hp_vt_default})
 set(IMPULSOR_ZIG_VERSION "0.17.1" CACHE STRING "The exact Zig version libghostty-vt is built with")
 
+if(IMPULSOR_LIBRARY_ONLY AND NOT IMPULSOR_VT)
+  message(FATAL_ERROR "IMPULSOR_LIBRARY_ONLY requires IMPULSOR_VT=ON for the local session library.")
+endif()
+
 if(IMPULSOR_VT)
+  if(TARGET ghostty::vt)
+    message(FATAL_ERROR "Impulsor builds its own pinned libghostty-vt; the consumer already defines ghostty::vt.")
+  endif()
   find_program(IMPULSOR_ZIG zig DOC "Zig compiler, exactly IMPULSOR_ZIG_VERSION")
   if(NOT IMPULSOR_ZIG)
     message(FATAL_ERROR
@@ -139,7 +173,16 @@ if(IMPULSOR_VT)
     message(FATAL_ERROR "libghostty-vt was not provided by vendor/.")
   endif()
 
-  set(_hp_vt_root "${CMAKE_BINARY_DIR}/_deps/ghostty-vt")
+  if(IMPULSOR_LIBRARY_ONLY)
+    set(_impulsor_vendor_dir "${PROJECT_SOURCE_DIR}/vendor")
+    cmake_path(IS_PREFIX _impulsor_vendor_dir "${ghostty_vt_SOURCE_DIR}" NORMALIZE _impulsor_vt_vendored)
+    cmake_path(IS_PREFIX _impulsor_vendor_dir "${ghostty_vt_deps_SOURCE_DIR}" NORMALIZE _impulsor_vt_deps_vendored)
+    if(NOT _impulsor_vt_vendored OR NOT _impulsor_vt_deps_vendored)
+      message(FATAL_ERROR "The consumer already configured Ghostty packages outside Impulsor's pinned vendor trees.")
+    endif()
+  endif()
+
+  set(_hp_vt_root "${PROJECT_BINARY_DIR}/_deps/ghostty-vt")
   set(_hp_vt_lib "${_hp_vt_root}/lib/libghostty-vt.a")
   file(MAKE_DIRECTORY "${_hp_vt_root}-work")
   # Zig 0.17 can crash on a reused global cache, so the cache is recreated for every build (docs/toolchain.md).
@@ -202,7 +245,7 @@ if(IMPULSOR_VT)
     DESTINATION "${_hp_vt_licenses}/uucode/licenses" COMPONENT terminal-licenses)
 endif()
 
-if(BUILD_TESTING)
+if(BUILD_TESTING AND NOT IMPULSOR_LIBRARY_ONLY)
   CPMAddPackage(
     NAME Catch2
     VERSION 3.16.1

@@ -12,6 +12,10 @@ project(impulsor
   DESCRIPTION "Scripted live chats with coding agents through herdr, on centurion-engine"
   LANGUAGES C CXX)
 
+# A parent project supplies its own toolchain and may not define our toolchain's minimum-version variable.
+if(NOT DEFINED IMPULSOR_LLVM_MIN_MAJOR)
+  set(IMPULSOR_LLVM_MIN_MAJOR 23)
+endif()
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS IMPULSOR_LLVM_MIN_MAJOR)
   message(FATAL_ERROR
     "impulsor requires LLVM clang ${IMPULSOR_LLVM_MIN_MAJOR}+ selected by cmake/llvm-toolchain.cmake; "
@@ -23,18 +27,24 @@ if(CMAKE_CXX_COMPILER_IMPORT_STD_ERROR_MESSAGE)
   message(FATAL_ERROR "${CMAKE_CXX_COMPILER} cannot provide `import std`: ${CMAKE_CXX_COMPILER_IMPORT_STD_ERROR_MESSAGE}")
 endif()
 
-include(CTest)
+option(IMPULSOR_LIBRARY_ONLY "Configure only the engine-free local session library" OFF)
+if(NOT IMPULSOR_LIBRARY_ONLY)
+  include(CTest)
+endif()
 include(cmake/dependencies.cmake)
 include(cmake/architecture.cmake)
 include(cmake/targets.cmake)
-include(cmake/lint.cmake)
 
-# centurion-engine, built from the git submodule at extern/centurion-engine until both repositories are public
-# (docs/engine.md). Its sanitizer follows this build's; only the engine targets linked here are built.
-set(CENTURION_ENGINE_SANITIZER "${IMPULSOR_SANITIZER}" CACHE STRING "" FORCE)
-add_subdirectory(extern/centurion-engine EXCLUDE_FROM_ALL SYSTEM)
+if(NOT IMPULSOR_LIBRARY_ONLY)
+  include(cmake/lint.cmake)
+  # The CLI and scenario suite use the engine from this checkout's submodule (docs/engine.md).
+  set(CENTURION_ENGINE_SANITIZER "${IMPULSOR_SANITIZER}" CACHE STRING "" FORCE)
+  add_subdirectory(extern/centurion-engine EXCLUDE_FROM_ALL SYSTEM)
+endif()
 
 add_subdirectory(src)
 
 impulsor_check_architecture()
-impulsor_write_test_manifest()
+if(NOT IMPULSOR_LIBRARY_ONLY)
+  impulsor_write_test_manifest()
+endif()

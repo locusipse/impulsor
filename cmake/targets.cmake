@@ -59,7 +59,7 @@ else()
   message(FATAL_ERROR "IMPULSOR_SANITIZER='${IMPULSOR_SANITIZER}' is not one of: empty, address+undefined, thread")
 endif()
 
-function(_hp_apply_policy target)
+function(_impulsor_apply_policy target)
   set_target_properties("${target}" PROPERTIES
     CXX_STANDARD 26
     CXX_STANDARD_REQUIRED ON
@@ -86,7 +86,10 @@ function(_hp_apply_policy target)
   endif()
 endfunction()
 
-function(_hp_add_colocated_tests owner)
+function(_impulsor_add_colocated_tests owner)
+  if(IMPULSOR_LIBRARY_ONLY)
+    return()
+  endif()
   cmake_parse_arguments(PARSE_ARGV 1 arg "RECURSE" "" "SOURCES;INTERFACES;LINK")
   if(arg_RECURSE)
     file(GLOB_RECURSE tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.t.cpp")
@@ -109,7 +112,7 @@ function(_hp_add_colocated_tests owner)
         BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
         FILES ${arg_INTERFACES})
   endif()
-  _hp_apply_policy("${test_target}")
+  _impulsor_apply_policy("${test_target}")
   target_link_libraries("${test_target}" PRIVATE ${arg_LINK} Catch2::Catch2WithMain)
   impulsor_register_test_target("${test_target}")
   set_property(GLOBAL APPEND PROPERTY IMPULSOR_TEST_EXECUTABLES "$<TARGET_FILE:${test_target}>")
@@ -154,7 +157,7 @@ function(impulsor_add_module name)
         BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
         FILES ${arg_PRIVATE_INTERFACES})
   endif()
-  _hp_apply_policy("${target}")
+  _impulsor_apply_policy("${target}")
   target_link_libraries("${target}" PUBLIC ${arg_DEPS} PRIVATE ${arg_PRIVATE_DEPS})
 
   impulsor_register_target("${target}" "${arg_LAYER}")
@@ -162,13 +165,22 @@ function(impulsor_add_module name)
     set_property(TARGET "${target}" PROPERTY IMPULSOR_DOMAIN "${arg_DOMAIN}")
   endif()
 
-  _hp_add_colocated_tests("${target}" LINK "${target}" ${arg_TEST_DEPS})
+  _impulsor_add_colocated_tests("${target}" LINK "${target}" ${arg_TEST_DEPS})
   if(arg_ENGINE_FREE)
     set_property(TARGET "${target}" PROPERTY IMPULSOR_ENGINE_FREE TRUE)
     if(TARGET "${target}_tests")
       set_property(TARGET "${target}" PROPERTY IMPULSOR_TEST_TARGET "${target}_tests")
     endif()
   endif()
+endfunction()
+
+# One consumer-facing target for the local host and replay. The module targets remain the providers of their BMIs.
+function(impulsor_add_session_library)
+  add_library(impulsor_session_library INTERFACE)
+  add_library(impulsor::session_library ALIAS impulsor_session_library)
+  target_link_libraries(impulsor_session_library INTERFACE ${ARGN})
+  impulsor_register_target(impulsor_session_library domain)
+  set_target_properties(impulsor_session_library PROPERTIES IMPULSOR_DOMAIN session IMPULSOR_ENGINE_FREE TRUE)
 endfunction()
 
 function(impulsor_add_executable target)
@@ -188,7 +200,7 @@ function(impulsor_add_executable target)
         BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
         FILES ${arg_INTERFACES})
   endif()
-  _hp_apply_policy("${target}")
+  _impulsor_apply_policy("${target}")
   target_link_libraries("${target}" PRIVATE ${arg_DEPS})
   if(arg_OUTPUT_NAME)
     set_property(TARGET "${target}" PROPERTY OUTPUT_NAME "${arg_OUTPUT_NAME}")
@@ -202,7 +214,7 @@ function(impulsor_add_executable target)
 
   # Command and service tests compile the implementation sources with Catch2's
   # entry point instead of the application's main().
-  _hp_add_colocated_tests("${target}" RECURSE SOURCES ${arg_SOURCES} INTERFACES ${arg_INTERFACES}
+  _impulsor_add_colocated_tests("${target}" RECURSE SOURCES ${arg_SOURCES} INTERFACES ${arg_INTERFACES}
     LINK ${arg_DEPS} ${arg_TEST_DEPS})
 endfunction()
 
