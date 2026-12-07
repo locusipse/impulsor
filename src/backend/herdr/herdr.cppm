@@ -1,5 +1,5 @@
 /// @file
-/// @brief The herdr backend: `impulsor.backend`'s terminal over herdr's socket API (design 3.3).
+/// @brief The herdr backend: `impulsor.backend`'s terminal over herdr's socket API (architecture 3.3).
 ///
 /// herdr serves a JSON API on a Unix socket: a client writes one request object and a newline, and reads one
 /// response line, `{"id", "result": {"type", ...}}` or `{"id", "error": {"code", "message"}}`. `client` builds those

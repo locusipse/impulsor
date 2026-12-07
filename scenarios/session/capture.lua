@@ -1,5 +1,5 @@
 -- Reads a chat an earlier run of the same campaign left open, once: `resume.bindings_of` names that run, and launch()
--- reuses its chat under the same label after checking it (design 3.9). The completion says whether the chat waits at
+-- reuses its chat under the same label after checking it (architecture 3.9). The completion says whether the chat waits at
 -- its input box (`input_ready`) and describes a prompt or question showing (`blocked`); nothing is typed or answered,
 -- and a showing prompt doesn't fail the run. `vars.lines` also reads that much scrollback.
 local cfg = config()

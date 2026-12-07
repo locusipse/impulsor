@@ -16,35 +16,18 @@ stop. impulsor then:
 **Status:** working. The `impulsor` binary runs scenarios live: Planar's
 T-071 campaign (five Codex chats) ran end to end on 2026-12-01, and Claude Code
 chats were checked live the same day. The terminal backend is herdr today;
-it sits behind a small interface so another can replace it. Start with
-[`docs/`](docs/).
+it sits behind a small interface so another can replace it. Start with the
+[spec](docs/spec.md).
 
 Built on [centurion-engine](https://github.com/locusipse/centurion-engine)
 (C++, sandboxed Lua, SQLite event history). Scenarios are Lua scripts, and
 every interaction with an agent is a recorded activity, so any run can be
 graded and replayed from its history.
 
-**Scope:** interactive apps only. Loops you own and run yourself, and
-headless evaluation (`codex exec`, `claude -p`), belong to Centurion
-([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
-
-## Why
-
-Headless launches such as `codex exec` and `claude -p` run on a different
-surface from the interactive app. Some behaviour exists only in the
-interactive app. For example, a terminal `codex` attached to the shared
-app-server daemon logs `source: vscode`, while `codex exec` logs
-`source: cli`. To test that behaviour you have to drive the real app,
-following scripted conversations with timing rules such as:
-
-- send message 2 within 15 s of the agent yielding while its subagent still runs;
-- send "Continue." 5 minutes after the last message, and repeat while the
-  orchestrator is still running, at most 4 times;
-- stop if an approval prompt appears, and never answer it.
-
-Doing this by hand is slow and error-prone. Doing it with a one-off script
-works, but every test needs its own script. impulsor turns those rules
-into scenario files and one hardened runner.
+impulsor drives interactive apps only; it launches no headless run
+(`codex exec`, `claude -p`). Why it exists, for whom and its scope are in
+its owning product, Impulsor, in the private products repository
+([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
 
 ## Install
 
@@ -116,11 +99,12 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 
 ## Documents
 
-- [`docs/handoff.md`](docs/handoff.md): the original build brief (historical)
-- [`docs/design.md`](docs/design.md): architecture and components
+- [`docs/spec.md`](docs/spec.md): what impulsor does; requirements and acceptance tests
+- [`docs/cli.md`](docs/cli.md): the commands, outcomes and exit codes, and the export format
 - [`docs/scenario-api.md`](docs/scenario-api.md): the Lua scenario API
-- [`docs/requirements.md`](docs/requirements.md): requirements and acceptance tests
-- [`docs/prior-art.md`](docs/prior-art.md): what exists already and how drivers compare
+- [`docs/architecture.md`](docs/architecture.md): architecture and components
+- [`docs/adr/`](docs/adr/README.md): the decisions and why they were made
+- [`docs/handoff.md`](docs/handoff.md): the original build brief (historical)
 - [`docs/engine.md`](docs/engine.md): the engine submodule; clone with `--recurse-submodules`
 - [`scenarios/t071/`](scenarios/t071/): the Planar T-071 live test as scenarios
 - [`scenarios/claude-probe/`](scenarios/claude-probe/): a live check of the Claude Code host
@@ -128,8 +112,6 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 - [`scenarios/session/`](scenarios/session/): generic launch, send and capture scenarios for a tool that
   supervises long sessions; they ship in the release archive
 
-## Name
+## Licence
 
-*Impulsor* is Latin for one who sets something in motion and urges it on,
-as this tool does for agents in a Planar test. It was called planar-impulsor
-until 2026-12-05. Licence: [MIT](LICENSE).
+[MIT](LICENSE).

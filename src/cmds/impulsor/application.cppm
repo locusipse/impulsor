@@ -1,9 +1,9 @@
 /// @file
-/// @brief Assembles the `impulsor` command tree: `version`, `run`, `doctor` and `release` (design 3.11).
+/// @brief Assembles the `impulsor` command tree: `version`, `run`, `doctor` and `release` (docs/cli.md).
 ///
 /// `run` builds a scenario's bundle source from the embedded library, starts it as an engine run with the impulsor
 /// activities registered over the terminal backend, waits for it, records it in impulsor's tables, and exits with
-/// its outcome's code (design 3.5). What the commands act on comes from an `environment`, so the tests drive them over
+/// its outcome's code (docs/cli.md). What the commands act on comes from an `environment`, so the tests drive them over
 /// the fake backend.
 export module impulsor.cmd.impulsor.application;
 
@@ -26,9 +26,9 @@ export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 /// lacks one. A name is never reused for another meaning; a release that adds one raises the minor version.
 ///
 /// - `chats-outlive-runs`: whatever a run's outcome, its chats stay open and registered until `impulsor release`
-///   closes the campaign; an ended run is never an ended chat (design 3.8).
+///   closes the campaign; an ended run is never an ended chat (architecture 3.8).
 /// - `reuse-chat`: a run with `resume.bindings_of` reuses a Claude Code chat an earlier run of the campaign left open,
-///   after checking it is still that chat (design 3.9).
+///   after checking it is still that chat (architecture 3.9).
 /// - `capture-input-ready`: `capture` says whether a Claude Code chat waits at its input box, and reports a showing
 ///   prompt as `blocked` without answering it.
 /// - `session-scenarios`: the generic launch, send and capture scenarios in `scenarios/session/`.
@@ -63,7 +63,7 @@ export struct environment {
   std::function<std::string()> read_input_{};
   /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
   std::function<std::optional<std::string>(std::string_view)> variable_{};
-  /// Codex's settings (`$CODEX_HOME/config.toml`), which campaign steps may change (design 3.13).
+  /// Codex's settings (`$CODEX_HOME/config.toml`), which campaign steps may change (architecture 3.13).
   std::filesystem::path codex_config_{};
   /// Claude Code's settings (`$CLAUDE_CONFIG_DIR/.claude.json` or `~/.claude.json`).
   std::filesystem::path claude_config_{};
@@ -76,7 +76,7 @@ export struct environment {
 /// @return The environment.
 export auto production_environment() -> environment;
 
-/// How a run ended, from its engine record (design 3.5).
+/// How a run ended, from its engine record (architecture 3.5).
 /// @param run The engine run, once settled.
 /// @return The outcome and its reason.
 export auto run_outcome(centurion::engine::store::workflow_run const& run) -> std::pair<store::outcome, std::string>;

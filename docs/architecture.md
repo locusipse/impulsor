@@ -1,6 +1,11 @@
-# Design
+# Architecture
 
-Status: draft v1. impulsor is built on
+How impulsor is built. What it does is in the [spec](spec.md); why a
+choice was made is in the [ADRs](adr/README.md).
+
+Status (2026-12-07): draft v1, renamed from `docs/design.md`; the section
+numbers are unchanged, so "design 3.4" in older text is section 3.4 here.
+impulsor is built on
 [centurion-engine](https://github.com/locusipse/centurion-engine): scenarios are
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine has been
@@ -12,36 +17,59 @@ discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
 design against the finished T-071 run 1, gate reviews 10 to 14 and the
 operator brief through addendum 17 (the report is kept privately with the
 Planar project as `scratch/impulsor-validation.md`; its findings are
-folded into this document and [requirements](requirements.md)).
+folded into this document and the [spec](spec.md)).
 
-## 1. Goals and non-goals
+## 1. Context
 
-Goals:
+What impulsor must do (drive the real interactive apps, time from host
+events, never answer an approval, stop with a named outcome, leave
+replayable and gradeable evidence, run in parallel) is stated in the
+[spec](spec.md#what-impulsor-does). The choices that shape how it is built
+are ADRs: herdr as the terminal backend behind an interface
+([0001](adr/0001-herdr-terminal-backend.md)), the safety rules
+([0002](adr/0002-safety-rules.md)), centurion-engine with its history as
+the evidence ([0003](adr/0003-engine-history-is-the-evidence.md)), Lua
+scenarios in one bundle ([0004](adr/0004-sandboxed-lua-scenarios-in-one-bundle.md)),
+one released binary ([0005](adr/0005-one-binary-released-as-archives.md))
+and the engine as a submodule ([0006](adr/0006-engine-as-a-git-submodule.md)).
 
-- Drive the **real interactive surfaces** of coding agents (the Codex TUI and
-  Claude Code) through herdr.
-- Take **timing from host events**: turn ends, subagent state and approvals
-  come from the host's own logs and hooks. The screen is a fallback.
-- **Safety first.** Never answer an approval. Stop with a named outcome and
-  leave chats running for a human.
-- **Replayable, gradeable runs.** A run's history is enough to grade it and to
-  replay it.
-- **Several runs in parallel** without interference.
-- Usable from scripts and CI. herdr is the terminal backend for now, behind an
-  interface another backend can implement.
+```mermaid
+flowchart LR
+    scenario["scenario.lua"] -->|"bundle build: library + scenario"| bundle["bundle (frozen source)"]
+    bundle --> run["centurion-workflow run"]
+    run -->|"workflow.activity(...)"| handlers["impulsor activity handlers (C++)"]
+    handlers --> backend["herdr backend: tabs, prompts, screen"]
+    handlers --> readers["host readers: Codex rollouts; Claude hooks and transcripts"]
+    backend --> panes["agent panes"]
+    panes --> files["host session files"]
+    readers --> files
+    run --> history[("engine history: the evidence")]
+```
 
-Non-goals:
+One step of a scenario, a send and the wait for its turn, runs like this
+(sections 3.2 and 3.4):
 
-- General prompt automation or agent workflows (herdr-workflows, prompt
-  queues and orchestrators cover that).
-- Judging output quality inside the runner. Graders judge from the evidence.
-- Headless evaluation (`codex exec`, `claude -p`) and agent loops you own
-  and run yourself: Centurion covers those
-  ([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
-
-Open: Planar's conductor launches real runs through impulsor, which falls
-outside these non-goals. Whether that is in scope is an open question, not a
-decision.
+```mermaid
+sequenceDiagram
+    participant S as Scenario (Lua)
+    participant E as Engine
+    participant A as impulsor activity
+    participant B as herdr backend
+    participant H as Host reader
+    S->>E: activity impulsor.send (text, not_before, deadline)
+    E->>A: run the send
+    A->>A: wait until not_before
+    A->>B: wait for idle or done, watching for blocked
+    A->>H: on disagreement (backend working, host turn ended), the host wins
+    A->>B: type the text, inside the window
+    A->>H: confirm the new turn by its turn_id
+    A-->>E: result: sent, or missed_window, blocked, steered, driver_error
+    S->>E: activity impulsor.await_turn (turn_id)
+    E->>A: run the wait
+    A->>H: wait for that turn to end, watching for blocked
+    A-->>E: result: end_type, kind, reply, subagents
+    S->>E: next step, or impulsor.stop (outcome, reason)
+```
 
 ## 2. How it fits on the engine
 
@@ -56,18 +84,8 @@ decision.
 | Replay, recovery, pause, cancel | provided | provided |
 | CLI | `impulsor` = the engine CLI plus impulsor commands | `centurion_engine::cli` |
 
-```
- scenario.lua ─(bundle build: library + scenario)─► bundle ─► centurion-workflow run
-                                                                 │
-                       workflow.activity("A1", "impulsor.send", {...})
-                                                                 ▼
-                                      impulsor activity handlers (C++)
-                                        │                     │
-                               herdr backend           host readers
-                          (tabs, prompts, screen)   (Codex rollouts; Claude hooks + transcripts)
-                                        │                     │
-                                   agent panes ─────► host session files
-```
+The parts and how they connect are the first diagram in
+[section 1](#1-context).
 
 ## 3. Components
 
@@ -75,7 +93,8 @@ decision.
 
 A scenario is a Lua script that uses the impulsor library ([API](scenario-api.md)).
 At build time the library and the scenario are concatenated into one bundle
-entry (gap G2, option a), so the frozen source contains everything that runs.
+entry (gap G2, option a), so the frozen source contains everything that runs
+([ADR 0004](adr/0004-sandboxed-lua-scenarios-in-one-bundle.md)).
 
 The engine's replay rules apply as they are:
 - every evaluation replays from frozen source, and diverging from the
@@ -89,6 +108,13 @@ The engine's replay rules apply as they are:
 
 Scenarios use the safe standard-library subset and JSON from engine gap
 **G1**, on `lua-5.5-v5` (engine ADR-0007).
+
+**Engine gaps.** The engine gaps this design depended on (G1 to G7 in
+`centurion-engine/docs/extraction-plan.md`) are closed or worked around;
+G1 and G8 shipped on `lua-5.5-v5` (engine ADR-0007, ADR-0008). Scenarios
+get real regular expressions through engine gap G8 (RE2 host functions on
+the next engine version). Until then, frontier patterns stand in, as in
+`scenarios/t071/b.lua`.
 
 **As built** (`impulsor.scenario`): the library is
 [`lua/impulsor.lua`](../lua/impulsor.lua), compiled into the binary with
@@ -192,7 +218,8 @@ command in a pane, submit a prompt, read the screen (`visible`, `recent`),
 read the agent status hint, read process info, subscribe to events. Each run
 gets its own **herdr workspace**. Pin and check a minimum herdr version (its
 protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
-later alternatives behind the same interface.
+later alternatives behind the same interface
+([ADR 0001](adr/0001-herdr-terminal-backend.md)).
 
 Built as `impulsor.backend` (the `terminal` interface, the `owned` guard that
 refuses any workspace, tab or pane the run didn't create, and a scripted
@@ -489,16 +516,8 @@ payload (G7). It calls the `impulsor.stop` activity, which always fails with
 `{"code": "stopped", "outcome", "reason", "detail"}`, and the engine fails
 the run with that error. A Lua `error()` can't do this: the engine replaces
 its message with a generic one. The stop is in the history like any other
-step, and replays. The CLI maps outcomes to exit codes (matching the prototype):
-
-| Outcome | Exit | Meaning |
-|---|---:|---|
-| `completed` | 0 | the scenario finished and every expectation held |
-| `driver_error` | 2 | backend or host failure: no confirmation, a timeout, herdr unreachable |
-| `needs_session` | 3 | unexpected state, a failed expectation, a missed window, an exhausted repeat, a failed precheck or precondition, an isolation or host identity mismatch, an aborted turn |
-| `blocked` | 4 | an approval or question is pending; never answered |
-| `crash` | 5 | the runner or the engine failed unexpectedly |
-| `nondeterministic` | 6 | the scenario diverged from its own history on replay |
+step, and replays. The CLI maps outcomes to exit codes (matching the
+prototype); the table is in [the CLI](cli.md#outcomes-and-exit-codes).
 
 Stops leave chats running (R8). A stop belongs to one run (R9).
 
@@ -507,78 +526,11 @@ Stops leave chats running (R8). A stop belongs to one run (R9).
 The engine's history is the record: definition and frozen source, every
 command with its input, every activity result (which carry the host
 observations above), effect-evidence records, and the terminal payload.
-`impulsor export <run>` turns it into one JSONL file for graders, with this
-envelope:
-
-```json
-{"seq": 42, "t": "2026-11-29T19:04:05.123Z", "run": "…", "chat": "A",
- "author": "host:codex", "kind": "turn_ended", "step": "A1", "refs": [38],
- "data": {"turn": 3, "end_type": "task_complete", "kind": "pre-yield"}}
-```
-
-- `author`: `engine`, `scenario`, `backend:herdr`, `host:codex`,
-  `host:claude`, `operator` or `human`. Observations are kept apart from
-  notes.
-- Every decision appears: a window's `not_before` and `deadline`, the send,
-  the turn it opened, how it ended, every reply-driven branch (R5), and the
-  stop with its reason and screen capture.
-- Grading needs only the export (R14). Replay needs only the history
-  (`centurion-workflow run replay`).
-- The export's header names the bundle and its frozen source hash, the
-  engine and activity contract versions, the host and herdr versions and the
-  send method, so grading never relies on a version written down by hand.
-- Threads of chats declared with `grade = false` (probes), and their
-  descendants, are marked as excluded from grading.
-- Account fields (`creator_account_id`, `creator_user_id`, the account lines
-  of `/status`) are never recorded.
-
-**As built** (`impulsor.evidence`, C5b): `impulsor export <run> [--out F]`
-writes the JSONL. The header (`"kind": "header"`, format 1) names:
-- the scenario, campaign, outcome and engine failure;
-- the definition's name, version, source SHA-256 and engine version;
-- the library's SHA-256;
-- the engine release and the activity contract version;
-- the host identity from the first send;
-- the backend from the first launch;
-- the send method;
-- the excluded threads: those of chats launched with `grade = false`, and
-  their subagents and descendants as their turns saw them.
-
-Every engine event follows in the envelope. A impulsor activity's
-completion or failure becomes one line:
-
-| Activity | `kind` | `author` |
-|---|---|---|
-| launch | `chat_launched` | `backend:herdr` |
-| send | `sent` | `backend:herdr` |
-| await_turn | `turn_ended` | `host:codex` or `host:claude`, the run's host |
-| await_quiet | `quiet` | `host:codex` or `host:claude` |
-| capture | `captured` | `backend:herdr` |
-| precondition | `precondition` | `scenario` |
-| decide | `decision` | `scenario` |
-| stop | `stop` | `scenario` |
-
-Its `data` is the recorded input, result and error, and `refs` holds the
-scheduling event's `seq`. Other events are `author: engine` with their
-payload. Lines of an ungraded chat carry `"excluded": true`. Notes come
-last, with `seq: null`. Turn starts and ends aren't split out of the send
-and await results yet.
-
-**Reference grader** (R14): `impulsor grade <export.jsonl> [--verbose]` reads
-the export file and nothing else. It checks:
-- every send: inside its window, and confirmed by a turn the host started
-  no earlier than the send;
-- every wait: for the turn its send opened, ending with a known kind (`dispatched` included);
-- every repeat: only after a `still-running` turn;
-- every decision whose rule it knows, recomputed from the recorded reply.
-  It knows T-071 B4's sign-off rule and the probe's home-path rule, with
-  its own copies of the library's `normalize` and `contains_path`;
-- the outcome: the history's own (the stop's, or `completed`) must be the
-  header's.
-
-It exits 0 when everything agrees, 1 when a check fails, and 2 for a file
-that isn't an export. On the live T-071 campaign of 2026-12-01, all four
-exports agreed (80 checks).
+`impulsor export <run>` turns it into one JSONL file for graders, and
+`impulsor grade` checks such a file. The export's format and the reference
+grader are in [the CLI](cli.md#the-evidence-export): what a grader may
+rely on is behaviour. The export is built by `impulsor.evidence` from the
+engine's history and impulsor's tables (C5b).
 
 ### 3.7 Operator notes
 
@@ -660,80 +612,22 @@ open decision 7). FTXUI 7.0.3 is vendored under `vendor/ftxui/`.
 ### 3.11 CLI
 
 `impulsor` is the engine CLI with impulsor's activities, bundles and
-commands added:
+commands added. The commands and what each does are in [the CLI](cli.md).
 
-| Command | Purpose |
-|---|---|
-| everything in `centurion-workflow` (the engine's CLI) | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
-| `impulsor doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
-| `impulsor run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
-| `impulsor note` | add an operator note |
-| `impulsor export <run>` | the grader JSONL |
-| `impulsor view [run]` | live view or replay |
-
-**As built** (C5a):
-- **`impulsor version [--json]`** prints the release version, the engine's,
-  the scenario surface (`lua-5.5-v5`), the Codex version the reader was
-  checked against, and the **capabilities**: stable names a tool that
-  drives sessions through impulsor checks before it relies on a build
-  (`chats-outlive-runs`, `reuse-chat`, `capture-input-ready`,
-  `session-scenarios`, `claude-trust-dialog`; each is described in
-  `application.cppm`). `--json` prints one object with `impulsor`,
-  `engine`, `scenarios`, `capabilities` and, when found, `session_scenarios`:
-  the build's `scenarios/session/` folder, beside the binary's real path in
-  a release archive (`bin/../scenarios/session`) or in the checkout of a
-  build tree (`build/<preset>/bin/../../../scenarios/session`). A release that adds a
-  capability raises the minor version (0.2.0 added these five), and a name
-  is never reused for another meaning.
-- **`impulsor run <scenario.lua> [--config F] [--set NAME=VALUE,...]
-  [--name N] [--attempts 1000] [--deadline-minutes 360]`** runs a
-  scenario. It reads `config.json` beside the scenario unless `--config`
-  names another, and fills `${NAME}` from `--set`, then the environment.
-  It locks the fixture for the campaign (R13): a fixture held by another
-  campaign exits 3. It then starts the composed source as a script run
-  with that budget (engine ADR-0012), with the activities over herdr and
-  Codex's sessions. It records the run in impulsor's tables, waits for it,
-  and exits with its outcome's code. It doesn't follow the run live yet,
-  and it doesn't install a bundle: the run's frozen source is the composed
-  script.
-- **`impulsor doctor`** checks:
-  - that the engine's database opens and serves `lua-5.5-v5`;
-  - impulsor's tables and the chats still registered;
-  - herdr's version and protocol;
-  - that Codex's sessions folder exists;
-  - the processes still working in each fixture a run of this database
-    used, plus any folders named with `--fixture DIR,DIR`. A registered
-    chat's agent is expected there. Anything else is a warning, not a
-    failure: an agent no chat registered, or a helper such as the
-    `node_repl` processes the shared Codex app-server starts in a chat's
-    folder and keeps after the chat exits. impulsor never signals them.
-
-  Claude and the toolchain aren't checked yet.
-- **`impulsor campaign <folder> [--from RUN] [--teardown]`** runs the
-  folder's `campaign.json` in order through `impulsor run`, with the same
-  `--set`, `--attempts` and `--deadline-minutes`, and stops at the first
-  run that doesn't complete, with its exit code. `--teardown` runs the
-  teardown alone (design 3.13).
-- **`impulsor release <campaign>`** unregisters the campaign's chats and
-  unlocks its fixtures. It closes no panes (R8); the `impulsor.release`
-  activity a teardown runs closes them first.
-- **Impulsor's tables** (`impulsor.store`) are their own migration series
-  in the engine's file (`_impulsor_migrations`, engine ADR-0005). They
-  hold runs by campaign and scenario with their outcomes, which
-  `impulsor.precondition` reads (R22). They also hold chat bindings, which
-  `impulsor.launch` writes, and fixture locks and notes. Each run also
-  keeps its fixture (migration 0002), so `doctor` knows the fixtures after
-  their campaign's locks are gone; runs recorded before 0002 have none.
-- **`impulsor note`** and **`impulsor export`** (C5b): sections 3.6 and
-  3.7.
-- **Not built yet:** `view`, and the engine's own commands under
-  `impulsor`.
+**Impulsor's tables** (`impulsor.store`) are their own migration series
+in the engine's file (`_impulsor_migrations`, engine ADR-0005). They
+hold runs by campaign and scenario with their outcomes, which
+`impulsor.precondition` reads (R22). They also hold chat bindings, which
+`impulsor.launch` writes, and fixture locks and notes. Each run also
+keeps its fixture (migration 0002), so `doctor` knows the fixtures after
+their campaign's locks are gone; runs recorded before 0002 have none.
 
 ### 3.12 Packaging
 
 One binary, `impulsor`, with the engine, the activities and the Lua library
 embedded. It isn't a herdr plugin: herdr is only the terminal backend in
-use today (owner decision, 2026-12-01). It's released as tarballs for macOS
+use today (owner decision, 2026-12-01;
+[ADR 0005](adr/0005-one-binary-released-as-archives.md)). It's released as tarballs for macOS
 and Linux (`amd64`/`arm64`) with `checksums.txt`.
 
 - **`scripts/release.sh [tag]`** (`make release`) builds the `dist` preset
@@ -760,11 +654,11 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   (`planar-impulsor`) is still used when it is the only one. A run keeps its chats' settings files and spools in `claude/`
   and the settings backups in `backups/` beside the database, named by
   absolute paths, since each chat starts in its fixture.
-- **Not done, because each needs the owner:**
-  - publishing releases;
-  - building Linux and amd64 archives, which need those machines (release
-    CI was removed with GitHub Actions);
-  - making the repository public.
+- **Not built:** Linux and amd64 archives, which need those machines
+  (release CI was removed with GitHub Actions). Publishing releases and
+  making the repository public wait on the owner; they are open questions
+  of the owning product
+  ([products/impulsor/open-questions.md](https://github.com/locusipse/products/blob/main/impulsor/open-questions.md)).
 
 ### 3.13 Campaign setup and teardown
 
@@ -809,8 +703,8 @@ chats open; `--from b` starts later, after a fix; `--teardown` runs the
 teardown alone.
 
 A headless sibling (`codex exec`, T-071's K7) belongs to the same campaign,
-but impulsor doesn't drive it: headless evaluation belongs to
-Centurion (see [requirements](requirements.md), open question 9).
+but impulsor doesn't drive it: it launches no headless run (see the
+[spec](spec.md#open-questions), open question 9).
 
 ## 4. Risks
 

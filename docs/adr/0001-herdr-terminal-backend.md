@@ -1,29 +1,23 @@
-# Prior art
+# ADR 0001 — herdr is the terminal backend, behind an interface
 
-Status: snapshot from November 2026 research. Entries marked *verified*
-were checked against the project's own repository or documentation. Others
-come from search results and need a closer look.
+**Status** · Accepted by the owner on 2026-12-07, recording a decision
+made on or before 2026-11-29 (the date the handoff was written) in
+[docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decision D1.
 
-## Summary
+## Context
 
-Many tools already drive agent terminals: tmux harnesses, agent-tty and
-herdr itself. None of them combines scenario tests with timing windows tied
-to host events, approval safety with defined stops, and an evidence log a
-grader can check. In the herdr ecosystem, the awesome-herdr catalogue lists
-hundreds of orchestrators, queues and dashboards, but has no category for
-testing or evals.
+impulsor drives the real interactive apps of coding agents (the Codex TUI
+and Claude Code). Something has to hold each chat in a terminal pane, type
+into it, read its screen and report what the agent is doing, and a person
+must be able to watch a run live. The T-071 prototype driver
+(`herdr_driver.py`) already worked on herdr's socket API.
 
-## Closest neighbours in herdr
+The options considered came from prior-art research in November 2026
+(formerly `docs/prior-art.md`). Entries marked *verified* were checked
+against the project's own repository or documentation. Others came from
+search results and needed a closer look.
 
-| Project | What it is | Gap for our use |
-|---|---|---|
-| [aorumbayev/herdr-workflows](https://github.com/aorumbayev/herdr-workflows) (Go, MIT) *verified* | YAML workflows for herdr: `run`, `agent`, `herdr` and `workflow` steps; waits on herdr agent status; JSON run records; retries, timeouts and `expect:` verdict tokens | Sequential; no event-relative windows or repeat-while; when an agent is `blocked` it notifies and keeps waiting; no host log readers |
-| [theaileverage/marionette](https://github.com/theaileverage/marionette) *verified (README)* | An evidence-backed workflow runtime on herdr; recorded results and acceptance are separate states, durable in SQLite | Workflow runtime, not tests; worth studying for evidence design |
-| [lebryk/herdr-events](https://github.com/lebryk/herdr-events) *verified (README)* | Delivers events through each harness's native channel; each target is bound to one exact session ID, so a reused pane can't receive the previous agent's events | Delivery, not testing; its binding pattern is relevant to R2 |
-| [ravikanchikare/herdr-agent-factory](https://github.com/ravikanchikare/herdr-agent-factory) *verified (README)* | Builds and evaluates agents through herdr; agents judge other agents | No scripted scenarios |
-| Prompt timers and auto-resume (herdr-nudge, herdr-autocontinue and others) | Send "continue" on a timer or when an agent goes idle | Single rules, no test around them |
-
-## Terminal drivers
+### Terminal drivers
 
 | Driver | Waits on | Agent awareness | Evidence | Notes |
 |---|---|---|---|---|
@@ -33,7 +27,10 @@ testing or evals.
 | [microsoft/tui-test](https://github.com/microsoft/tui-test) | text and regex assertions, auto-waits for renders | none | snapshots, recordings | general TUI testing; mid-rewrite (beta) |
 | tmux agent skills (agent-tmux, pi-tmux-harness, amux and others) | ready/busy regexes, screen | partial | screen scrapes | per-agent heuristics |
 
-## Vendor surfaces
+### Vendor surfaces
+
+Driving the agent through a vendor's programmatic surface instead of a
+terminal:
 
 | Surface | Drives | Approval signal | Surface under test |
 |---|---|---|---|
@@ -42,7 +39,7 @@ testing or evals.
 | Claude Code IDE protocol | not usable: the IDE is the server and exposes editor tools to Claude | — | — |
 | ACP adapters (Zed `claude-code-acp`) | the SDK wrapped in ACP | as SDK | as SDK. Note: `claude-code-cli-acp` drives the real CLI through a PTY and reads transcript JSONL, the same pattern as ours |
 
-## Other
+### Other references
 
 - OpenAI's `test-tui` skill in the Codex repository: guidance for
   smoke-testing the Codex TUI (run it with `RUST_LOG=trace`, set `log_dir`,
@@ -51,3 +48,35 @@ testing or evals.
   coding-agent CLI for testing orchestration tooling (Claude-shaped hooks,
   MCP traffic, stream-json). A candidate for deterministic tests of
   impulsor itself.
+
+## Decision
+
+**herdr is the terminal driver.** tmux and agent-tty may come later behind
+the same interface (handoff D1). The reasons recorded with the decision:
+persistent panes, agent status (`idle/working/blocked/done/unknown`), waits
+pinned to a pane, `pane.report_agent` for host-reported state, and runs can
+be watched live. The prototype already worked on it.
+
+## Consequences
+
+- The backend is a small interface, `impulsor::backend::terminal`, with a
+  scripted fake for tests and an `owned` guard
+  ([architecture 3.3](../architecture.md#33-terminal-backend-herdr)).
+  Another backend can replace herdr without changing scenarios.
+- herdr's protocol changed from 0.7.x to 0.9.x within months, so the
+  backend pins and checks a minimum version and protocol, and refuses
+  another (architecture 3.3, and the herdr churn risk in
+  [architecture 4](../architecture.md#4-risks)).
+- herdr's status for a Codex TUI attached to the shared daemon is derived
+  from the screen, so it counts as screen evidence; timing comes from the
+  host instead ([ADR 0003](0003-engine-history-is-the-evidence.md),
+  [spec R3](../spec.md#correctness-of-observation)).
+- herdr is the terminal backend only; impulsor is not a herdr plugin
+  ([ADR 0005](0005-one-binary-released-as-archives.md)).
+
+## References
+
+- [docs/handoff.md](../handoff.md#3-decisions-made-and-why), decision D1.
+- [docs/architecture.md 3.3](../architecture.md#33-terminal-backend-herdr).
+- [src/backend/backend.cppm](../../src/backend/backend.cppm),
+  [src/backend/herdr/herdr.cppm](../../src/backend/herdr/herdr.cppm).

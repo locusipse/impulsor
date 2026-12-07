@@ -1,4 +1,4 @@
-# The herdr terminal backend, over herdr's socket API (design 3.3).
+# The herdr terminal backend, over herdr's socket API (architecture 3.3).
 impulsor_add_module(backend_herdr
   LAYER domain
   DOMAIN backend

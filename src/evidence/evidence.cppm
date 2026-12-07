@@ -1,5 +1,5 @@
 /// @file
-/// @brief The grader's export of a run (design 3.6, R14): one JSONL file, a header and then the run's history.
+/// @brief The grader's export of a run (docs/cli.md, R14): one JSONL file, a header and then the run's history.
 ///
 /// The header names what a grader must not guess: the scenario and its campaign, the definition and the SHA-256 of
 /// its frozen source, the library it was built with, the engine and activity contract versions, the host's and the

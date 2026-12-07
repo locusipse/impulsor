@@ -1,4 +1,4 @@
--- Claude probe: checks, on a live Claude Code chat, the records impulsor reads for Claude (design 3.4). They were
+-- Claude probe: checks, on a live Claude Code chat, the records impulsor reads for Claude (architecture 3.4). They were
 -- built from documentation and recorded files, not from a live chat:
 -- - identity: the transcript's `version` and `entrypoint`, checked at the first send against host.require (R12);
 -- - isolation: the opening context before Claude's first answer, and each subagent's own transcript, found through

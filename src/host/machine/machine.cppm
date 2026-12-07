@@ -1,5 +1,5 @@
 /// @file
-/// @brief The machine around the chats (design 3.13, R13, R21): the process table, the agents' trust and plugin
+/// @brief The machine around the chats (architecture 3.13, R13, R21): the process table, the agents' trust and plugin
 /// settings, and fixture snapshots.
 ///
 /// Every change here is narrow and reversible by the matching call: one trust entry, one plugin switch, one fixture.
@@ -53,7 +53,7 @@ export struct occupants {
   std::vector<process> helpers_{};
 };
 
-/// Finds the processes whose working directory is inside @p folder (design 3.13).
+/// Finds the processes whose working directory is inside @p folder (architecture 3.13).
 /// @param table The process table.
 /// @param folder The folder, such as a fixture.
 /// @return Them, split into agents' work and helpers.

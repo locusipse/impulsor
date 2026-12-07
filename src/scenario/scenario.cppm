@@ -1,5 +1,5 @@
 /// @file
-/// @brief Scenarios: the impulsor Lua library and the bundle builder (design 3.1).
+/// @brief Scenarios: the impulsor Lua library and the bundle builder (architecture 3.1).
 ///
 /// A scenario is a Lua script written against the library in `lua/impulsor.lua` (docs/scenario-api.md). The
 /// builder puts the library in front of the scenario as one entry file (gap G2, option a), so a bundle's frozen

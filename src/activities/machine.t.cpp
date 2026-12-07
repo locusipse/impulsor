@@ -1,4 +1,4 @@
-// The campaign's setup and teardown steps (design 3.13): restore and archive the locked fixture, trust it in an
+// The campaign's setup and teardown steps (architecture 3.13): restore and archive the locked fixture, trust it in an
 // agent's settings and switch a Codex plugin, and release the campaign by closing its chats. Everything runs in a
 // temporary folder, on the fake backend and a scripted process table: nothing here touches the real settings files.
 #include <catch2/catch_test_macros.hpp>

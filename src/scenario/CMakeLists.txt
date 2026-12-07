@@ -1,4 +1,4 @@
-# The scenario library (lua/impulsor.lua, embedded) and the bundle builder (design 3.1, gap G2 option a).
+# The scenario library (lua/impulsor.lua, embedded) and the bundle builder (architecture 3.1, gap G2 option a).
 impulsor_add_module(scenario
   LAYER domain
   DOMAIN scenario

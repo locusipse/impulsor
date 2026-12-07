@@ -1,4 +1,4 @@
-// The reference grader (R14) on synthetic exports in the envelope of design 3.6: a correct one agrees, and each
+// The reference grader (R14) on synthetic exports in the envelope of docs/cli.md: a correct one agrees, and each
 // tampering it must catch fails exactly the check it should. Live exports (T-071, 2026-12-01) are graded by hand;
 // they hold real replies and stay out of the repository.
 #include <catch2/catch_test_macros.hpp>

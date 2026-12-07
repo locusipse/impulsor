@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements `impulsor.await_turn`: wait for one turn, named by its ID, to end (R1), watching the chat and any
- * other panes in scope for an approval or a question (R16), then classify it (design 3.4).
+ * other panes in scope for an approval or a question (R16), then classify it (architecture 3.4).
  * @see impulsor.activities
  */
 module;
@@ -197,7 +197,7 @@ class await_operation final : public operation {
         }
       }
     }
-    // An aborted turn is reported by its kind; the scenario decides what it means (design 3.5).
+    // An aborted turn is reported by its kind; the scenario decides what it means (architecture 3.5).
     return finish(outcome::ok);
   }
 
@@ -254,7 +254,7 @@ public:
   }
 };
 
-// Waits for a Claude Code turn (design 3.4): the Stop after the UserPromptSubmit that opened it. The reply is the
+// Waits for a Claude Code turn (architecture 3.4): the Stop after the UserPromptSubmit that opened it. The reply is the
 // Stop's last message; tool calls come from the transcript's turn; SubagentStops are its subagents. Background tasks
 // still running at the Stop make the turn pre-yield: the parent yielded while work it started goes on.
 class claude_await_operation final : public operation {

@@ -1,4 +1,4 @@
-# What the campaign steps and prechecks read and change on the machine (design 3.13, R13, R21): the process table,
+# What the campaign steps and prechecks read and change on the machine (architecture 3.13, R13, R21): the process table,
 # the agents' trust and plugin settings, and fixture snapshots.
 impulsor_add_module(host_machine
   LAYER domain

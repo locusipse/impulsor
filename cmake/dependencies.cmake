@@ -69,7 +69,7 @@ if(NOT TARGET zstd::zstd)
   message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
 endif()
 
-# FTXUI: the terminal UI of `impulsor view` (design 3.10; the owner chose FTXUI over a Rust viewer).
+# FTXUI: the terminal UI of `impulsor view` (architecture 3.10; the owner chose FTXUI over a Rust viewer).
 CPMAddPackage(
   NAME ftxui
   VERSION 7.0.3

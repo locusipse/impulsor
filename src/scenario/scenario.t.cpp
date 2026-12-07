@@ -671,7 +671,7 @@ TEST_CASE("T-071's campaign runs setup first and names only scenarios that exist
   CHECK(std::filesystem::exists(scenarios / "t071" / std::format("{}.lua", text(plan, "teardown"))));
 }
 
-TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off the installed plugin (design 3.13)",
+TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off the installed plugin (architecture 3.13)",
           "[scenario][t071][campaign]") {
   auto       answers = world{};
   auto const run     = run_t071(answers, "setup");
@@ -696,7 +696,7 @@ TEST_CASE("a fixture that doesn't match its listing stops setup before any setti
   CHECK(answers.keys() == std::vector<std::string>{"fixture.restore", "stop"});
 }
 
-TEST_CASE("teardown releases the campaign, then restores Codex's settings, then archives the fixture (design 3.13)",
+TEST_CASE("teardown releases the campaign, then restores Codex's settings, then archives the fixture (architecture 3.13)",
           "[scenario][t071][campaign]") {
   auto       answers = world{};
   auto const run     = run_t071(answers, "teardown");
@@ -747,7 +747,7 @@ TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits f
   CHECK(answers.keys().back() == "CD.quiet");
 }
 
-TEST_CASE("a resume reuses the earlier run's chat instead of launching one (design 3.9)", "[scenario][t071]") {
+TEST_CASE("a resume reuses the earlier run's chat instead of launching one (architecture 3.9)", "[scenario][t071]") {
   auto answers      = world{};
   auto input        = t071_config();
   input             = replace_all(input, R"("resume":null)", R"("resume":{"from":"B5","bindings_of":"run-0"})");

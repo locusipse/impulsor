@@ -83,7 +83,7 @@ constexpr auto host_config_input = std::string_view{
 constexpr auto release_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"properties":{"timeout_ms":{"type":"integer","minimum":1}}})"};
 
-// Every result names its outcome; the members beyond that are each activity's own (docs/design.md 3.2).
+// Every result names its outcome; the members beyond that are each activity's own (docs/architecture.md 3.2).
 constexpr auto any_result =
     std::string_view{R"({"type":"object","required":["outcome"],"properties":{"outcome":{"enum":["ok","blocked","missed_window",)"
                      R"("steered","driver_error","needs_session"]},"reason":{"type":"string"}}})"};
@@ -335,7 +335,7 @@ auto watcher::check() -> finding {
       _record.last_screen_sha256_ = sha256(visible->text_);
       _screen                     = visible->text_;
     }
-    // herdr's status for a Codex TUI on the shared daemon is itself read from the screen: screen evidence (design 3.4).
+    // herdr's status for a Codex TUI on the shared daemon is itself read from the screen: screen evidence (architecture 3.4).
     if (state->status_ == backend::agent_status::blocked) {
       found.blocked_ = blocked_info{
           .pane_id_ = pane, .evidence_ = "screen", .signal_ = "status", .matched_ = std::nullopt, .screen_ = visible->text_};
