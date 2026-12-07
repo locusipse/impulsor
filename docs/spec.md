@@ -122,6 +122,9 @@ through `parent_thread_id` at **any depth**. Threads of chats declared
 *Test:* the run-1 C and D pair (same cwd, created 13.7 s apart, both open):
 each binds only its own thread. A `/status` read that fails is retried with
 a bound; a probe whose read never succeeds fails its precheck with no thread.
+The tabbed Codex status view has a fixture that checks the Configuration
+and Session tabs, the identity fields, and closing the view before a task
+can be sent.
 
 **R3. Approval and question detection without false triggers.** Host
 signals are preferred over backend status, and backend status over screen

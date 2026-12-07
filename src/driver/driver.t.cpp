@@ -418,30 +418,109 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
   Permissions:         Workspace (Ask for approval)
   Server:              Local background server)",
                                          fixture_dir);
-  auto const session       = std::format(R"(  Thread name:         Status test
+  auto const session       = std::format(R"(  Account:             person@example.invalid
+  Thread name:         Status test
   Collaboration mode:  Default
   Session:             {})",
                                          thread);
-  bench.fake.script_screens(
-      "p3", backend::read_source::visible,
-      {"› ", "› ", "› ", "› ", modal("  Model:               GPT-5.5"), modal(configuration), modal(session), "› "});
+  auto const overview      = modal("  Model:               GPT-5.5");
+  auto const composer      = "› Ask Codex to do anything\n\n  GPT-5.5 default · /FIXTURE\n  ? for shortcuts\n";
+  auto const sent_commands = [&] {
+    return bench.fake.calls() | std::views::filter([](std::string const& call) {
+             return call.starts_with("send_text ") || call.starts_with("send_keys ");
+           });
+  };
+  auto const drive = [&] { return parsed(bench.drive(*bench.start(driver::kind::launch, launch_input()))); };
 
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
-  CHECK(text(result, "outcome") == "ok");
-  CHECK(text(result, "thread_id") == thread);
-  CHECK(flag(result, "precheck.server") == true);
-  CHECK(flag(result, "precheck.directory") == true);
-  CHECK(flag(result, "precheck.permissions") == true);
-  CHECK(flag(result, "precheck.cwd") == true);
-  CHECK(flag(result, "precheck.one_process") == true);
-  CHECK(flag(result, "precheck.thread_time") == true);
-  CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
-  auto sent = bench.fake.calls() | std::views::filter([](std::string const& call) {
-                return call.starts_with("send_text ") || call.starts_with("send_keys ");
-              });
-  CHECK(
-      std::ranges::equal(sent, std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
-                                                               "send_keys p3 right", "send_keys p3 esc"}));
+  SECTION("binds only from the two checked tabs") {
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), composer});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "ok");
+    CHECK(text(result, "thread_id") == thread);
+    CHECK(flag(result, "precheck.server") == true);
+    CHECK(flag(result, "precheck.directory") == true);
+    CHECK(flag(result, "precheck.permissions") == true);
+    CHECK(flag(result, "precheck.cwd") == true);
+    CHECK(flag(result, "precheck.one_process") == true);
+    CHECK(flag(result, "precheck.thread_time") == true);
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(),
+                             std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
+                                                             "send_keys p3 right", "send_keys p3 esc"}));
+  }
+
+  SECTION("still requires the expected server") {
+    auto       different = configuration;
+    auto const at        = different.find("Local background server");
+    REQUIRE(at != std::string::npos);
+    different.replace(at, std::string_view{"Local background server"}.size(), "Remote server");
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(different), modal(session), composer});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(flag(result, "precheck.server") == false);
+    CHECK(text(result, "reason").contains("precheck failed: server"));
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+  }
+
+  SECTION("an approval before Escape stops without capturing the account") {
+    auto blocked = modal(session) + "\nWould you like to run the following command?";
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), std::move(blocked)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "blocked");
+    CHECK(text(result, "blocked.signal") == "overlay");
+    CHECK(text(result, "blocked.matched") == "Would you like to run the following command?");
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 4>{"send_text p3 /status", "send_keys p3 enter",
+                                                                              "send_keys p3 right", "send_keys p3 right"}));
+  }
+
+  SECTION("an approval in the first cropped status frame omits account data") {
+    auto blocked = session + "\nWould you like to run the following command?";
+    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "› ", std::move(blocked)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "blocked");
+    CHECK(text(result, "blocked.signal") == "overlay");
+    CHECK(text(result, "blocked.matched") == "Would you like to run the following command?");
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 2>{"send_text p3 /status", "send_keys p3 enter"}));
+  }
+
+  SECTION("a cropped Session tab after Escape is not the composer") {
+    auto const cropped = "› " + session;
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), cropped});
+    auto bound                = false;
+    bench.services.bind_chat_ = [&](driver::launched_chat const&) -> std::expected<void, std::string> {
+      bound = true;
+      return {};
+    };
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("cannot confirm the Codex composer"));
+    CHECK_FALSE(bound);
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(),
+                             std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
+                                                             "send_keys p3 right", "send_keys p3 esc"}));
+  }
+
+  SECTION("a cropped modal visible before submission receives no Enter") {
+    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "   Overview   Configuration   Session\n"});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 1>{"send_text p3 /status"}));
+  }
+
+  SECTION("scrollback alone cannot authorize modal keys") {
+    bench.fake.script_screens("p3", backend::read_source::recent, {overview, modal(configuration), modal(session)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK_FALSE(bench.called("send_keys p3 right"));
+    CHECK_FALSE(bench.called("send_keys p3 esc"));
+  }
 }
 
 TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[activities][launch][blocked]") {

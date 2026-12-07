@@ -207,15 +207,12 @@ auto find_overlay(std::string_view screen) -> std::optional<std::string_view> {
   return std::nullopt;
 }
 
-auto parse_status_screen(std::string_view text, std::string_view directory, std::string_view server, std::string_view permissions)
+namespace {
+
+auto parse_status_rows(std::string_view block, std::string_view directory, std::string_view server, std::string_view permissions)
     -> status_screen {
-  auto       result = status_screen{};
-  auto const start  = text.rfind("OpenAI Codex");
-  if (start == std::string_view::npos) {
-    return result;
-  }
-  auto const block = text.substr(start);
-  result.found_    = true;
+  auto result   = status_screen{};
+  result.found_ = true;
 
   // `Label:   value` rows. Codex wraps a long value itself (a live check, 0.172.0): each further piece is on its own
   // line, indented, with no label. The pieces join without spaces, since the wrap falls mid-path.
@@ -275,6 +272,98 @@ auto parse_status_screen(std::string_view text, std::string_view directory, std:
     }
   }
   return result;
+}
+
+auto trim_status_line(std::string_view line) -> std::string_view {
+  constexpr auto spaces = std::string_view{" \t\r"};
+  auto const     first  = line.find_first_not_of(spaces);
+  if (first == std::string_view::npos) {
+    return {};
+  }
+  return line.substr(first, line.find_last_not_of(spaces) - first + 1);
+}
+
+auto is_tab_bar(std::string_view line) -> bool {
+  constexpr auto tabs = std::array<std::string_view, 3>{"Overview", "Configuration", "Session"};
+  for (auto const tab : tabs) {
+    line = trim_status_line(line);
+    if (!line.starts_with(tab)) {
+      return false;
+    }
+    line.remove_prefix(tab.size());
+    if (!line.empty() && line.front() != ' ' && line.front() != '\t') {
+      return false;
+    }
+  }
+  return trim_status_line(line).empty();
+}
+
+auto has_default_status_keys(std::string_view line) -> bool {
+  return line.starts_with("←/→ tabs") && line.ends_with("esc close");
+}
+
+} // namespace
+
+auto parse_status_screen(std::string_view text, std::string_view directory, std::string_view server, std::string_view permissions)
+    -> status_screen {
+  auto const start = text.rfind("OpenAI Codex");
+  return start == std::string_view::npos ? status_screen{}
+                                         : parse_status_rows(text.substr(start), directory, server, permissions);
+}
+
+auto parse_status_modal(std::string_view visible, std::string_view directory, std::string_view server,
+                        std::string_view permissions) -> std::optional<status_modal> {
+  constexpr auto title         = std::string_view{">_ Session status"};
+  auto           after_heading = std::optional<std::size_t>{};
+  auto           partial_modal = false;
+  for (auto const piece : std::views::split(visible, '\n')) {
+    auto const row     = std::string_view(piece.begin(), piece.end());
+    auto const heading = trim_status_line(row);
+    if (heading.starts_with(title) &&
+        (heading.size() == title.size() || heading[title.size()] == ' ' || heading[title.size()] == '\t')) {
+      after_heading = static_cast<std::size_t>(row.data() - visible.data()) + row.size();
+    }
+    partial_modal = partial_modal || is_tab_bar(heading) || has_default_status_keys(heading);
+  }
+  if (!after_heading) {
+    return partial_modal ? std::optional{status_modal{}} : std::nullopt;
+  }
+
+  constexpr auto whitespace = std::string_view{" \t\r\n"};
+  auto const     tail       = visible.substr(*after_heading);
+  auto const     first      = tail.find_first_not_of(whitespace);
+  if (first == std::string_view::npos) {
+    return status_modal{};
+  }
+  auto const body         = tail.substr(first, tail.find_last_not_of(whitespace) - first + 1);
+  auto const tab_end      = body.find('\n');
+  auto const footer_start = body.rfind('\n');
+  if (tab_end == std::string_view::npos || tab_end == footer_start || !is_tab_bar(body.substr(0, tab_end))) {
+    return status_modal{};
+  }
+  auto const footer = trim_status_line(body.substr(footer_start + 1));
+  // Default bindings only. The footer is the bottommost painted line of the active modal.
+  if (!has_default_status_keys(footer)) {
+    return status_modal{};
+  }
+
+  auto       fields = parse_status_rows(body.substr(tab_end + 1, footer_start - tab_end - 1), directory, server, permissions);
+  auto const has    = [&](std::string_view label) {
+    return std::ranges::any_of(fields.lines_, [&](std::string const& line) { return line.starts_with(label); });
+  };
+  auto const directory_row   = has("Directory:");
+  auto const permissions_row = has("Permissions:");
+  auto const session_row     = has("Session:");
+  auto const model_row       = has("Model:");
+  auto       tab             = status_tab::unknown;
+  if (session_row && !directory_row && !permissions_row && !model_row) {
+    tab = status_tab::session;
+  } else if (directory_row && permissions_row && !session_row) {
+    tab = status_tab::configuration;
+  } else if (model_row && !directory_row && !permissions_row && !session_row) {
+    tab = status_tab::overview;
+  }
+  return status_modal{.tab_ = tab, .fields_ = std::move(fields)};
 }
 
 auto uuid_v7_time(std::string_view uuid) -> std::optional<std::chrono::system_clock::time_point> {

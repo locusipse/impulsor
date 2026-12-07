@@ -296,6 +296,20 @@ export auto reconcile_send(std::string_view intent_json, host::codex::session_in
     -> std::expected<send_finding, std::string>;
 
 /// @cond internal
+/// The positively identified tab of a Codex status modal. Unknown includes a cropped panel or nondefault key hints.
+enum class status_tab : std::uint8_t { unknown, overview, configuration, session };
+
+/// A status modal in a visible screen, with the fields read from its current tab.
+struct status_modal {
+  status_tab    tab_{status_tab::unknown};
+  status_screen fields_;
+};
+
+/// Finds the status modal in the visible screen. A recognized title alone guards against typing, while identifying a
+/// tab requires the tab bar, default navigation hints at the bottom, and that tab's field labels.
+auto parse_status_modal(std::string_view visible, std::string_view directory, std::string_view server,
+                        std::string_view permissions) -> std::optional<status_modal>;
+
 // Not exported: each operation's starter, defined in its own implementation unit.
 auto start_launch(request call, services& with) -> std::unique_ptr<operation>;
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation>;

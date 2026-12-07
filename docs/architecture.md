@@ -367,6 +367,13 @@ own file records their lifecycle as `item_completed` items of type
   ready. Binding completes at the first send, when the file appears. Claim
   only threads bound to this run or reachable through `parent_thread_id`
   at any depth (R2).
+- **Tabbed `/status`**: when Codex shows the status modal seen in 0.174.0,
+  the driver checks the visible tab before each navigation key. It reads
+  server, directory and permissions from Configuration and the thread ID
+  from Session. It confirms the default composer and its shortcut footer
+  after Escape before binding the thread. The precheck keeps only selected
+  status rows and omits raw captures after submitting `/status`.
+  [Codex status modal tests](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/tui/src/chatwidget/tests/status_command_tests.rs)
 - **Wait for the record a decision needs** (R20): every predicate names the
   record it reads, waits for it with a bound, and treats "not there yet" as
   unknown. For the opening context, that is the first `response_item`

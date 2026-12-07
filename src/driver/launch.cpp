@@ -120,13 +120,41 @@ namespace {
 
 using std::chrono::milliseconds;
 
+// Codex 0.174 paints the prompt above its status line and shortcut hint (the default composer snapshot).
+auto visible_codex_composer(std::string_view visible) -> bool {
+  auto bottom = std::array<std::string_view, 4>{};
+  for (auto const piece : std::views::split(visible, '\n')) {
+    auto       line  = std::string_view(piece.begin(), piece.end());
+    auto const first = line.find_first_not_of(" \t\r");
+    if (first != std::string_view::npos) {
+      std::ranges::rotate(bottom, bottom.begin() + 1);
+      bottom.back() = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+    }
+  }
+  return bottom.back().contains("? for shortcuts") &&
+         std::ranges::any_of(std::span{bottom}.first<3>(),
+                             [](std::string_view line) { return line == "›" || line.starts_with("› "); });
+}
+
 class launch_operation final : public operation {
-  enum class phase : std::uint8_t { open, wait_ready, settle, status_text, status_enter, status_read, claude_bind };
+  enum class phase : std::uint8_t {
+    open,
+    wait_ready,
+    settle,
+    status_text,
+    status_enter,
+    status_read,
+    status_configuration,
+    status_session,
+    status_closed,
+    claude_bind
+  };
 
   launch_input                          _input;
   request                               _call;
   services*                             _services;
   phase                                 _phase{phase::open};
+  bool                                  _status_submitted{};
   launch_result                         _result;
   std::optional<watcher>                _watcher;
   std::chrono::system_clock::time_point _launched_at;
@@ -183,13 +211,27 @@ class launch_operation final : public operation {
     return _services->now_();
   }
 
+  [[nodiscard]] auto visible_status_modal() const -> std::optional<status_modal> {
+    auto const& visible = _watcher->last_screen();
+    return visible && !claude() ? parse_status_modal(*visible, _input.cwd_, _input.server_, _input.permissions_) : std::nullopt;
+  }
+
+  [[nodiscard]] auto status_screen_is_sensitive() const -> bool {
+    return _status_submitted || visible_status_modal().has_value();
+  }
+
   auto finish(outcome how, std::optional<std::string> reason = std::nullopt) -> step {
     _result.outcome_ = std::string(to_string(how));
     _result.reason_  = std::move(reason);
     if (_watcher) {
       _result.watch_ = _watcher->record();
       if (how != outcome::ok) {
-        _result.capture_ = _watcher->last_screen();
+        // Once submitted, even a partly drawn status screen can show account data (R14).
+        if (!status_screen_is_sensitive()) {
+          _result.capture_ = _watcher->last_screen();
+        } else if (_result.blocked_) {
+          _result.blocked_->screen_ = _result.blocked_->matched_.value_or("");
+        }
       }
     }
     return step{.done_ = succeed(write_result(_result)), .wait_ = {}};
@@ -583,8 +625,18 @@ class launch_operation final : public operation {
     return wait(_services->timing_.poll_);
   }
 
-  auto status_text() -> step {
+  auto before_status_command_input() -> std::optional<step> {
     if (auto stop = watched()) {
+      return stop;
+    }
+    if (visible_status_modal()) {
+      return finish(outcome::needs_session, "the Codex /status modal was already open before the status command");
+    }
+    return std::nullopt;
+  }
+
+  auto status_text() -> step {
+    if (auto stop = before_status_command_input()) {
       return std::move(*stop);
     }
     if (auto const typed = _services->terminal_->send_text(*_result.pane_id_, "/status"); !typed) {
@@ -595,10 +647,12 @@ class launch_operation final : public operation {
   }
 
   auto status_enter() -> step {
-    if (auto stop = watched()) {
+    if (auto stop = before_status_command_input()) {
       return std::move(*stop);
     }
     auto const enter = std::array{std::string{"enter"}};
+    // A write may reach the terminal even if it returns an error.
+    _status_submitted = true;
     if (auto const pressed = _services->terminal_->send_keys(*_result.pane_id_, enter); !pressed) {
       return finish(outcome::driver_error, std::format("cannot submit /status: {}", describe(pressed.error())));
     }
@@ -606,7 +660,65 @@ class launch_operation final : public operation {
     return wait(_services->timing_.status_render_);
   }
 
+  // Only called after this advance's watcher read confirmed the expected visible tab.
+  auto status_tab_key(std::string_view key, phase next) -> step {
+    auto const keys = std::array{std::string{key}};
+    if (auto const sent = _services->terminal_->send_keys(*_result.pane_id_, keys); !sent) {
+      return finish(outcome::driver_error, std::format("cannot navigate the Codex /status modal: {}", describe(sent.error())));
+    }
+    _phase = next;
+    return wait(_services->timing_.status_render_);
+  }
+
+  auto status_modal_read() -> step {
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    auto shown = visible_status_modal();
+    if (_phase == phase::status_closed) {
+      auto const& visible = _watcher->last_screen();
+      if (shown || !visible || !visible_codex_composer(*visible)) {
+        return finish(outcome::needs_session, "cannot confirm the Codex composer after closing /status");
+      }
+      if (!_result.thread_id_) {
+        return finish(outcome::needs_session, "the Codex /status Session tab did not identify a session");
+      }
+      return bind();
+    }
+
+    ++_result.precheck_.status_reads_;
+    if (_phase == phase::status_configuration) {
+      if (!shown || shown->tab_ != status_tab::configuration) {
+        return finish(outcome::needs_session, "cannot identify the Codex /status Configuration tab");
+      }
+      _result.precheck_.server_      = shown->fields_.server_;
+      _result.precheck_.directory_   = shown->fields_.directory_;
+      _result.precheck_.permissions_ = shown->fields_.permissions_;
+      _result.precheck_.lines_       = std::move(shown->fields_.lines_);
+      return status_tab_key("right", phase::status_session);
+    }
+    if (!shown || shown->tab_ != status_tab::session) {
+      return finish(outcome::needs_session, "cannot identify the Codex /status Session tab");
+    }
+    _result.thread_id_ = std::move(shown->fields_.session_);
+    if (_result.thread_id_) {
+      _result.precheck_.lines_.push_back(std::format("Session: {}", *_result.thread_id_));
+    }
+    return status_tab_key("esc", phase::status_closed);
+  }
+
   auto status_read() -> step {
+    if (auto stop = watched()) {
+      return std::move(*stop);
+    }
+    if (auto const shown = visible_status_modal()) {
+      ++_result.precheck_.status_reads_;
+      if (shown->tab_ != status_tab::overview) {
+        return finish(outcome::needs_session, "cannot identify the Codex /status Overview tab");
+      }
+      _result.precheck_.status_screen_ = true;
+      return status_tab_key("right", phase::status_configuration);
+    }
     auto const screen =
         _services->terminal_->read(*_result.pane_id_, backend::read_source::recent, _services->timing_.status_lines_);
     if (!screen) {
@@ -699,6 +811,10 @@ public:
       return status_enter();
     case phase::status_read:
       return status_read();
+    case phase::status_configuration:
+    case phase::status_session:
+    case phase::status_closed:
+      return status_modal_read();
     case phase::claude_bind:
       return claude_bind();
     }
