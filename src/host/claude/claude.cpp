@@ -10,7 +10,7 @@ module;
 
 module impulsor.host.claude;
 
-import centurion.engine.crypto;
+import impulsor.digest;
 import std;
 
 /// @cond internal
@@ -184,7 +184,7 @@ auto parse_hook_line(std::string_view text, std::size_t line) -> std::optional<h
   }
   // The prompt is the driver's own text, or a person's: only its digest is kept, and the task a notification names.
   if (auto const prompt = text_of(*event, "prompt")) {
-    result.prompt_sha256_ = centurion::engine::crypto::sha256_hex(*prompt);
+    result.prompt_sha256_ = impulsor::digest::sha256_hex(*prompt);
     result.task_id_       = notified_task(*prompt);
   }
   return result;

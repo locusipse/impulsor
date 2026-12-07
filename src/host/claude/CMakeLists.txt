@@ -4,5 +4,6 @@ impulsor_add_module(host_claude
   DOMAIN host
   INTERFACES claude.cppm
   SOURCES claude.cpp
-  PRIVATE_DEPS glaze::glaze centurion_engine::crypto
-  TEST_DEPS glaze::glaze)
+  PRIVATE_DEPS glaze::glaze impulsor::digest
+  TEST_DEPS glaze::glaze
+  ENGINE_FREE)

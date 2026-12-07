@@ -20,7 +20,7 @@ module;
 
 module impulsor.host.machine;
 
-import centurion.engine.crypto;
+import impulsor.digest;
 import std;
 
 /// @cond internal
@@ -150,7 +150,7 @@ auto table_range(std::vector<std::string_view> const& lines, std::string_view na
 
 auto sha256_file(std::filesystem::path const& file) -> std::optional<std::string> {
   auto const text = read_text(file);
-  return text ? std::optional{centurion::engine::crypto::sha256_hex(*text)} : std::nullopt;
+  return text ? std::optional{impulsor::digest::sha256_hex(*text)} : std::nullopt;
 }
 
 } // namespace

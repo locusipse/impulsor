@@ -5,5 +5,6 @@ impulsor_add_module(host_machine
   DOMAIN host
   INTERFACES machine.cppm
   SOURCES machine.cpp
-  PRIVATE_DEPS glaze::glaze centurion_engine::crypto
-  TEST_DEPS glaze::glaze)
+  PRIVATE_DEPS glaze::glaze impulsor::digest
+  TEST_DEPS glaze::glaze
+  ENGINE_FREE)

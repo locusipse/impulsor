@@ -2,6 +2,7 @@
 # them. Module names are impulsor.<domain>[.<name>]; see docs/architecture.md for the
 # components. Domain edges are declared at the end of this file.
 
+add_subdirectory(libs/digest)
 add_subdirectory(store)
 add_subdirectory(evidence)
 add_subdirectory(viewer)

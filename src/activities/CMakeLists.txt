@@ -17,9 +17,12 @@ impulsor_add_module(activities
     centurion_engine::store
   PRIVATE_DEPS
     glaze::glaze
+    impulsor::digest
     centurion_engine::crypto
   TEST_DEPS
     glaze::glaze
+    impulsor::digest
+    centurion_engine::crypto
     centurion_engine::runtime
     centurion_engine::workflow)
 

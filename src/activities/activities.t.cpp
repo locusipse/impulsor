@@ -6,12 +6,14 @@
 
 import centurion.engine.activity;
 import centurion.engine.async;
+import centurion.engine.crypto;
 import centurion.engine.extension;
 import centurion.engine.runtime;
 import centurion.engine.scheduler;
 import centurion.engine.store;
 import impulsor.activities;
 import impulsor.backend;
+import impulsor.digest;
 import impulsor.host.claude;
 import impulsor.host.codex;
 import impulsor.host.machine;
@@ -290,6 +292,20 @@ TEST_CASE("malformed input fails the activity without touching the backend", "[a
     CHECK(result.error_class_ == "invalid_input");
   }
   CHECK(bench.fake.calls().size() == before);
+}
+
+TEST_CASE("impulsor.digest agrees with the engine's sha256_hex", "[activities][digest]") {
+  // The evidence digests the library writes must stay equal to the ones the engine wrote.
+  auto text = std::string{};
+  for (auto length = std::size_t{}; length <= 300; ++length) {
+    CHECK(impulsor::digest::sha256_hex(text) == engine::crypto::sha256_hex(text));
+    text.push_back(static_cast<char>(length * 31U + 7U));
+  }
+  auto big = std::string(1U << 20U, '\0');
+  for (auto i = std::size_t{}; i < big.size(); ++i) {
+    big[i] = static_cast<char>((i * 2654435761U) >> 13U);
+  }
+  CHECK(impulsor::digest::sha256_hex(big) == engine::crypto::sha256_hex(big));
 }
 
 // ---- Pure parts --------------------------------------------------------------------------------------------------

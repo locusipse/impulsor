@@ -16,6 +16,7 @@ import centurion.engine.crypto;
 import centurion.engine.extension;
 import centurion.engine.store;
 import impulsor.backend;
+import impulsor.digest;
 import impulsor.host.codex;
 import std;
 
@@ -226,8 +227,8 @@ auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor
       .namespace_               = std::string(activity_namespace),
       .name_                    = std::string(to_string(which)),
       .contract_version_        = contract_version,
-      .input_schema_digest_     = sha256(input_schema(which)),
-      .result_schema_digest_    = sha256(result_schema(which)),
+      .input_schema_digest_     = centurion::engine::crypto::sha256_hex(input_schema(which)),
+      .result_schema_digest_    = centurion::engine::crypto::sha256_hex(result_schema(which)),
       .result_nullable_         = false,
       .effect_                  = effect,
       .required_capabilities_   = std::move(needs),
@@ -269,7 +270,7 @@ auto epoch_ms(host::codex::timestamp at) -> std::int64_t {
 }
 
 auto sha256(std::string_view text) -> std::string {
-  return centurion::engine::crypto::sha256_hex(text);
+  return impulsor::digest::sha256_hex(text);
 }
 
 auto succeed(std::string result_json) -> centurion::engine::activity::execution_result {
