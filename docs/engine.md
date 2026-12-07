@@ -10,13 +10,36 @@ on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
 
-**Pinned:** `24a7d9f`, the engine's `master` on 2026-12-06 (ADR-0030,
-capabilities and grants, merged as
-[PR #95](https://github.com/locusipse/centurion-engine/pull/95)). Newest
-surface: `lua-5.5-v9`. The scenarios stay on `lua-5.5-v5`, which the engine
+**Pinned:** `511fb96`, the engine's `master` on 2026-12-07 (the engine's
+spec anchor and ADR-0033, the engine boundary, merged as
+[PR #102](https://github.com/locusipse/centurion-engine/pull/102)). Newest
+surface: `lua-5.5-v11`. The scenarios stay on `lua-5.5-v5`, which the engine
 still serves. Bump the pin in its own change.
 
-What the bump from `65ba476` brought, as it touches impulsor:
+What the bump from `24a7d9f` brought, as it touches impulsor:
+
+- Engine migrations 0009 to 0012 (Lua modules, the effect log, Lua
+  activities, child grants), which apply when impulsor opens its database.
+- Two new Lua surfaces: `lua-5.5-v10`, workflows that load Lua modules
+  frozen with the definition
+  ([ADR-0029](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0029-lua-modules-frozen-with-the-run.md)),
+  and `lua-5.5-v11`, child runs that name the grants they keep
+  ([ADR-0030](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0030-capabilities-and-grants-on-the-run.md)
+  §2). The scenarios use neither yet.
+- Lua activities over capabilities, retried call by call
+  ([ADR-0031](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0031-lua-activities-over-capabilities.md),
+  now built), and the effect log, which records every capability call beside
+  the history
+  ([ADR-0032](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0032-the-effect-log.md)).
+  impulsor's activities are native and make no capability calls, so it uses
+  neither yet.
+- A fix in the engine's async scopes: a scope's joiner is woken under its
+  lock, so a joiner can no longer destroy the scope before the wake-up runs.
+- Decisions on paper only: ADR-0033, the engine boundary (nothing specific to
+  AI in the engine), and ADR-0026, an on-demand daemon that retires when
+  idle, proposed.
+
+The bump from `65ba476` (ADR-0030) brought:
 
 - **Capability grants
   ([ADR-0030](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/0030-capabilities-and-grants-on-the-run.md)).**
@@ -32,7 +55,7 @@ What the bump from `65ba476` brought, as it touches impulsor:
   command families (ADR-0025) and remote workers (ADR-0028). impulsor uses
   none of them yet.
 
-The bump before, from `cbdf7db` (ADR-0013), brought:
+The bump from `cbdf7db` (ADR-0013) brought:
 
 - ADRs 0014 to 0024: the shared daemon, child workflows and fan-out
   (`lua-5.5-v6`), evaluation leases, lanes, call options and failures as
