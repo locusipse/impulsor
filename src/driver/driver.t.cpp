@@ -395,6 +395,55 @@ TEST_CASE("launch opens a tab in the run's workspace, waits for ready, prechecks
   CHECK(bench.count("create_workspace") == 2U); // the bench's and the run's
 }
 
+TEST_CASE("Codex tabbed status binds from Configuration and Session after opening and closing the modal",
+          "[activities][launch][status]") {
+  auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const thread = thread_created_at(at("2026-11-29T10:00:01.000Z"));
+  script_ready_chat(bench, "p3", "not-a-session");
+  auto const modal = [](std::string_view body) {
+    return std::format(R"(  >_ Session status                                                     v0.174.0
+
+   Overview   Configuration   Session
+
+{}
+
+  ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close
+
+)",
+                       body);
+  };
+  auto const configuration = std::format(R"(  Model:               GPT-5.5
+  Model provider:      openai
+  Directory:           {}
+  Permissions:         Workspace (Ask for approval)
+  Server:              Local background server)",
+                                         fixture_dir);
+  auto const session       = std::format(R"(  Thread name:         Status test
+  Collaboration mode:  Default
+  Session:             {})",
+                                         thread);
+  bench.fake.script_screens(
+      "p3", backend::read_source::visible,
+      {"› ", "› ", "› ", "› ", modal("  Model:               GPT-5.5"), modal(configuration), modal(session), "› "});
+
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
+  CHECK(text(result, "outcome") == "ok");
+  CHECK(text(result, "thread_id") == thread);
+  CHECK(flag(result, "precheck.server") == true);
+  CHECK(flag(result, "precheck.directory") == true);
+  CHECK(flag(result, "precheck.permissions") == true);
+  CHECK(flag(result, "precheck.cwd") == true);
+  CHECK(flag(result, "precheck.one_process") == true);
+  CHECK(flag(result, "precheck.thread_time") == true);
+  CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+  auto sent = bench.fake.calls() | std::views::filter([](std::string const& call) {
+                return call.starts_with("send_text ") || call.starts_with("send_keys ");
+              });
+  CHECK(
+      std::ranges::equal(sent, std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
+                                                               "send_keys p3 right", "send_keys p3 esc"}));
+}
+
 TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[activities][launch][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
