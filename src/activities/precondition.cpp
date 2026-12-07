@@ -11,6 +11,7 @@ module;
 module impulsor.activities;
 
 import :json;
+import impulsor.driver;
 import std;
 
 /// @cond internal
@@ -56,9 +57,9 @@ public:
 
   auto advance() -> step override {
     auto result = precondition_result{
-        .outcome_ = std::string(to_string(outcome::ok)), .scenario_ = _input.scenario_, .required_ = _input.outcome_};
+        .outcome_ = std::string(driver::to_string(outcome::ok)), .scenario_ = _input.scenario_, .required_ = _input.outcome_};
     auto const finish = [&](outcome how, std::string reason) {
-      result.outcome_ = std::string(to_string(how));
+      result.outcome_ = std::string(driver::to_string(how));
       result.reason_  = std::move(reason);
       return step{.done_ = succeed(write_result(result)), .wait_ = {}};
     };

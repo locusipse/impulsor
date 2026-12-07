@@ -2,13 +2,13 @@
  * @file
  * @brief Implements `impulsor.send`: wait for the window to open and the chat to be idle, send, and confirm the new
  * turn in the host log (R10, R11); on the first send, check host identity and the opening context (R12, R20, R21).
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -18,7 +18,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 struct host_require {
   std::optional<std::string> source_;
@@ -96,32 +96,25 @@ struct send_result {
   std::optional<std::string> delivery_;
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
 template <>
-struct glz::meta<impulsor::activities::host_require> : impulsor::activities::underscore_keys<impulsor::activities::host_require> {
-};
+struct glz::meta<impulsor::driver::host_require> : impulsor::driver::underscore_keys<impulsor::driver::host_require> {};
 template <>
-struct glz::meta<impulsor::activities::isolation_rules>
-    : impulsor::activities::underscore_keys<impulsor::activities::isolation_rules> {};
+struct glz::meta<impulsor::driver::isolation_rules> : impulsor::driver::underscore_keys<impulsor::driver::isolation_rules> {};
+template <> struct glz::meta<impulsor::driver::send_input> : impulsor::driver::underscore_keys<impulsor::driver::send_input> {};
 template <>
-struct glz::meta<impulsor::activities::send_input> : impulsor::activities::underscore_keys<impulsor::activities::send_input> {};
+struct glz::meta<impulsor::driver::window_record> : impulsor::driver::underscore_keys<impulsor::driver::window_record> {};
 template <>
-struct glz::meta<impulsor::activities::window_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::window_record> {};
+struct glz::meta<impulsor::driver::disagreement_record>
+    : impulsor::driver::underscore_keys<impulsor::driver::disagreement_record> {};
 template <>
-struct glz::meta<impulsor::activities::disagreement_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::disagreement_record> {};
+struct glz::meta<impulsor::driver::identity_record> : impulsor::driver::underscore_keys<impulsor::driver::identity_record> {};
 template <>
-struct glz::meta<impulsor::activities::identity_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::identity_record> {};
-template <>
-struct glz::meta<impulsor::activities::opening_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::opening_record> {};
-template <>
-struct glz::meta<impulsor::activities::send_result> : impulsor::activities::underscore_keys<impulsor::activities::send_result> {};
+struct glz::meta<impulsor::driver::opening_record> : impulsor::driver::underscore_keys<impulsor::driver::opening_record> {};
+template <> struct glz::meta<impulsor::driver::send_result> : impulsor::driver::underscore_keys<impulsor::driver::send_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace codex = host::codex;
@@ -792,5 +785,5 @@ auto start_send(request call, services& with, evidence_hooks hooks) -> std::uniq
   return std::make_unique<send_operation>(std::move(*input), with, std::move(hooks));
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

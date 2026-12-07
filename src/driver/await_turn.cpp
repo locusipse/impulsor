@@ -2,13 +2,13 @@
  * @file
  * @brief Implements `impulsor.await_turn`: wait for one turn, named by its ID, to end (R1), watching the chat and any
  * other panes in scope for an approval or a question (R16), then classify it (architecture 3.4).
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -18,7 +18,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 struct await_isolation {
   std::vector<std::string> absent_;
@@ -89,26 +89,20 @@ struct await_result {
   std::optional<std::string>     capture_;
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
 template <>
-struct glz::meta<impulsor::activities::await_isolation>
-    : impulsor::activities::underscore_keys<impulsor::activities::await_isolation> {};
+struct glz::meta<impulsor::driver::await_isolation> : impulsor::driver::underscore_keys<impulsor::driver::await_isolation> {};
+template <> struct glz::meta<impulsor::driver::await_input> : impulsor::driver::underscore_keys<impulsor::driver::await_input> {};
+template <> struct glz::meta<impulsor::driver::call_record> : impulsor::driver::underscore_keys<impulsor::driver::call_record> {};
 template <>
-struct glz::meta<impulsor::activities::await_input> : impulsor::activities::underscore_keys<impulsor::activities::await_input> {};
+struct glz::meta<impulsor::driver::child_record> : impulsor::driver::underscore_keys<impulsor::driver::child_record> {};
 template <>
-struct glz::meta<impulsor::activities::call_record> : impulsor::activities::underscore_keys<impulsor::activities::call_record> {};
+struct glz::meta<impulsor::driver::descendant_record> : impulsor::driver::underscore_keys<impulsor::driver::descendant_record> {};
 template <>
-struct glz::meta<impulsor::activities::child_record> : impulsor::activities::underscore_keys<impulsor::activities::child_record> {
-};
-template <>
-struct glz::meta<impulsor::activities::descendant_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::descendant_record> {};
-template <>
-struct glz::meta<impulsor::activities::await_result> : impulsor::activities::underscore_keys<impulsor::activities::await_result> {
-};
+struct glz::meta<impulsor::driver::await_result> : impulsor::driver::underscore_keys<impulsor::driver::await_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace codex = host::codex;
@@ -528,5 +522,5 @@ auto start_await_turn(request call, services& with) -> std::unique_ptr<operation
   return std::make_unique<await_operation>(std::move(*input), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

@@ -1,14 +1,14 @@
 /**
  * @file
- * @brief Implements the terminal and host work the activities share: the watcher, the rollout follower, the result
+ * @brief Implements the terminal and host work the operations share: the watcher, the rollout follower, the result
  * parts, and the pure parts: overlay texts, the `/status` screen, UUIDv7 times and send reconciliation.
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -17,7 +17,7 @@ import impulsor.host.codex;
 import std;
 
 /// @cond internal
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace codex = host::codex;
@@ -322,5 +322,5 @@ auto intent_json(std::string_view pane_id, std::string_view thread_id, std::stri
                                      .deadline_ms_  = deadline_ms});
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

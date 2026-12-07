@@ -1,7 +1,8 @@
 /**
  * @file
  * @brief Implements `start` and the engine adapter: each attempt advances its operation, sleeping between rounds on
- * the executor, and a send records its effect evidence through the engine's publisher.
+ * the executor, and a send records its effect evidence through the engine's publisher. Every kind but `decide`, `stop`
+ * and `precondition` is `impulsor.driver`'s work.
  * @see impulsor.activities
  */
 module impulsor.activities;
@@ -10,6 +11,7 @@ import centurion.engine.activity;
 import centurion.engine.async;
 import centurion.engine.extension;
 import centurion.engine.store;
+import impulsor.driver;
 import std;
 
 /// @cond internal
@@ -99,14 +101,34 @@ auto to_engine(result done) -> engine::activity::execution_result {
   };
 }
 
-refused::refused(std::string message) : _message(std::move(message)) {
+// The engine-free kind an activity forwards to, or nothing for an activity that stays engine-side.
+auto driver_kind(kind which) -> std::optional<driver::kind> {
+  switch (which) {
+  case kind::launch:
+    return driver::kind::launch;
+  case kind::send:
+    return driver::kind::send;
+  case kind::await_turn:
+    return driver::kind::await_turn;
+  case kind::capture:
+    return driver::kind::capture;
+  case kind::await_quiet:
+    return driver::kind::await_quiet;
+  case kind::fixture:
+    return driver::kind::fixture;
+  case kind::host_config:
+    return driver::kind::host_config;
+  case kind::release:
+    return driver::kind::release;
+  case kind::decide:
+  case kind::stop:
+  case kind::precondition:
+    break;
+  }
+  return std::nullopt;
 }
 
-auto refused::advance() -> step {
-  return step{.done_ = invalid_input(_message), .wait_ = {}};
-}
-
-auto start(kind which, request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation> {
+auto start(kind which, request call, services& with, evidence_hooks hooks) -> std::unique_ptr<driver::operation> {
   if (which == kind::decide) {
     return start_decide(std::move(call));
   }
@@ -116,41 +138,10 @@ auto start(kind which, request call, services& with, evidence_hooks hooks) -> st
   if (which == kind::precondition) {
     return start_precondition(std::move(call), with);
   }
-  if (which == kind::fixture) {
-    return start_fixture(std::move(call), with);
+  if (auto const forwarded = driver_kind(which)) {
+    return driver::start(*forwarded, std::move(call), with, std::move(hooks));
   }
-  if (which == kind::host_config) {
-    return start_host_config(std::move(call), with);
-  }
-  if (which == kind::release) {
-    if (with.terminal_ == nullptr) {
-      return std::make_unique<refused>("the impulsor activities have no backend");
-    }
-    return start_release(std::move(call), with);
-  }
-  if (with.terminal_ == nullptr || with.sessions_ == nullptr) {
-    return std::make_unique<refused>("the impulsor activities have no backend or host reader");
-  }
-  switch (which) {
-  case kind::launch:
-    return start_launch(std::move(call), with);
-  case kind::send:
-    return start_send(std::move(call), with, std::move(hooks));
-  case kind::await_turn:
-    return start_await_turn(std::move(call), with);
-  case kind::capture:
-    return start_capture(std::move(call), with);
-  case kind::await_quiet:
-    return start_await_quiet(std::move(call), with);
-  case kind::decide:
-  case kind::stop:
-  case kind::precondition:
-  case kind::fixture:
-  case kind::host_config:
-  case kind::release:
-    break;
-  }
-  return std::make_unique<refused>("unknown impulsor activity");
+  return std::make_unique<driver::refused>("unknown impulsor activity");
 }
 
 auto grants() -> std::vector<engine::store::capability_grant> {

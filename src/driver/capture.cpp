@@ -1,13 +1,13 @@
 /**
  * @file
  * @brief Implements `impulsor.capture`: a chat's screen, agent status and processes, read once.
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -16,7 +16,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 struct capture_input {
   std::string                  pane_id_;
@@ -45,19 +45,16 @@ struct capture_result {
   std::optional<blocked_info>  blocked_;     ///< A prompt showing, as a send would see it; reported, never answered.
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
 template <>
-struct glz::meta<impulsor::activities::capture_input>
-    : impulsor::activities::underscore_keys<impulsor::activities::capture_input> {};
+struct glz::meta<impulsor::driver::capture_input> : impulsor::driver::underscore_keys<impulsor::driver::capture_input> {};
 template <>
-struct glz::meta<impulsor::activities::process_entry>
-    : impulsor::activities::underscore_keys<impulsor::activities::process_entry> {};
+struct glz::meta<impulsor::driver::process_entry> : impulsor::driver::underscore_keys<impulsor::driver::process_entry> {};
 template <>
-struct glz::meta<impulsor::activities::capture_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::capture_result> {};
+struct glz::meta<impulsor::driver::capture_result> : impulsor::driver::underscore_keys<impulsor::driver::capture_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 class capture_operation final : public operation {
@@ -129,5 +126,5 @@ auto start_capture(request call, services& with) -> std::unique_ptr<operation> {
   return std::make_unique<capture_operation>(std::move(*input), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

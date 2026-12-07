@@ -2,13 +2,13 @@
  * @file
  * @brief Implements `impulsor.await_quiet` (R23): the activity that looks past one turn, at subagents (or, for Claude
  * Code, background tasks) still working.
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -18,7 +18,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 struct quiet_input {
   std::string                 pane_id_;
@@ -46,17 +46,14 @@ struct quiet_result {
   std::optional<std::string>   capture_{};
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
+template <> struct glz::meta<impulsor::driver::quiet_input> : impulsor::driver::underscore_keys<impulsor::driver::quiet_input> {};
+template <> struct glz::meta<impulsor::driver::quiet_child> : impulsor::driver::underscore_keys<impulsor::driver::quiet_child> {};
 template <>
-struct glz::meta<impulsor::activities::quiet_input> : impulsor::activities::underscore_keys<impulsor::activities::quiet_input> {};
-template <>
-struct glz::meta<impulsor::activities::quiet_child> : impulsor::activities::underscore_keys<impulsor::activities::quiet_child> {};
-template <>
-struct glz::meta<impulsor::activities::quiet_result> : impulsor::activities::underscore_keys<impulsor::activities::quiet_result> {
-};
+struct glz::meta<impulsor::driver::quiet_result> : impulsor::driver::underscore_keys<impulsor::driver::quiet_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace codex = host::codex;
@@ -251,5 +248,5 @@ auto start_await_quiet(request call, services& with) -> std::unique_ptr<operatio
   return std::make_unique<quiet_operation>(std::move(*input), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

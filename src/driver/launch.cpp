@@ -2,13 +2,13 @@
  * @file
  * @brief Implements `impulsor.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
  * precheck it through `/status` and the pane's processes, and bind its thread (architecture 3.2, addendum 7, R2).
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -18,7 +18,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 /// An earlier run's chat to reuse instead of launching one (architecture 3.9).
 struct reuse_ref {
@@ -100,27 +100,21 @@ struct launch_result {
   std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused (architecture 3.9).
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
+template <> struct glz::meta<impulsor::driver::reuse_ref> : impulsor::driver::underscore_keys<impulsor::driver::reuse_ref> {};
 template <>
-struct glz::meta<impulsor::activities::reuse_ref> : impulsor::activities::underscore_keys<impulsor::activities::reuse_ref> {};
+struct glz::meta<impulsor::driver::launch_input> : impulsor::driver::underscore_keys<impulsor::driver::launch_input> {};
 template <>
-struct glz::meta<impulsor::activities::launch_input> : impulsor::activities::underscore_keys<impulsor::activities::launch_input> {
-};
+struct glz::meta<impulsor::driver::seen_process> : impulsor::driver::underscore_keys<impulsor::driver::seen_process> {};
 template <>
-struct glz::meta<impulsor::activities::seen_process> : impulsor::activities::underscore_keys<impulsor::activities::seen_process> {
-};
+struct glz::meta<impulsor::driver::precheck_record> : impulsor::driver::underscore_keys<impulsor::driver::precheck_record> {};
 template <>
-struct glz::meta<impulsor::activities::precheck_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::precheck_record> {};
+struct glz::meta<impulsor::driver::backend_record> : impulsor::driver::underscore_keys<impulsor::driver::backend_record> {};
 template <>
-struct glz::meta<impulsor::activities::backend_record>
-    : impulsor::activities::underscore_keys<impulsor::activities::backend_record> {};
-template <>
-struct glz::meta<impulsor::activities::launch_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::launch_result> {};
+struct glz::meta<impulsor::driver::launch_result> : impulsor::driver::underscore_keys<impulsor::driver::launch_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 using std::chrono::milliseconds;
@@ -712,5 +706,5 @@ auto start_launch(request call, services& with) -> std::unique_ptr<operation> {
   return std::make_unique<launch_operation>(std::move(*input), std::move(call), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond
