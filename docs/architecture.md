@@ -846,6 +846,8 @@ Each step keeps the tests green.
    | `impulsor.backend` | `src/backend/` | The `terminal` interface, the `owned` guard and the fake ([3.3](#33-terminal-backend-herdr)). |
    | `impulsor.backend.herdr` | `src/backend/herdr/` | The herdr backend. |
    | `impulsor.session` | `src/session/` | The session interface, `host`, and `terminal_host`, which adapts a `backend::terminal` behind it ([3.3](#33-terminal-backend-herdr)). Step 2. |
+   | `impulsor.session.vt` | `src/session/vt/` | The libghostty-vt wrapper: a byte stream in, a screen and a cursor out. Step 2, macOS first (`IMPULSOR_VT`). |
+   | `impulsor.session.pty` | `src/session/pty/` | The pseudo-terminal layer: a program on a pty, started in its own session, fed, resized, signalled and reaped with its exit status. Step 2, macOS first (`IMPULSOR_VT`). Its tests start `impulsor_session_probe` (`src/tools/session_probe/`), a scripted program that is not installed. |
    | `impulsor.host.codex`, `.claude`, `.machine` | `src/host/` | The host and machine readers ([3.4](#34-host-readers)). |
    | `impulsor.driver` | `src/driver/` | The eight operations behind `driver::start` ([3.2](#32-activities)). |
    | `impulsor.activities` | `src/activities/` | On top, and engine-bound: the registration, contracts, adapter and the activities that touch only the engine's records. Not in the library. |
