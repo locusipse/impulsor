@@ -24,6 +24,7 @@ add_subdirectory(cmds/impulsor)
 # Domain edges. A domain may depend on another domain only when declared here;
 # cmake/architecture.cmake checks every other edge.
 impulsor_allow_domain_dependency(session backend)
+impulsor_allow_domain_dependency(session host)
 impulsor_allow_domain_dependency(driver backend)
 impulsor_allow_domain_dependency(driver session)
 impulsor_allow_domain_dependency(driver host)

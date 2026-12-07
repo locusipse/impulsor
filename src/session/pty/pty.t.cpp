@@ -311,3 +311,12 @@ TEST_CASE("approval overlay text is only output: the layer sends nothing of its 
   CHECK_FALSE(rest.contains("eof"));
   CHECK(finished(running).signal_ == SIGTERM);
 }
+
+TEST_CASE("destroying a process that left unread output behind does not wait on that output", "[pty]") {
+  {
+    auto running = start(probe({"flood", "500000", "hold"}));
+    auto seen    = std::string{};
+    REQUIRE(read_until(running, seen, "xxxx")); // some of it is read; far more stays in the terminal
+  }
+  SUCCEED();
+}

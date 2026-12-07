@@ -170,8 +170,22 @@ void process::release() noexcept {
   }
   if (!_state->reaped.has_value() && _state->child > 0) {
     ::killpg(_state->child, SIGKILL);
-    auto wait_status = 0;
-    while (::waitpid(_state->child, &wait_status, 0) < 0 && errno == EINTR) {
+    // macOS holds a process's exit until the output it left in the terminal is read, so the buffer is drained while
+    // waiting; a child that still has not gone after a few seconds is waited for without draining.
+    auto const give_up     = clock::now() + std::chrono::seconds{5};
+    auto       wait_status = 0;
+    auto       gone        = false;
+    while (!gone) {
+      auto const done = ::waitpid(_state->child, &wait_status, clock::now() < give_up ? WNOHANG : 0);
+      if (done == _state->child || (done < 0 && errno != EINTR)) {
+        gone = true;
+      } else if (done == 0) {
+        auto request = pollfd{.fd = _state->master, .events = POLLIN, .revents = 0};
+        auto buffer  = std::array<char, 4096>{};
+        if (::poll(&request, 1, 5) > 0) {
+          static_cast<void>(::read(_state->master, buffer.data(), buffer.size()));
+        }
+      }
     }
   }
   if (_state->master >= 0) {
