@@ -49,7 +49,7 @@ struct blocked_info {
   std::optional<std::string> screen_;   ///< The visible screen when it was seen.
 };
 
-/// The negative checks a wait made (R3, design 3.2): how often it looked, and what it last saw.
+/// The negative checks a wait made (R3, architecture 3.2): how often it looked, and what it last saw.
 struct watch_record {
   std::vector<std::string>   statuses_;           ///< The statuses seen, each change once.
   std::uint64_t              status_checks_{};    ///< Status reads.

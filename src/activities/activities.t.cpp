@@ -1213,7 +1213,7 @@ TEST_CASE("a /status Directory value that Codex wraps over several lines still n
       activities::parse_status_screen(screen, "/private/tmp/claude-501/elsewhere", "Local background server", "x").directory_);
 }
 
-// ---- Claude Code chats (design 3.4) ------------------------------------------------------------------------------
+// ---- Claude Code chats (architecture 3.4) ------------------------------------------------------------------------
 
 namespace {
 
@@ -1308,7 +1308,7 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
 
 namespace {
 
-// An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds (design 3.9).
+// An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds (architecture 3.9).
 struct earlier_chat {
   std::string workspace;
   std::string pane;
@@ -1364,8 +1364,9 @@ auto reuse_input(std::string_view agent = "claude") -> std::string {
 
 } // namespace
 
-TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session (design 3.9)",
-          "[activities][launch][reuse]") {
+TEST_CASE(
+    "a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session (architecture 3.9)",
+    "[activities][launch][reuse]") {
   auto       bench          = stage(at("2026-12-01T10:00:00.000Z"));
   auto const earlier        = stage_earlier_chat(bench);
   auto       bound          = std::vector<activities::launched_chat>{};
@@ -1400,7 +1401,7 @@ TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its 
   CHECK(bench.guard.owns_pane(earlier.pane));
 }
 
-TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded (design 3.9)",
+TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded (architecture 3.9)",
           "[activities][launch][reuse]") {
   SECTION("the pane runs another process") {
     auto bench = stage(at("2026-12-01T10:00:00.000Z"));

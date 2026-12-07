@@ -189,7 +189,7 @@ export auto read_opening_context(std::span<record const> records, std::span<std:
 
 // ---- What a turn and a send mean (requirements R1, R3, R18, R19) ---------------------------------------------
 
-/// The kind of a finished turn (design section 3.4).
+/// The kind of a finished turn (architecture section 3.4).
 export enum class turn_kind {
   aborted,       ///< It ended with `turn_aborted`. Never `pre_yield` (R19).
   pre_yield,     ///< It completed while a child that started during it is still running.

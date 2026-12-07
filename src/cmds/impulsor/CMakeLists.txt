@@ -1,4 +1,4 @@
-# The `impulsor` binary: the engine's runtime with impulsor's activities and commands (design 3.11).
+# The `impulsor` binary: the engine's runtime with impulsor's activities and commands (architecture 3.11).
 impulsor_add_executable(impulsor
   LAYER cmd
   ENTRY main.cpp

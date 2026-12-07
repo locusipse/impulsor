@@ -5,39 +5,45 @@ Scenario tests of the real interactive apps (Codex, Claude Code) through
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
-Scope: interactive apps only. Loops you own and run yourself, and headless
-evaluation, belong to Centurion
-([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
+Scope: interactive apps only; impulsor launches no headless run
+([spec](docs/spec.md#what-impulsor-does)). Why, for whom and the scope
+boundary are the owning product's
+([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
 
 ## Context routing table
 
 | If the work is about… | Read first |
 |---|---|
-| History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
-| Components, host readers, outcomes, evidence | [docs/design.md](docs/design.md) |
-| Requirements R1–R24 and their acceptance tests | [docs/requirements.md](docs/requirements.md) |
+| What impulsor does: its behaviour, requirements R1–R24 and their acceptance tests | [docs/spec.md](docs/spec.md) (the spec's anchor; it links the documents below that hold one area each) |
+| The commands, outcomes and exit codes, the export envelope and the reference grader (the CLI contract) | [docs/cli.md](docs/cli.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
+| The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
+| How it is built: components, host readers, activities, evidence, packaging, campaigns | [docs/architecture.md](docs/architecture.md) |
+| Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule); adding a decision | [docs/adr/README.md](docs/adr/README.md) |
+| History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
+| Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
-| Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [design 3.12](docs/design.md#312-packaging) |
+| Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [architecture 3.12](docs/architecture.md#312-packaging) |
 | Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
-| The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [design 3.10](docs/design.md#310-viewer) |
-| The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [design 3.4](docs/design.md#34-host-readers) |
-| The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [design 3.2](docs/design.md#32-activities) |
-| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [design 3.13](docs/design.md#313-campaign-setup-and-teardown), [src/activities/machine.cpp](src/activities/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
+| The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [architecture 3.10](docs/architecture.md#310-viewer) |
+| The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [architecture 3.4](docs/architecture.md#34-host-readers) |
+| The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [architecture 3.2](docs/architecture.md#32-activities) |
+| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [architecture 3.13](docs/architecture.md#313-campaign-setup-and-teardown), [src/activities/machine.cpp](src/activities/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
 | The scenario library and bundle builder; writing scenarios | [lua/impulsor.lua](lua/impulsor.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
-| The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [design 3.6](docs/design.md#36-evidence) and [3.11](docs/design.md#311-cli) |
+| The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [docs/cli.md](docs/cli.md), [architecture 3.6](docs/architecture.md#36-evidence) and [3.11](docs/architecture.md#311-cli) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
 | Toolchain | centurion-engine's `docs/toolchain.md`, which this repo follows |
-| Raising a need, handing off work, or items addressed to this repository | [Planar's inbox](https://github.com/locusipse/products/tree/main/planar/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
+| Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
 
 ## Owning product and inbox
 
-Planar owns this repository ([product map](https://github.com/locusipse/products/blob/main/AGENTS.md#product-map)). To raise a need or hand
-off work, add a file to [Planar's inbox](https://github.com/locusipse/products/tree/main/planar/inbox) in the products repository.
+Impulsor owns this repository ([product map](https://github.com/locusipse/products/blob/main/AGENTS.md#product-map)).
+To raise a need or hand off work, add a file to
+[Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox) in the products repository.
 Before starting work, check that inbox for items addressed to this
 repository. How it works: [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md).
 
@@ -54,9 +60,16 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,
-  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md)).
+  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
+  [ADR 0006](docs/adr/0006-engine-as-a-git-submodule.md)).
 - Tests live next to the code as `*.t.cpp` (Catch2).
-- **Safety** (handoff section 9): no live codex, claude or herdr runs without
+- Docs: the spec ([docs/spec.md](docs/spec.md)) states behaviour, the
+  architecture how it is built, ADRs why; product content (why, for whom,
+  positioning) lives only in products. A change to behaviour, a command or
+  the export updates the spec or [docs/cli.md](docs/cli.md) in the same
+  change, and a lasting decision gets an ADR.
+- **Safety** ([ADR 0002](docs/adr/0002-safety-rules.md), from handoff
+  section 9): no live codex, claude or herdr runs without
   the owner's go-ahead in that session; never read credentials; never answer
   an approval; fixtures with real content are redacted (quote structure, not
   text).

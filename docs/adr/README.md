@@ -1,0 +1,27 @@
+# Architecture decision records
+
+Use an ADR for a decision that changes ownership, a public contract (the
+CLI, the export format, the scenario API), the safety rules, dependency
+direction, platform support or distribution, or another lasting
+constraint. Start from [template.md](template.md) and take the next
+number. An accepted ADR is not edited; a later ADR supersedes it.
+
+impulsor started this directory on 2026-12-07. ADRs 0001 to 0006 record
+decisions the owner had already made, as written down at the time in
+[docs/handoff.md](../handoff.md) (its section 3, "Decisions made, and why",
+and section 9, "Safety rules"), in [docs/engine.md](../engine.md) and in
+the design document (now [docs/architecture.md](../architecture.md)). Each
+names its source. Engine ADRs are centurion-engine's own
+([index](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/README.md))
+and are cited as `engine ADR-NNNN`.
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-herdr-terminal-backend.md) | herdr is the terminal backend, behind an interface | Accepted |
+| [0002](0002-safety-rules.md) | Safety: never answer an approval, leave chats running, touch only what the run created | Accepted |
+| [0003](0003-engine-history-is-the-evidence.md) | Build on centurion-engine; the event history is the evidence and the state | Accepted |
+| [0004](0004-sandboxed-lua-scenarios-in-one-bundle.md) | Scenarios are sandboxed Lua, composed with the library into one bundle | Accepted |
+| [0005](0005-one-binary-released-as-archives.md) | One binary, released as archives, not a herdr plugin | Accepted |
+| [0006](0006-engine-as-a-git-submodule.md) | centurion-engine as a git submodule until both repositories are public | Accepted |

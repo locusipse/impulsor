@@ -6,7 +6,7 @@
 local cfg = config()
 local home = cfg.fixture.dir .. "/home"
 
--- The fixture must be the fresh one setup.lua restored and checked (design 3.13).
+-- The fixture must be the fresh one setup.lua restored and checked (architecture 3.13).
 precondition({ scenario = "t071/setup", outcome = "completed" })
 
 -- The probe's threads are evidence of the environment, not of Planar:

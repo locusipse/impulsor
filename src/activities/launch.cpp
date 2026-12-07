@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements `impulsor.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
- * precheck it through `/status` and the pane's processes, and bind its thread (design 3.2, addendum 7, R2).
+ * precheck it through `/status` and the pane's processes, and bind its thread (architecture 3.2, addendum 7, R2).
  * @see impulsor.activities
  */
 module;
@@ -20,7 +20,7 @@ import std;
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
 namespace impulsor::activities {
 
-/// An earlier run's chat to reuse instead of launching one (design 3.9).
+/// An earlier run's chat to reuse instead of launching one (architecture 3.9).
 struct reuse_ref {
   std::string run_id_; ///< The run that launched it, in this campaign.
   std::string chat_;   ///< Its label in that run.
@@ -34,12 +34,12 @@ struct launch_input {
   std::string                 server_{"Local background server"};
   std::string                 permissions_{"Workspace (Ask for approval)"};
   std::optional<std::int64_t> ready_timeout_ms_;
-  bool                        grade_{true};       ///< False for a probe: its threads are excluded from grading (design 3.6).
+  bool                        grade_{true};       ///< False for a probe: its threads are excluded from grading (docs/cli.md).
   bool                        only_registered_{}; ///< R13: no agent works in the fixture unless a run registered it.
   bool                        no_children_{};     ///< The agent has no child processes once it is ready.
   std::vector<std::string>    plugins_disabled_;  ///< R21: Codex plugins its settings must have switched off.
   std::optional<glz::generic> settings_{};        ///< Claude: more settings for the chat's own file, beside the hooks.
-  std::optional<reuse_ref>    reuse_{};           ///< Reuse an earlier run's chat after checking it (design 3.9).
+  std::optional<reuse_ref>    reuse_{};           ///< Reuse an earlier run's chat after checking it (architecture 3.9).
 };
 
 struct seen_process {
@@ -97,7 +97,7 @@ struct launch_result {
   std::optional<blocked_info>   blocked_;
   std::optional<watch_record>   watch_;
   std::optional<std::string>    capture_;
-  std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused (design 3.9).
+  std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused (architecture 3.9).
 };
 
 } // namespace impulsor::activities
@@ -325,7 +325,7 @@ class launch_operation final : public operation {
     return std::nullopt;
   }
 
-  // Design 3.9: binds an earlier run's chat, still open, to this run after checking it is the chat recorded: the run
+  // Architecture 3.9: binds an earlier run's chat, still open, to this run after checking it is the chat recorded: the run
   // is in this campaign, the chat is still registered to it, its workspace still carries that run's label, its pane
   // runs exactly one agent with the recorded pid in the directory asked for, and its spool's SessionStart names the
   // recorded session. Anything else stops with needs_session; nothing is opened, started or typed.
@@ -450,7 +450,7 @@ class launch_operation final : public operation {
       return std::move(*stop);
     }
 
-    // Each run gets its own workspace (design 3.3); its first tab stays a plain shell, and each chat gets a tab.
+    // Each run gets its own workspace (architecture 3.3); its first tab stays a plain shell, and each chat gets a tab.
     auto workspace = _services->workspaces_.find(_call.run_id_);
     if (workspace == _services->workspaces_.end()) {
       auto created = terminal.create_workspace(std::format("impulsor-{}", _call.run_id_), _input.cwd_);
@@ -652,7 +652,7 @@ class launch_operation final : public operation {
       }
       return finish(outcome::needs_session, std::format("chat {}: precheck failed: {}", _input.label_, names));
     }
-    // The run's records keep the binding, so later runs of the campaign and a resume can find the chat (design 3.8).
+    // The run's records keep the binding, so later runs of the campaign and a resume can find the chat (architecture 3.8).
     if (_services->bind_chat_) {
       auto const bound =
           _services->bind_chat_(launched_chat{.run_id_       = _call.run_id_,

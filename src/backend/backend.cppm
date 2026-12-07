@@ -1,5 +1,5 @@
 /// @file
-/// @brief The terminal backend: workspaces, tabs and panes, prompts, screens, agent status and processes (design 3.3).
+/// @brief The terminal backend: workspaces, tabs and panes, prompts, screens, agent status and processes (architecture 3.3).
 ///
 /// Activities reach the terminal only through `terminal`. `herdr` (impulsor.backend.herdr) is the real one; `fake`
 /// here is scripted for tests. `owned` wraps either and refuses to touch anything the run didn't create (handoff
@@ -15,7 +15,7 @@ import std;
 namespace impulsor::backend {
 
 /// An agent's status as herdr reports it. Advisory: it lagged the host once, and it reports `done`, not `idle`,
-/// after a turn (design 3.4); the host wins for timing.
+/// after a turn (architecture 3.4); the host wins for timing.
 export enum class agent_status : std::uint8_t {
   idle,    ///< Waiting for input.
   working, ///< Busy.
@@ -252,7 +252,7 @@ public:
   auto adopt(std::string_view workspace_id) -> void;
 
   /// Takes over one pane of a workspace an earlier run of the campaign created, after the workspace's label and the
-  /// pane's chat were checked against the run's records (design 3.9): the pane can then be read, typed into and
+  /// pane's chat were checked against the run's records (architecture 3.9): the pane can then be read, typed into and
   /// watched, as if this object had opened it. Nothing else in that workspace can be touched until it is adopted.
   /// @param workspace_id The workspace.
   /// @param pane_id The pane.

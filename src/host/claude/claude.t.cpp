@@ -1,6 +1,6 @@
 // The Claude Code reader on synthetic inputs: hook payloads in the shapes of the hooks reference, and transcript
 // records in the layout of a local transcript (record types and keys only; no text was copied). Nothing here was
-// recorded from a run yet (design 3.4: not verified).
+// recorded from a run yet (architecture 3.4: not verified).
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 

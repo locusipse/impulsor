@@ -203,7 +203,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   // The chats' files and the settings backups sit beside the database, as absolute paths: a chat starts in its
   // fixture, so a path relative to this working directory would name a file it can't find.
   auto const data_folder = std::filesystem::absolute(database).parent_path();
-  // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary (design 3.4).
+  // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary (architecture 3.4).
   with.claude_dir_ = data_folder / "claude";
   if (auto const self = env.executable_ ? env.executable_() : std::nullopt) {
     with.claude_hook_command_ = std::format("{} claude-hook", quote_argument(self->string()));
@@ -223,7 +223,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
     }
     return {};
   };
-  // The campaign's setup and teardown steps act on this campaign and its locked fixture alone (design 3.13).
+  // The campaign's setup and teardown steps act on this campaign and its locked fixture alone (architecture 3.13).
   with.campaign_        = config->campaign_;
   with.fixture_         = config->fixture_;
   with.codex_config_    = env.codex_config_;
@@ -370,7 +370,7 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
 
 // ---- impulsor campaign -------------------------------------------------------------------------------------------
 
-// A campaign folder's `campaign.json`: the scenarios to run in order, and the teardown (design 3.13).
+// A campaign folder's `campaign.json`: the scenarios to run in order, and the teardown (architecture 3.13).
 struct campaign_plan {
   std::vector<std::string> runs_;
   std::string              teardown_;
@@ -441,7 +441,7 @@ auto campaign_command(environment const& env, cli::arguments const& args, cli::s
 
 // ---- impulsor doctor ---------------------------------------------------------------------------------------------
 
-// Looks for processes still working in the fixtures this database's runs used (design 3.13). A registered chat's agent
+// Looks for processes still working in the fixtures this database's runs used (architecture 3.13). A registered chat's agent
 // is expected there. Anything else is reported as a warning, not a failure: an agent a campaign didn't release, or
 // a helper the shared Codex app-server started in a chat's folder and kept after the chat exited. impulsor never
 // signals them; the owner decides. Returns how many checks failed.
@@ -621,7 +621,7 @@ auto export_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
-// ---- impulsor view (design 3.10) ----------------------------------------------------------------------------------
+// ---- impulsor view (architecture 3.10) ----------------------------------------------------------------------------
 
 auto view_command(cli::arguments const& args, cli::streams& io) -> int {
   auto const database = std::filesystem::path(*args.value(database_option));
@@ -697,7 +697,7 @@ auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
   return report->agrees() ? 0 : 1;
 }
 
-// ---- impulsor setup (design 3.12) ---------------------------------------------------------------------------------
+// ---- impulsor setup (architecture 3.12) ---------------------------------------------------------------------------
 
 // The herdr plugin's second build step: link `impulsor` onto PATH and create the data folder. It never replaces a
 // file it didn't make.
@@ -771,7 +771,7 @@ auto executable_path() -> std::optional<std::filesystem::path> {
 #endif
 }
 
-// ---- Claude Code hooks (design 3.4) ------------------------------------------------------------------------------
+// ---- Claude Code hooks (architecture 3.4) ------------------------------------------------------------------------
 
 // Run by Claude Code for each hooked event, with the event on stdin. It appends one spool line and prints nothing:
 // its exit status and output must never change what Claude does, so it always exits 0.
@@ -1099,7 +1099,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                                 .handler_ = [](cli::arguments const& args, cli::streams& io) { return note_command(args, io); }}),
            app.add(
                cli::command{.path_        = {"export"},
-                            .help_        = "write a run's evidence for graders as JSONL (design 3.6)",
+                            .help_        = "write a run's evidence for graders as JSONL (architecture 3.6)",
                             .positionals_ = {{.name_ = "run", .help_ = "the run"}},
                             .options_     = {{.name_ = "out", .help_ = "the file to write (default: standard output)"}},
                             .handler_ = [](cli::arguments const& args, cli::streams& io) { return export_command(args, io); }}),

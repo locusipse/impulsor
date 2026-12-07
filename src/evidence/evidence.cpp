@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements the grader's export: the header, then each engine event and note in the design 3.6 envelope.
+ * @brief Implements the grader's export: the header, then each engine event and note in the envelope of docs/cli.md.
  * @see impulsor.evidence
  */
 module;
@@ -54,7 +54,7 @@ auto text_of(glz::generic const& value, std::string_view name) -> std::optional<
   return found != nullptr && found->is_string() ? std::optional{found->get_string()} : std::nullopt;
 }
 
-// Each impulsor activity's author and kind in the export (design 3.6): who observed what. `host` is the run's host,
+// Each impulsor activity's author and kind in the export (docs/cli.md): who observed what. `host` is the run's host,
 // `host:codex` or `host:claude`.
 struct shape {
   std::string_view author_;

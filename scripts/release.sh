@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the release archive for this machine's platform: dist/impulsor_<version>_<os>_<arch>.tar.gz, with
-# bin/impulsor, the licence and the README, and its line in dist/checksums.txt (design 3.12). On macOS the archive
+# bin/impulsor, the licence and the README, and its line in dist/checksums.txt (architecture 3.12). On macOS the archive
 # also carries this LLVM's libc++, libc++abi and libunwind in lib/, found through @executable_path/../lib, since a
 # static C++ runtime clashes with the system's (cmake/llvm-toolchain.cmake). The archive's impulsor is run before
 # the archive is written.

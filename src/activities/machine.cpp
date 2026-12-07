@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements the campaign's setup and teardown steps (design 3.13): `impulsor.fixture`, `impulsor.host_config`
+ * @brief Implements the campaign's setup and teardown steps (architecture 3.13): `impulsor.fixture`, `impulsor.host_config`
  * and `impulsor.release`.
  *
  * Their reach is narrow on purpose. `fixture` and `host_config` act only on the fixture the run locked, so a scenario

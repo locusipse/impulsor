@@ -7,7 +7,7 @@
 -- v5 has no Lua patterns (`string.find`, `match`, `gmatch`, `gsub`): text is searched with `regex` (RE2 syntax).
 --
 -- An activity result whose outcome isn't `ok` stops the run through `stop`, which fails the run with
--- `{"outcome", "reason"}` (design 3.5).
+-- `{"outcome", "reason"}` (architecture 3.5).
 
 -- ---- Configuration ------------------------------------------------------------------------------------------------
 
@@ -61,7 +61,7 @@ local function stop(outcome, reason, detail)
   error("impulsor.stop returned, which it never does", 0)
 end
 
--- The run outcome an activity's outcome stops with (design 3.5).
+-- The run outcome an activity's outcome stops with (docs/cli.md).
 local stop_outcomes = {
   blocked = "blocked",
   missed_window = "needs_session",
@@ -181,7 +181,7 @@ function chat_methods:launch()
   local cfg = config()
   local key = self.label .. ".launch"
   local input = { label = self.label, cwd = cfg.fixture.dir, command = cfg.fixture.launch }
-  -- Design 3.9: with `resume.bindings_of`, the chat is the one that run of this campaign bound under the same label,
+  -- Architecture 3.9: with `resume.bindings_of`, the chat is the one that run of this campaign bound under the same label,
   -- checked again (workspace, process, session) instead of launched.
   if present(cfg.resume) then
     if not present(cfg.resume.bindings_of) then
@@ -226,7 +226,7 @@ function chat_methods:launch()
   local launched = checked(key, call(key, "launch", input))
   self.pane, self.thread, self.pid = launched.pane_id, launched.thread_id, launched.pid
   if launched.host == "claude" then
-    -- A Claude Code chat: its hooks' spool and its transcript carry what Codex's rollout does (design 3.4).
+    -- A Claude Code chat: its hooks' spool and its transcript carry what Codex's rollout does (architecture 3.4).
     self.claude = { spool = launched.spool }
     if present(launched.transcript) then
       self.claude.transcript = launched.transcript
@@ -417,7 +417,7 @@ local function continue_while_running(c, text, opts)
   return ended
 end
 
--- ---- Campaign setup and teardown (design 3.13) -------------------------------------------------------------------
+-- ---- Campaign setup and teardown (architecture 3.13) -------------------------------------------------------------
 -- These act on the campaign's locked fixture (`fixture.dir`) and nothing else; each is one recorded step.
 
 -- Copies `opts.snapshot` (default `fixture.snapshot`) to the fixture, which must not exist, and checks the copy against

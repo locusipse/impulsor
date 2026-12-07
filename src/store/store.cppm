@@ -1,5 +1,5 @@
 /// @file
-/// @brief impulsor's own tables (design 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
+/// @brief impulsor's own tables (architecture 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
 /// operator notes.
 ///
 /// They live in the engine's database file as their own migration series, recorded in `_impulsor_migrations`
@@ -16,7 +16,7 @@ namespace impulsor::store {
 /// The version table of impulsor's migrations.
 export inline constexpr std::string_view migrations_table = "_impulsor_migrations";
 
-/// The outcomes a run ends with (design 3.5), and the exit code of each.
+/// The outcomes a run ends with, and the exit code of each (docs/cli.md).
 export enum class outcome : std::uint8_t {
   completed,        ///< 0: the scenario finished and every expectation held.
   driver_error,     ///< 2: the backend or the host failed.
@@ -64,7 +64,7 @@ export struct chat_binding {
   std::optional<centurion::engine::store::timestamp> released_at_{}; ///< When it was released, if it was.
 };
 
-/// An operator's note on a run (design 3.7).
+/// An operator's note on a run (architecture 3.7).
 export struct note {
   std::int64_t                        id_{};       ///< Its number.
   std::string                         run_id_;     ///< The run.
@@ -157,7 +157,7 @@ public:
   /// @return How many chats were released, or the store's error.
   auto release_campaign(std::string_view campaign, centurion::engine::store::timestamp at) -> std::expected<std::size_t, error>;
 
-  /// Adds an operator's note to a run (design 3.7).
+  /// Adds an operator's note to a run (architecture 3.7).
   /// @param added The note; its ID is assigned.
   /// @return The note's ID, or the store's error.
   auto add_note(note const& added) -> std::expected<std::int64_t, error>;

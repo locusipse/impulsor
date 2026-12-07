@@ -1,5 +1,5 @@
 // The impulsor binary's commands. `run` is exercised end to end: real activities over the fake backend, a synthetic
-// Codex rollout, the engine runtime and impulsor's tables, with outcomes as exit codes (design 3.5, R8, R13, R22).
+// Codex rollout, the engine runtime and impulsor's tables, with outcomes as exit codes (docs/cli.md, R8, R13, R22).
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
@@ -198,7 +198,7 @@ workflow.complete(json.encode({found = regex.find(input.text, "b+") ~= nil, keys
   CHECK(checked->result_json_ == R"({"found":true,"keys":[2,1]})");
 }
 
-TEST_CASE("a run's outcome comes from its engine record (design 3.5)", "[impulsor][outcome]") {
+TEST_CASE("a run's outcome comes from its engine record (architecture 3.5)", "[impulsor][outcome]") {
   auto completed         = engine::workflow_run{};
   completed.status_      = engine::run_status::completed;
   completed.result_json_ = R"({"outcome":"completed"})";
@@ -331,7 +331,8 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
   CHECK(after_out.contains("no run of e2e/first in campaign c2"));
 }
 
-TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (design 3.13)", "[impulsor][campaign]") {
+TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (architecture 3.13)",
+          "[impulsor][campaign]") {
   auto const space = workspace{};
   auto const root  = space.root();
   // A path holding a process ID the doctor's checks look for: the checks must match its process lines, not the path.
@@ -579,7 +580,7 @@ TEST_CASE("impulsor export gives a grader the header and every step in the envel
   CHECK(field(note, "refs").get_array().front().get_number() == 3.0);
 }
 
-TEST_CASE("a probe's threads are excluded from grading in its export (design 3.6)", "[impulsor][export]") {
+TEST_CASE("a probe's threads are excluded from grading in its export (architecture 3.6)", "[impulsor][export]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
@@ -609,7 +610,7 @@ TEST_CASE("exporting a run that doesn't exist is a driver error", "[impulsor][ex
   CHECK(err.contains("no run"));
 }
 
-TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0 (design 3.4)",
+TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0 (architecture 3.4)",
           "[impulsor][claude]") {
   auto const space  = workspace{};
   auto       env    = space.environment();
@@ -649,7 +650,7 @@ TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on
         R"('/opt/bin/impulsor' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
 }
 
-TEST_CASE("impulsor view --once draws the runs, and a run's lanes from its history (design 3.10)", "[impulsor][view]") {
+TEST_CASE("impulsor view --once draws the runs, and a run's lanes from its history (architecture 3.10)", "[impulsor][view]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -839,7 +840,8 @@ public:
 
 } // namespace
 
-TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the export grades (design 3.4)", "[impulsor][claude]") {
+TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the export grades (architecture 3.4)",
+          "[impulsor][claude]") {
   auto const space = workspace{};
   std::filesystem::create_directories(space.path("claude-e2e"));
   space.write("claude-e2e/config.json",
@@ -977,7 +979,7 @@ TEST_CASE("a run with no --database option uses the environment's database", "[i
   CHECK(std::ranges::any_of(sim->fake().calls(), [&expected](auto const& call) { return call.starts_with(expected); }));
 }
 
-// Design 3.9: a later run reuses the chat an earlier run of the campaign left open, after checking it, and types
+// Architecture 3.9: a later run reuses the chat an earlier run of the campaign left open, after checking it, and types
 // into it without launching anything.
 TEST_CASE("a later run sends to the Claude chat an earlier run of the campaign left open", "[impulsor][claude][reuse]") {
   auto const space   = workspace{};

@@ -1,4 +1,4 @@
-# The impulsor activities on the engine's extension registry (design 3.2, 3.13): the chat steps, and the campaign's
+# The impulsor activities on the engine's extension registry (architecture 3.2, 3.13): the chat steps, and the campaign's
 # setup and teardown steps.
 impulsor_add_module(activities
   LAYER domain

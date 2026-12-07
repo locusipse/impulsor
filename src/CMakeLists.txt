@@ -1,5 +1,5 @@
 # First-party targets. Libraries come before the domains and commands that use
-# them. Module names are impulsor.<domain>[.<name>]; see docs/design.md for the
+# them. Module names are impulsor.<domain>[.<name>]; see docs/architecture.md for the
 # components.
 
 add_subdirectory(store)

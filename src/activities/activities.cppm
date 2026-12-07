@@ -1,5 +1,5 @@
 /// @file
-/// @brief The impulsor activities: launch a chat, send to it, wait for a turn, and capture it (design 3.2).
+/// @brief The impulsor activities: launch a chat, send to it, wait for a turn, and capture it (architecture 3.2).
 ///
 /// Each activity is registered with the engine's extension registry under the `impulsor` namespace, with a frozen
 /// contract: an effect class, input and result schema digests and the capabilities it needs. A scenario calls one as
@@ -40,7 +40,7 @@ export inline constexpr std::string_view terminal_capability = "impulsor.termina
 export inline constexpr std::string_view host_capability = "impulsor.host.codex";
 
 /// The capability to change the machine around the chats: the campaign's fixture and the agents' trust and plugin
-/// settings (design 3.13).
+/// settings (architecture 3.13).
 export inline constexpr std::string_view machine_capability = "impulsor.machine";
 
 /// The activities.
@@ -53,8 +53,8 @@ export enum class kind : std::uint8_t {
   stop,         ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
   precondition, ///< Checks that the latest run of another scenario in the campaign ended as required (R22).
   await_quiet,  ///< Waits until no subagent in a chat's scope is running (R23).
-  fixture,      ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it (design 3.13).
-  host_config,  ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both (design 3.13).
+  fixture,      ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it (architecture 3.13).
+  host_config,  ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both (architecture 3.13).
   release,      ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign (R23).
 };
 
@@ -88,7 +88,7 @@ export auto result_schema(kind which) noexcept -> std::string_view;
 /// @return Its descriptor: identity, schema digests, effect class and required capabilities.
 export auto descriptor(kind which) -> centurion::engine::extension::activity_descriptor;
 
-/// How an activity ended, in its result's `outcome` member. The names match the run outcomes of design 3.5.
+/// How an activity ended, in its result's `outcome` member. The names match the run outcomes of docs/cli.md.
 export enum class outcome : std::uint8_t {
   ok,            ///< It did what it was asked.
   blocked,       ///< An approval or a question is pending. Never answered.
@@ -120,7 +120,7 @@ export struct timing {
   std::uint32_t             status_lines_{200};                         ///< Launch: scrollback lines read for `/status`.
 };
 
-/// A chat a launch bound to its run, for the run's records (design 3.8).
+/// A chat a launch bound to its run, for the run's records (architecture 3.8).
 export struct launched_chat {
   std::string                           run_id_;       ///< The run.
   std::string                           chat_;         ///< Its label.
@@ -151,7 +151,7 @@ export struct services {
   std::function<std::expected<std::optional<earlier_run>, std::string>(std::string_view campaign, std::string_view scenario,
                                                                        std::string_view excluding)>
       latest_run_{};
-  /// Claude Code chats (design 3.4): where each chat's hook settings file and spool are written.
+  /// Claude Code chats (architecture 3.4): where each chat's hook settings file and spool are written.
   std::filesystem::path claude_dir_{};
   /// The command a Claude hook runs, up to `--spool`, such as `'/path/impulsor' claude-hook`.
   std::string claude_hook_command_{};
@@ -162,7 +162,7 @@ export struct services {
   /// Identifiers for evidence records; required with `evidence_`.
   std::function<std::string()> identifiers_{};
 
-  // ---- The machine around the chats (design 3.13) ----
+  // ---- The machine around the chats (architecture 3.13) ----
 
   /// The campaign this process runs. `release` acts on it alone.
   std::string campaign_{};
@@ -184,7 +184,7 @@ export struct services {
   std::function<std::expected<std::vector<launched_chat>, std::string>(std::string_view run_id)> registered_chats_{};
   /// Lets the ownership guard close a workspace an earlier run created, once its label was checked.
   std::function<void(std::string_view workspace_id)> adopt_workspace_{};
-  /// Lets the ownership guard touch one pane of an earlier run's workspace, once its chat was checked (design 3.9).
+  /// Lets the ownership guard touch one pane of an earlier run's workspace, once its chat was checked (architecture 3.9).
   std::function<void(std::string_view workspace_id, std::string_view pane_id)> adopt_pane_{};
   /// Releases a campaign: its chats and its fixture lock.
   std::function<std::expected<std::size_t, std::string>(std::string_view campaign)> release_campaign_{};

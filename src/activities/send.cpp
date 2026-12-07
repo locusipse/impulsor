@@ -403,7 +403,7 @@ public:
   }
 };
 
-// A send to a Claude Code chat (design 3.4): the same window and idle rules as Codex's, with the hooks as the host's
+// A send to a Claude Code chat (architecture 3.4): the same window and idle rules as Codex's, with the hooks as the host's
 // record. A PermissionRequest (or a permission_prompt notification) is the host's own approval signal; a
 // UserPromptSubmit carrying this text's digest confirms the turn the send opened.
 class claude_send_operation final : public operation {

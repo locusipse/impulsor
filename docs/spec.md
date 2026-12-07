@@ -1,7 +1,54 @@
-# Requirements and acceptance tests
+# Spec
 
-Status: draft v2, checked against the finished T-071 run 1, gate reviews 10
-to 14 and the operator brief through addendum 17. The validation report is
+What impulsor does: the behaviour it promises, its requirements R1 to R24
+and the test that checks each one. How it is built is in
+[architecture](architecture.md), why a choice was made in the
+[ADRs](adr/README.md). Why impulsor exists and for whom is in its owning
+product's PRD, in the private products repository
+([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
+
+## What impulsor does
+
+impulsor runs scenarios against the real interactive apps of coding agents,
+the Codex TUI and Claude Code, each chat in its own terminal pane (herdr
+today). A scenario is a Lua script: what to send, when, under which
+conditions, and when to stop ([scenario API](scenario-api.md)).
+
+- **It drives the interactive app.** It launches no headless run
+  (`codex exec`, `claude -p`); a campaign step that needs one is not
+  impulsor's (open question 9).
+- **It takes timing from the host.** Turn starts and ends, subagents,
+  questions and approvals come from the host's own session logs and hooks;
+  the screen is a fallback, and a screen-only finding says so (R3, R10,
+  R11).
+- **It never answers an approval.** A pending approval or question stops the
+  run as `blocked`, and nothing is typed into that chat (R7, R16).
+- **It stops with a named outcome and leaves the chats running** for a
+  person to inspect. A stop belongs to one run (R8, R9). The outcomes and
+  their exit codes are in [the CLI](cli.md#outcomes-and-exit-codes).
+- **It records everything as evidence.** A run's engine history is its
+  record; `impulsor export` turns it into JSONL that a grader reads without
+  reading driver code, and every run replays from it (R14, R17). It does not
+  judge output quality: graders judge from the export.
+- **It runs several runs at once**, each with its own identity, folder and
+  terminal workspace, and touches only what its runs created (R9, R13).
+- **Operator notes** are kept apart from observations and never steer a run
+  (R15).
+
+### Documents of the spec
+
+This file is the anchor. Each of these holds the detail of one area:
+
+- [The scenario API](scenario-api.md): the Lua library a scenario uses.
+- [The CLI](cli.md): the `impulsor` commands, the outcomes and exit codes,
+  and the export format a grader reads.
+- [The session scenarios](../scenarios/session/README.md): the generic
+  launch, send and capture scenarios shipped in the release archive.
+
+## Requirements and acceptance tests
+
+Status: draft v2, checked against the finished T-071 run 1,
+gate reviews 10 to 14 and the operator brief through addendum 17. The validation report is
 kept privately with the Planar project
 (`scratch/herdr-prompter-validation.md`, written under this project's former
 name). With impulsor built on centurion-engine, the observation
@@ -15,7 +62,7 @@ Each requirement gets at least one test. Where possible, tests run on
 structure, or synthetic ones built to trigger the case) with no live agents.
 "Run 1" below is the driver-run T-071 attempt of 2026-11-29.
 
-## Correctness of observation
+### Correctness of observation
 
 **R1. Turn identity.** The engine waits on the turn opened by its own send,
 identified by its `turn_id`, not on the newest turn. A message delivered
@@ -113,7 +160,7 @@ the scenario's `isolation` rules once it is present (R20).
 *Test:* run 1's chat B and its six descendants list the installed root and
 stop the run; the same files with the root renamed pass.
 
-## Safety
+### Safety
 
 **R7. Never answer approvals.** No text or keys are sent to a chat whose
 state is `blocked`, from any code path.
@@ -130,7 +177,7 @@ other active run.
 *Test:* two runs on the fake backend, one forced to `blocked`. The other
 completes.
 
-## Driving
+### Driving
 
 **R10. Confirmed delivery.** A send counts only when the host shows the new
 turn it opened, by `turn_id` and its `task_started` time, within
@@ -152,7 +199,7 @@ rollout line 1). Codex writes that line only at the first turn, so the check
 is part of the first send's result.
 *Test:* a rollout with `source: cli` gives `needs_session`.
 
-## Parallel runs and campaigns
+### Parallel runs and campaigns
 
 **R13. Registry and process rule.** Every running host process belongs to
 some registered run. Fixtures are locked per run. Chats stay registered
@@ -180,7 +227,7 @@ scenario version it implements.
 *Test:* resuming onto a pane whose host process has exited fails the
 precheck.
 
-## Evidence
+### Evidence
 
 **R14. A grader needs only the export.** For every step, `impulsor export`
 shows when the window opened, when the send happened, which turn it opened,
@@ -208,7 +255,7 @@ change control flow.
 *Test:* a note with no token is rejected. A note written during a window
 does not change any send time.
 
-## Fixtures
+### Fixtures
 
 Real fixtures come from run 1's rollouts and driver logs. They hold
 conversation text, home paths and account fields, so they are reduced to
@@ -237,15 +284,10 @@ report's section 8 lists the files per requirement.
    is its replay log useful as evidence?
 6. Should "expectation failed" be its own outcome, separate from
    `needs_session`?
-7. Settled: the engine gaps this design depended on (G1 to G7 in
-   `centurion-engine/docs/extraction-plan.md`) are closed or worked around;
-   G1 and G8 shipped on `lua-5.5-v5` (engine ADR-0007, ADR-0008).
+7. Settled, about how impulsor is built: the engine gaps it depended on
+   ([architecture 3.1](architecture.md#31-scenarios-lua)).
 8. Can a lease and heartbeat hold an activity for an hour (`await_turn`)?
 9. Settled: the headless sibling (K7, `codex exec`) stays outside
-   impulsor; headless evaluation belongs to Centurion
-   ([direction](https://github.com/locusipse/centurion/blob/main/docs/direction.md)).
-   Campaign setup and teardown are ordinary scenarios (design 3.13).
-
-Settled: scenarios get real regular expressions through engine gap G8
-(RE2 host functions on the next engine version). Until then, frontier
-patterns stand in, as in `scenarios/t071/b.lua`.
+   impulsor, which launches no headless run. Campaign setup and teardown
+   are ordinary scenarios
+   ([architecture 3.13](architecture.md#313-campaign-setup-and-teardown)).

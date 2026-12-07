@@ -1,4 +1,4 @@
-# The terminal backend interface, the ownership guard and the scripted fake (design 3.3).
+# The terminal backend interface, the ownership guard and the scripted fake (architecture 3.3).
 impulsor_add_module(backend
   LAYER domain
   DOMAIN backend

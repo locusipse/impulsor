@@ -1,5 +1,5 @@
 /// @file
-/// @brief The Claude Code reader (design 3.4, v2): hook events from a per-run spool, and turns from the transcript.
+/// @brief The Claude Code reader (architecture 3.4, v2): hook events from a per-run spool, and turns from the transcript.
 ///
 /// Claude Code runs a command for each hook event it fires, with the event as JSON on stdin. A test-only settings
 /// file (`settings_json`) registers `impulsor claude-hook --spool <file>` for the events the driver needs, and that
@@ -120,7 +120,7 @@ export inline constexpr std::array<std::string_view, 8> hooked_events{"SessionSt
                                                                       "SubagentStart", "SubagentStop",     "PermissionRequest",
                                                                       "Notification",  "SessionEnd"};
 
-/// Builds the test-only settings file that registers @p command for every hooked event (design 3.4).
+/// Builds the test-only settings file that registers @p command for every hooked event (architecture 3.4).
 /// @param command The hook command, such as `impulsor claude-hook --spool /run/x/spool.jsonl`.
 /// @return The settings JSON.
 export auto settings_json(std::string_view command) -> std::string;

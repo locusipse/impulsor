@@ -51,7 +51,7 @@ These are the engine's rules, stated for scenario authors:
 
 - `host.kind` is `codex` or `claude`. A Claude Code scenario's launch
   command starts `claude`; impulsor adds `--settings` with its own hooks
-  (design 3.4). Claude chats have no `/status` precheck: the
+  (architecture 3.4). Claude chats have no `/status` precheck: the
   `SessionStart` hook binds them. The other checks work as for Codex, from
   Claude's own records:
   - **Identity:** `host.require` takes `cli_version` and `entrypoint` (`cli`
@@ -155,7 +155,7 @@ command-line overrides. The run's frozen input records it.
 ### Campaign setup and teardown
 
 These act on the run's locked fixture (`fixture.dir`) and nothing else
-([design 3.13](design.md#313-campaign-setup-and-teardown)). Each is one
+([architecture 3.13](architecture.md#313-campaign-setup-and-teardown)). Each is one
 recorded step that reports what it saw before and after, and stops the run
 on anything unexpected.
 

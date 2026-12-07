@@ -1,5 +1,5 @@
 -- Sends one message to a chat an earlier run of the same campaign left open: `resume.bindings_of` names that run, and
--- launch() reuses its chat under the same label after checking it is still the recorded chat (design 3.9). Then it
+-- launch() reuses its chat under the same label after checking it is still the recorded chat (architecture 3.9). Then it
 -- types `vars.text` once the chat is idle (within 30 s), or, with `vars.queue = true`, even while it works. The run
 -- ends once Claude Code has taken the message; it doesn't wait for the turn. A showing prompt stops it as blocked.
 local cfg = config()
