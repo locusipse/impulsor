@@ -20,16 +20,20 @@ public:
   /// Writes a header to a stream that the caller keeps alive until this recorder is destroyed.
   /// @param stream An open, writable stream.
   /// @param dimensions The terminal's initial size.
-  /// @return The recorder, or the header write failure.
-  static auto create(std::ostream& stream, size dimensions) -> result<recorder>;
+  /// @param policy The optional bounded recording policy. Without it, output is preserved.
+  /// @return The recorder, or a policy or header write failure.
+  static auto create(std::ostream& stream, size dimensions, std::optional<recording_policy> const& policy = {})
+      -> result<recorder>;
 
   /// Creates a new private file and writes a header. An existing path is rejected without changing its contents.
   /// The file is provisional until the first valid append or finish. If opening fails after creation or the unused
   /// recorder is destroyed, rollback removes the file when the path still names it and can be unlinked.
   /// @param path The new recording's path.
   /// @param dimensions The terminal's initial size.
+  /// @param policy The optional bounded recording policy. Without it, output is preserved.
   /// @return The recorder, or why the file could not be created or written.
-  static auto create(std::filesystem::path const& path, size dimensions) -> result<recorder>;
+  static auto create(std::filesystem::path const& path, size dimensions, std::optional<recording_policy> const& policy = {})
+      -> result<recorder>;
 
   /// Moves the recorder. The source may only be assigned to or destroyed.
   /// @param other The recorder to move.

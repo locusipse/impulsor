@@ -221,12 +221,20 @@ struct local_host::impl {
     return found;
   }
 
+  auto add_group(std::string_view label) -> std::string {
+    auto const lock = std::lock_guard{mutex};
+    auto       id   = std::format("g-{}", next_group++);
+    groups.emplace(id, group_state{.label = std::string{label}, .sessions = {}});
+    return id;
+  }
+
   // ---- starting a session -------------------------------------------------------------------------------------
 
   auto start(std::string_view group_id, std::filesystem::path const& cwd, std::vector<std::string> argv,
              std::vector<std::pair<std::string, std::string>> env, size dimensions,
-             std::optional<std::filesystem::path> const& recording_path = {}, std::optional<std::size_t> stdout_limit = {})
-      -> result<std::shared_ptr<session_state>> {
+             std::optional<std::filesystem::path> const& recording_path = {}, std::optional<std::size_t> stdout_limit = {},
+             std::optional<recording_policy> const& recording_rules = {}, bool terminal_replies = true,
+             bool inherit_environment = true) -> result<std::shared_ptr<session_state>> {
     auto capture = std::optional<captured_stream>{};
     if (stdout_limit) {
       capture.emplace(captured_stream{.limit = *stdout_limit, .bytes = {}});
@@ -243,20 +251,22 @@ struct local_host::impl {
     if (!emulation) {
       return std::unexpected(emulation.error());
     }
+    emulation->set_replies_enabled(terminal_replies);
     auto recorder = std::optional<recording::recorder>{};
     if (recording_path) {
-      auto opened = recording::recorder::create(*recording_path, dimensions);
+      auto opened = recording::recorder::create(*recording_path, dimensions, recording_rules);
       if (!opened) {
         return std::unexpected(std::move(opened.error()));
       }
       recorder.emplace(std::move(*opened));
     }
     auto const recording_started = steady::now();
-    auto       started           = pty::process::spawn({.argv_           = std::move(argv),
-                                                        .cwd_            = cwd,
-                                                        .env_            = std::move(env),
-                                                        .size_           = dimensions,
-                                                        .capture_stdout_ = capture.has_value()});
+    auto       started           = pty::process::spawn({.argv_                = std::move(argv),
+                                                        .cwd_                 = cwd,
+                                                        .env_                 = std::move(env),
+                                                        .size_                = dimensions,
+                                                        .inherit_environment_ = inherit_environment,
+                                                        .capture_stdout_      = capture.has_value()});
     if (!started) {
       return std::unexpected(started.error());
     }
@@ -606,19 +616,18 @@ auto local_host::info() -> result<server_info> {
 }
 
 auto local_host::open_group(std::string_view label, std::filesystem::path const& cwd) -> result<group> {
-  auto group_id = std::string{};
-  {
-    auto const lock = std::lock_guard{_impl->mutex};
-    group_id        = std::format("g-{}", _impl->next_group++);
-    _impl->groups.emplace(group_id, group_state{.label = std::string{label}, .sessions = {}});
-  }
-  auto first = _impl->start(group_id, cwd, {_impl->settings.shell_.string()}, {}, default_size);
+  auto const group_id = _impl->add_group(label);
+  auto       first    = _impl->start(group_id, cwd, {_impl->settings.shell_.string()}, {}, default_size);
   if (!first) {
     auto const lock = std::lock_guard{_impl->mutex};
     _impl->groups.erase(group_id);
     return std::unexpected(first.error());
   }
   return group{.group_id_ = group_id, .tab_id_ = (*first)->tab_id, .session_id_ = (*first)->id};
+}
+
+auto local_host::open_empty_group(std::string_view label) -> result<group> {
+  return group{.group_id_ = _impl->add_group(label), .tab_id_ = {}, .session_id_ = {}};
 }
 
 auto local_host::group_label(std::string_view group_id) -> result<std::string> {
@@ -675,10 +684,14 @@ auto local_host::spawn(spawn_request const& request) -> spawn_result {
     return std::unexpected(spawn_error{.error_  = rejected("separate standard output needs direct argv and a positive limit"),
                                        .opened_ = std::nullopt});
   }
+  if (request.recording_policy_ && !request.recording_path_) {
+    return std::unexpected(spawn_error{.error_ = rejected("a recording policy needs a recording path"), .opened_ = std::nullopt});
+  }
   auto argv =
       request.argv_.empty() ? std::vector{_impl->settings.shell_.string(), std::string{"-c"}, request.command_} : request.argv_;
   auto started = _impl->start(request.group_id_, request.cwd_, std::move(argv), request.env_,
-                              request.size_.value_or(default_size), request.recording_path_, request.stdout_limit_);
+                              request.size_.value_or(default_size), request.recording_path_, request.stdout_limit_,
+                              request.recording_policy_, request.terminal_replies_, request.inherit_environment_);
   if (!started) {
     return std::unexpected(spawn_error{.error_ = started.error(), .opened_ = std::nullopt});
   }

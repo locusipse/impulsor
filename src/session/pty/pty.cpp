@@ -67,13 +67,15 @@ auto parent_environment() -> char** {
 }
 
 // The parent's environment with the options' variables over it and TERM set last, in a stable order.
-auto merged_environment(std::vector<std::pair<std::string, std::string>> const& extra) -> std::vector<std::string> {
+auto merged_environment(std::vector<std::pair<std::string, std::string>> const& extra, bool inherit) -> std::vector<std::string> {
   auto values = std::map<std::string, std::string>{};
-  for (auto** entry = parent_environment(); entry != nullptr && *entry != nullptr; ++entry) {
-    auto const text   = std::string_view{*entry};
-    auto const equals = text.find('=');
-    if (equals != std::string_view::npos && equals > 0) {
-      values[std::string{text.substr(0, equals)}] = std::string{text.substr(equals + 1)};
+  if (inherit) {
+    for (auto** entry = parent_environment(); entry != nullptr && *entry != nullptr; ++entry) {
+      auto const text   = std::string_view{*entry};
+      auto const equals = text.find('=');
+      if (equals != std::string_view::npos && equals > 0) {
+        values[std::string{text.substr(0, equals)}] = std::string{text.substr(equals + 1)};
+      }
     }
   }
   for (auto const& [name, value] : extra) {
@@ -301,7 +303,13 @@ auto process::spawn(spawn_options const& options) -> result<process> {
       return std::unexpected(invalid(std::format("the working directory {} is not a directory", options.cwd_.string())));
     }
   }
-  auto const environment = merged_environment(options.env_);
+  if (!options.inherit_environment_ && std::ranges::any_of(options.env_, [](auto const& entry) {
+        auto const& [name, value] = entry;
+        return name.empty() || name.contains('=') || name.contains('\0') || value.contains('\0');
+      })) {
+    return std::unexpected(invalid("invalid entry in the explicit child environment"));
+  }
+  auto const environment = merged_environment(options.env_, options.inherit_environment_);
   auto const program     = find_program(options.argv_.front(), environment);
   if (!program) {
     return std::unexpected(invalid(std::format("{} was not found or is not executable", options.argv_.front())));

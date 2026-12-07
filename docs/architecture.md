@@ -906,6 +906,23 @@ Each step keeps the tests green.
    pseudo-terminal reads and replaces malformed byte sequences. Replay reads
    output and resizes into a fresh emulator and returns its screen at the end
    or at a requested elapsed time.
+
+   Callers can open an empty group and supply the child environment
+   explicitly. Impulsor sets `TERM` in both environment modes. Callers can
+   switch off the emulator's automatic query replies before the child runs.
+
+   A guarded recording applies its policy before any terminal data is
+   encoded or written. It defaults to omitting all terminal output.
+   Callers can enable a bounded exact-byte matcher that retains incomplete
+   matches across PTY reads and replaces matches and final partial literals
+   with `[redacted]`. It handles matching bytes as supplied. Escaped,
+   reformatted, or unknown sensitive data requires an appropriate caller
+   policy. Guarded casts keep resize, exit, and empty status markers.
+   Their byte budget includes the header, the escaped event lines, and
+   line endings. A failed budget check writes no part of the next line,
+   latches an error, and leaves only the already-filtered prefix. The
+   live screen and private captured stdout remain available to the
+   caller for its own checks.
 3. **Build the session capability in centurion on the library.** It is
    implemented in centurion and links the impulsor library; centurion
    becomes a consumer of impulsor. That change is centurion's.

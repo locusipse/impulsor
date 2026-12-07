@@ -16,6 +16,10 @@ auto unsupported(std::string_view what) -> error {
 
 } // namespace
 
+auto host::open_empty_group(std::string_view) -> result<group> {
+  return std::unexpected(unsupported("an empty session group"));
+}
+
 auto host::take_stdout(std::string_view) -> result<stdout_capture> {
   return std::unexpected(unsupported("separate standard output"));
 }
@@ -62,11 +66,14 @@ auto terminal_host::spawn(spawn_request const& request) -> spawn_result {
   if (request.size_) {
     return std::unexpected(spawn_error{.error_ = unsupported("a size at spawn"), .opened_ = std::nullopt});
   }
-  if (request.recording_path_) {
+  if (request.recording_path_ || request.recording_policy_) {
     return std::unexpected(spawn_error{.error_ = unsupported("recording"), .opened_ = std::nullopt});
   }
   if (request.stdout_limit_) {
     return std::unexpected(spawn_error{.error_ = unsupported("separate standard output"), .opened_ = std::nullopt});
+  }
+  if (!request.terminal_replies_ || !request.inherit_environment_) {
+    return std::unexpected(spawn_error{.error_ = unsupported("local terminal or environment settings"), .opened_ = std::nullopt});
   }
   auto opened = _inner.create_tab(request.group_id_, request.label_, request.cwd_);
   if (!opened) {

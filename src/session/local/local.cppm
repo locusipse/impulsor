@@ -13,17 +13,16 @@
 /// until `close`. A command line the shell can run as one simple command replaces the shell, so the process list shows
 /// the command itself.
 ///
-/// The environment of a session is the parent's, with `TERM=xterm-256color` set (the screen is emulated as that terminal)
-/// and, for a spawn, the request's `env_` merged over the parent's; a variable in `env_` wins over the parent's except
-/// `TERM`. Nothing else is added.
+/// A session can inherit the parent's environment or start from an explicit one. The host applies the request's entries
+/// last, then sets `TERM=xterm-256color` for the terminal emulator.
 ///
 /// Status is derived and advisory. A session whose foreground processes include one of `agent_names_` (matched by the
 /// process name or the file name of its argv[0], as the launch check does) has that agent, `working` while the session
 /// printed something within the quiet window and `idle` after it; any other session has no agent and `unknown`.
 /// `blocked` is never reported: only the driver's checks on the screen detect an approval prompt (ADR 0002). The host
 /// sends nothing by itself except the terminal's replies, which are escape sequences and never answer an approval
-/// (ADR 0002); it sends what the caller asks it to, and logs each such write as an `input` event before it happens, so the event
-/// precedes whatever the bytes cause.
+/// (ADR 0002). The caller can suppress them at spawn. The host logs each caller write as an `input` event before it happens, so
+/// the event precedes whatever the bytes cause.
 ///
 /// Groups and sessions live in memory only and end with the host: nothing a different object spawned is ever adopted,
 /// and anything unknown to this object is `not_owned`. Every failure is a value, never an exception.
@@ -74,6 +73,10 @@ public:
   /// @param cwd The shell's working directory.
   /// @return The group with IDs of the form `g-1`, `t-1`, `s-1`, or why the shell could not start.
   auto open_group(std::string_view label, std::filesystem::path const& cwd) -> result<group> override;
+  /// Opens a group without a first shell. Its first tab and session IDs are empty.
+  /// @param label The group's label.
+  /// @return The new group.
+  auto open_empty_group(std::string_view label) -> result<group> override;
   /// Returns a group's label.
   /// @param group_id The group.
   /// @return Its label, or `not_owned` for a group this host did not open (or already closed).

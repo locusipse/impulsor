@@ -7,9 +7,8 @@
 /// interprets nothing: bytes in, bytes out. Emulating the screen is the `impulsor.session.vt` module's work, and the
 /// local host composes the two.
 ///
-/// The child's environment is the parent's with the options' variables merged over it, and `TERM=xterm-256color` set
-/// last, whatever either says: the screen is emulated as that terminal. The layer never writes to the child by itself, so it
-/// never answers a prompt (ADR 0002): only `write_all`, called by the user of the layer, sends bytes.
+/// The child can inherit the parent's environment or start from an explicit one. The layer applies the supplied
+/// variables and sets `TERM=xterm-256color` last. Only `write_all`, called by the user of the layer, sends input.
 ///
 /// macOS first: the implementation uses `<util.h>`. Linux needs `<pty.h>` and `-lutil` instead and follows later.
 /// A `process` is not thread-safe, except that `signal` may be called while another thread blocks in `read_some`.
@@ -26,9 +25,10 @@ export struct spawn_options {
   std::vector<std::string> argv_; ///< The program and its arguments; the first is looked up in `PATH` when it has no `/`.
   std::filesystem::path    cwd_;  ///< The working directory; the parent's when empty.
   std::vector<std::pair<std::string, std::string>>
-       env_;              ///< Variables merged over the parent's environment, last one wins; `TERM` is always forced.
-  size size_;             ///< The terminal's size when it starts.
-  bool capture_stdout_{}; ///< Route fd 1 into a private pipe. Input and fd 2 still use the terminal.
+       env_;                       ///< Variables merged over the parent's environment, last one wins; `TERM` is always forced.
+  size size_;                      ///< The terminal's size when it starts.
+  bool inherit_environment_{true}; ///< Merge env_ over the parent, or start from an empty environment.
+  bool capture_stdout_{};          ///< Route fd 1 into a private pipe. Input and fd 2 still use the terminal.
 };
 
 /// What a read found.

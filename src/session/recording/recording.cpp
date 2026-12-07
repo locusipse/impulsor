@@ -218,20 +218,181 @@ auto read_header(std::string_view text) -> result<size> {
   return initial;
 }
 
+constexpr auto max_literals      = std::size_t{32};
+constexpr auto max_literal_bytes = std::size_t{64} * 1024;
+constexpr auto redacted          = std::string_view{"[redacted]"};
+
+auto budget_error() -> error {
+  return {.kind_    = error_kind::rejected,
+          .code_    = "recording_limit",
+          .message_ = "asciicast recording exceeds its encoded byte limit"};
+}
+
+// Delay at most one longest literal so no byte is written before all matches that can cover it are known.
+class literal_filter {
+  struct rule {
+    std::string              needle;
+    std::vector<std::size_t> fallback;
+    std::size_t              matched{};
+
+    explicit rule(std::string const& literal) : needle(literal), fallback(needle.size()) {
+      for (auto at = std::size_t{1}; at < needle.size(); ++at) {
+        fallback[at] = advance(fallback[at - 1], needle[at]);
+      }
+    }
+
+    auto advance(std::size_t progress, char next) const -> std::size_t {
+      while (progress != 0 && needle[progress] != next) {
+        progress = fallback[progress - 1];
+      }
+      return needle[progress] == next ? progress + 1 : progress;
+    }
+
+    auto observe(char next) -> std::size_t {
+      matched = advance(matched, next);
+      if (matched != needle.size()) {
+        return 0;
+      }
+      matched = fallback.back();
+      return needle.size();
+    }
+  };
+
+  struct interval {
+    std::size_t begin;
+    std::size_t end;
+  };
+
+  std::vector<rule>    _rules;
+  std::deque<char>     _pending;
+  std::deque<interval> _matches;
+  std::size_t          _longest{};
+  std::size_t          _seen{};
+  std::size_t          _sent{};
+  bool                 _in_replacement{};
+
+  void mark_suffix(std::size_t length) {
+    if (length == 0) {
+      return;
+    }
+    auto begin = _seen - length;
+    while (!_matches.empty() && _matches.back().end >= begin) {
+      begin = std::min(begin, _matches.back().begin);
+      _matches.pop_back();
+    }
+    _matches.push_back({.begin = begin, .end = _seen});
+  }
+
+  void release_byte(std::string& out) {
+    auto const covered = !_matches.empty() && _matches.front().begin <= _sent;
+    if (!covered) {
+      out += _pending.front();
+    } else if (!_in_replacement) {
+      out += redacted;
+    }
+    _in_replacement = covered;
+    _pending.pop_front();
+    ++_sent;
+    if (!_matches.empty() && _matches.front().end == _sent) {
+      _matches.pop_front();
+    }
+  }
+
+public:
+  explicit literal_filter(std::vector<std::string> const& literals) {
+    _rules.reserve(literals.size());
+    for (auto const& value : literals) {
+      _rules.emplace_back(value);
+      _longest = std::max(_longest, value.size());
+    }
+  }
+
+  auto consume(std::string_view bytes) -> std::string {
+    auto out = std::string{};
+    out.reserve(bytes.size());
+    for (auto const next : bytes) {
+      _pending.push_back(next);
+      ++_seen;
+      auto longest_match = std::size_t{};
+      for (auto& rule : _rules) {
+        longest_match = std::max(longest_match, rule.observe(next));
+      }
+      mark_suffix(longest_match);
+      if (_pending.size() == _longest) {
+        release_byte(out);
+      }
+    }
+    return out;
+  }
+
+  auto finish() -> std::string {
+    if (_pending.empty()) {
+      return {};
+    }
+    // The stream may have stopped midway through a protected literal. Also remove that final prefix.
+    auto longest_prefix = std::size_t{};
+    for (auto const& rule : _rules) {
+      longest_prefix = std::max(longest_prefix, rule.matched);
+    }
+    mark_suffix(longest_prefix);
+    auto out = std::string{};
+    out.reserve(_pending.size());
+    while (!_pending.empty()) {
+      release_byte(out);
+    }
+    return out;
+  }
+};
+
+auto valid_literals(std::vector<std::string> const& literals) -> bool {
+  if (literals.empty() || literals.size() > max_literals) {
+    return false;
+  }
+  auto remaining = max_literal_bytes;
+  for (auto const& literal : literals) {
+    if (literal.empty() || literal.size() > remaining) {
+      return false;
+    }
+    remaining -= literal.size();
+  }
+  return true;
+}
+
 } // namespace
 
 struct recorder::impl {
   using file = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
 
-  std::ostream*         stream{};
-  file                  owned{nullptr, &std::fclose};
-  std::filesystem::path provisional_path;
-  std::optional<error>  write_error;
-  std::string           utf8_suffix;
-  micros                last_write{};
-  micros                last_event{};
-  bool                  exited{};
-  bool                  finished{};
+  std::ostream*                 stream{};
+  file                          owned{nullptr, &std::fclose};
+  std::filesystem::path         provisional_path;
+  std::optional<error>          write_error;
+  std::optional<std::size_t>    max_bytes;
+  std::size_t                   bytes_written{};
+  std::optional<literal_filter> filter;
+  std::string                   utf8_suffix;
+  micros                        last_write{};
+  micros                        last_event{};
+  bool                          exited{};
+  bool                          finished{};
+
+  static auto make(std::optional<recording_policy> const& policy, std::size_t header_bytes) -> result<std::unique_ptr<impl>> {
+    auto state = std::make_unique<impl>();
+    if (policy) {
+      if (policy->max_bytes_ < header_bytes) {
+        return std::unexpected(budget_error());
+      }
+      if (policy->keep_output_) {
+        if (!valid_literals(policy->redact_)) {
+          return failure(error_kind::rejected,
+                         "keeping terminal output requires 1 to 32 nonempty literals totaling at most 64 KiB");
+        }
+        state->filter.emplace(policy->redact_);
+      }
+      state->max_bytes = policy->max_bytes_;
+    }
+    return state;
+  }
 
   ~impl() {
     if (owned && !provisional_path.empty()) {
@@ -247,15 +408,26 @@ struct recorder::impl {
   }
 
   auto write(std::string_view line) -> result<void> {
+    if (max_bytes && line.size() > *max_bytes - bytes_written) {
+      write_error = budget_error();
+      return std::unexpected(*write_error);
+    }
     if (stream != nullptr) {
       try {
         stream->write(line.data(), static_cast<std::streamsize>(line.size()));
-        return *stream ? result<void>{} : fail();
+        if (!*stream) {
+          return fail();
+        }
       } catch (std::ios_base::failure const&) {
         return fail();
       }
+    } else if (std::fwrite(line.data(), 1, line.size(), owned.get()) != line.size()) {
+      return fail();
     }
-    return std::fwrite(line.data(), 1, line.size(), owned.get()) == line.size() ? result<void>{} : fail();
+    if (max_bytes) {
+      bytes_written += line.size();
+    }
+    return {};
   }
 
   auto flush() -> result<void> {
@@ -309,7 +481,19 @@ struct recorder::impl {
     return event("o", valid, elapsed);
   }
 
+  auto record_output(std::string_view bytes, micros elapsed) -> result<void> {
+    if (filter) {
+      return output(filter->consume(bytes), elapsed);
+    }
+    return output(bytes, elapsed);
+  }
+
   auto flush_output(micros elapsed) -> result<void> {
+    if (filter) {
+      if (auto tail = output(filter->finish(), elapsed); !tail) {
+        return tail;
+      }
+    }
     if (utf8_suffix.empty()) {
       return {};
     }
@@ -330,23 +514,33 @@ auto recorder::supports_size(size dimensions) noexcept -> bool {
          static_cast<std::uint64_t>(dimensions.cols_) * dimensions.rows_ <= max_visible_cells;
 }
 
-auto recorder::create(std::ostream& stream, size dimensions) -> result<recorder> {
+auto recorder::create(std::ostream& stream, size dimensions, std::optional<recording_policy> const& policy) -> result<recorder> {
   if (!supports_size(dimensions)) {
     return format_failure(1, "unsupported terminal dimensions");
   }
-  auto state    = std::make_unique<impl>();
-  state->stream = &stream;
-  if (auto written = state->write(header(dimensions)); !written) {
+  auto const first = header(dimensions);
+  auto       state = impl::make(policy, first.size());
+  if (!state) {
+    return std::unexpected(std::move(state.error()));
+  }
+  (*state)->stream = &stream;
+  if (auto written = (*state)->write(first); !written) {
     return std::unexpected(std::move(written.error()));
   }
-  return recorder{std::move(state)};
+  return recorder{std::move(*state)};
 }
 
-auto recorder::create(std::filesystem::path const& path, size dimensions) -> result<recorder> {
+auto recorder::create(std::filesystem::path const& path, size dimensions, std::optional<recording_policy> const& policy)
+    -> result<recorder> {
   if (!supports_size(dimensions)) {
     return format_failure(1, "unsupported terminal dimensions");
   }
-  auto state              = std::make_unique<impl>();
+  auto const first    = header(dimensions);
+  auto       prepared = impl::make(policy, first.size());
+  if (!prepared) {
+    return std::unexpected(std::move(prepared.error()));
+  }
+  auto state              = std::move(*prepared);
   auto ec                 = std::error_code{};
   state->provisional_path = std::filesystem::absolute(path, ec);
   if (ec) {
@@ -363,7 +557,7 @@ auto recorder::create(std::filesystem::path const& path, size dimensions) -> res
     ::close(fd);
     return file_failure(path, code);
   }
-  if (auto written = state->write(header(dimensions)); !written) {
+  if (auto written = state->write(first); !written) {
     return std::unexpected(std::move(written.error()));
   }
   // Detect write failures at spawn time, including a file system that is already full.
@@ -383,7 +577,30 @@ auto recorder::append(event_kind kind, std::string_view data, micros elapsed) ->
   if (elapsed < _impl->last_event) {
     return failure(error_kind::rejected, "asciicast recording times must be nondecreasing");
   }
-  auto const code = code_for(kind);
+  auto code = code_for(kind);
+  if (_impl->max_bytes) {
+    switch (kind) {
+    case event_kind::title:
+    case event_kind::query:
+    case event_kind::matched:
+      code = {};
+      break;
+    case event_kind::output:
+      if (!_impl->filter) {
+        code = {};
+      }
+      break;
+    case event_kind::bell:
+    case event_kind::idle:
+    case event_kind::screen_changed:
+      data = {};
+      break;
+    case event_kind::resized:
+    case event_kind::exited:
+    case event_kind::input:
+      break;
+    }
+  }
   if (code.empty()) {
     _impl->provisional_path.clear();
     _impl->last_event = elapsed;
@@ -408,7 +625,7 @@ auto recorder::append(event_kind kind, std::string_view data, micros elapsed) ->
   _impl->provisional_path.clear();
   _impl->last_event = elapsed;
   if (kind == event_kind::output) {
-    return _impl->output(data, elapsed);
+    return _impl->record_output(data, elapsed);
   }
   auto written = _impl->event(code, clean_utf8(data), elapsed);
   if (written && kind == event_kind::exited) {

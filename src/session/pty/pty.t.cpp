@@ -350,3 +350,22 @@ TEST_CASE("destroying a process that left unread output behind does not wait on 
   }
   SUCCEED();
 }
+
+TEST_CASE("explicit child environment excludes the parent's marker and still forces TERM", "[pty][environment]") {
+  constexpr auto parent_only   = "IMPULSOR_TEST_PARENT_ONLY_ENV";
+  auto           options       = probe({"env", parent_only, "env", "IMPULSOR_TEST_EXPLICIT_ENV", "env", "TERM"});
+  options.inherit_environment_ = false;
+  options.env_                 = {{"IMPULSOR_TEST_EXPLICIT_ENV", "explicit"}, {"TERM", "ignored"}};
+  auto const old               = std::getenv(parent_only);
+  auto const before            = old ? std::optional{std::string{old}} : std::nullopt;
+  REQUIRE(::setenv(parent_only, "parent", 1) == 0);
+  auto       child    = pty::process::spawn(options);
+  auto const restored = before ? ::setenv(parent_only, before->c_str(), 1) : ::unsetenv(parent_only);
+  REQUIRE(restored == 0);
+  REQUIRE(child.has_value());
+  auto const seen = read_all(*child);
+  CHECK(seen.contains("IMPULSOR_TEST_PARENT_ONLY_ENV unset"));
+  CHECK(seen.contains("IMPULSOR_TEST_EXPLICIT_ENV=explicit"));
+  CHECK(seen.contains("TERM=xterm-256color"));
+  CHECK(finished(*child).code_ == 0);
+}

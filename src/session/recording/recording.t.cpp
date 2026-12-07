@@ -182,3 +182,101 @@ TEST_CASE("recording and replay bound terminal allocation and event size", "[rec
   REQUIRE(cast.has_value());
   CHECK_FALSE(cast->append(session::event_kind::output, payload, 125ms).has_value());
 }
+
+TEST_CASE("guarded recording redacts split and overlapping literals before writing", "[recording][policy]") {
+  using enum session::event_kind;
+  auto wire = std::ostringstream{};
+  auto cast = recording::recorder::create(
+      wire, {},
+      session::recording_policy{
+          .max_bytes_ = 8192, .keep_output_ = true, .redact_ = {"alpha-secret", "secret-tail", "private-literal"}});
+  REQUIRE(cast.has_value());
+  REQUIRE(cast->append(output, "before alpha-se", 10ms).has_value());
+  REQUIRE(cast->append(title, "a private title", 11ms).has_value());
+  REQUIRE(cast->append(output, "cret-ta", 20ms).has_value());
+  REQUIRE(cast->append(matched, "a private watch pattern", 21ms).has_value());
+  REQUIRE(cast->append(output, "il between private-li", 30ms).has_value());
+  REQUIRE(cast->append(query, "a private terminal response", 40ms).has_value());
+  REQUIRE(cast->append(exited, "0", 50ms).has_value());
+  REQUIRE(cast->finish(50ms).has_value());
+
+  auto const bytes = wire.str();
+  CHECK_FALSE(bytes.contains("alpha"));
+  CHECK_FALSE(bytes.contains("secret"));
+  CHECK_FALSE(bytes.contains("tail"));
+  CHECK_FALSE(bytes.contains("private"));
+  auto replay_input = std::istringstream{bytes};
+  auto state        = recording::replay(replay_input);
+  REQUIRE(state.has_value());
+  CHECK(state->text_ == "before [redacted] between [redacted]");
+}
+
+TEST_CASE("guarded recordings can omit terminal data while retaining safe metadata", "[recording][policy]") {
+  using enum session::event_kind;
+  auto wire = std::ostringstream{};
+  auto cast = recording::recorder::create(wire, {}, session::recording_policy{.max_bytes_ = 8192});
+  REQUIRE(cast.has_value());
+  REQUIRE(cast->append(output, "unclassified output", 10ms).has_value());
+  REQUIRE(cast->append(title, "unclassified title", 20ms).has_value());
+  REQUIRE(cast->append(bell, "unclassified metadata", 30ms).has_value());
+  REQUIRE(cast->append(resized, "90x24", 40ms).has_value());
+  REQUIRE(cast->append(exited, "3", 50ms).has_value());
+  REQUIRE(cast->finish(50ms).has_value());
+
+  auto const bytes = wire.str();
+  CHECK_FALSE(bytes.contains("unclassified"));
+  auto const records = json_lines(bytes);
+  REQUIRE(records.size() == 4);
+  auto marker = glz::generic{};
+  REQUIRE_FALSE(glz::read_json(marker, event_data(records[1], 0.030, "p")));
+  CHECK(field(marker, "kind").get_string() == "bell");
+  CHECK(field(marker, "data").get_string().empty());
+  CHECK(event_data(records[2], 0.010, "r") == "90x24");
+  CHECK(event_data(records[3], 0.010, "x") == "3");
+}
+
+TEST_CASE("the guarded cast stops before an encoded line would exceed the byte budget", "[recording][policy]") {
+  using enum session::event_kind;
+  auto policy = session::recording_policy{.max_bytes_ = 8192, .keep_output_ = true, .redact_ = {"secret"}};
+  auto run    = [&](std::ostream& wire) {
+    auto cast = recording::recorder::create(wire, {}, policy);
+    REQUIRE(cast.has_value());
+    REQUIRE(cast->append(output, "\"\\\x01\nsecret tail", 10ms).has_value());
+    auto exit     = cast->append(exited, "0", 20ms);
+    auto finished = cast->finish(20ms);
+    CHECK(finished.has_value() == exit.has_value());
+    CHECK(cast->status().has_value() == exit.has_value());
+    return exit;
+  };
+
+  auto full = std::ostringstream{};
+  REQUIRE(run(full).has_value());
+  auto const encoded = full.str();
+  REQUIRE(encoded.contains("\\u0001"));
+  REQUIRE(encoded.contains("[redacted]"));
+  policy.max_bytes_ = encoded.size();
+  auto exact        = std::ostringstream{};
+  REQUIRE(run(exact).has_value());
+  CHECK(exact.str() == encoded);
+
+  --policy.max_bytes_;
+  auto limited = std::ostringstream{};
+  auto missed  = run(limited);
+  REQUIRE_FALSE(missed.has_value());
+  CHECK(missed.error().code_ == "recording_limit");
+  auto const prefix = limited.str();
+  CHECK(prefix.size() <= policy.max_bytes_);
+  CHECK(prefix.ends_with('\n'));
+  CHECK(prefix == encoded.substr(0, encoded.rfind('\n', encoded.size() - 2) + 1));
+}
+
+TEST_CASE("invalid guarded policies cannot write a header", "[recording][policy]") {
+  auto wire = std::ostringstream{};
+  CHECK_FALSE(recording::recorder::create(wire, {}, session::recording_policy{.max_bytes_ = 1}).has_value());
+  CHECK_FALSE(
+      recording::recorder::create(wire, {}, session::recording_policy{.max_bytes_ = 8192, .keep_output_ = true}).has_value());
+  CHECK_FALSE(
+      recording::recorder::create(wire, {}, session::recording_policy{.max_bytes_ = 8192, .keep_output_ = true, .redact_ = {""}})
+          .has_value());
+  CHECK(wire.str().empty());
+}
