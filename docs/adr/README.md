@@ -27,3 +27,4 @@ and are cited as `engine ADR-NNNN`.
 | [0006](0006-engine-as-a-git-submodule.md) | centurion-engine as a git submodule until both repositories are public | Superseded by 0008 |
 | [0007](0007-impulsor-owns-its-terminal-layer.md) | impulsor owns its terminal layer: a pseudo-terminal with libghostty-vt | Accepted |
 | [0008](0008-library-and-single-session-cli.md) | impulsor is a library and a single-session CLI, without centurion-engine | Accepted |
+| [0009](0009-session-interface-and-local-backend.md) | Step 2: a session interface, a local backend on libghostty-vt, built on macOS first | Accepted |

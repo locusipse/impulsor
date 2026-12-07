@@ -800,7 +800,7 @@ lines of C++) becomes:
 
 | Today | Size | Uses the engine | In the target |
 |---|---|---|---|
-| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **In the library (`ENGINE_FREE`).** Gains the pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2); herdr is removed (step 5). |
+| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **In the library (`ENGINE_FREE`).** Stays as it is until step 5, which removes herdr. The pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2) go in a new `session` domain (`src/session/`) beside it, behind a session interface that also adapts `backend::terminal` ([ADR 0009](adr/0009-session-interface-and-local-backend.md)). |
 | `host/`: the Claude Code, Codex and machine readers ([3.4](#34-host-readers)) | 4.6k lines | no (the 2 files that used the engine's crypto use `impulsor.digest`) | **In the library (`ENGINE_FREE`).** |
 | `activities/`: launch, send, await_turn, capture, the campaign steps ([3.2](#32-activities)) | 6.8k lines | engine activities | **Recut:** the work is `impulsor.driver`, in the library; the engine activities wrap it and stay with the engine-backed CLI until step 5. |
 | `scenario/`, `store/`, `evidence/`, `viewer/`, `cmds/`, with the Lua library and scenarios ([3.1](#31-scenarios-lua), [3.6](#36-evidence), [3.10](#310-viewer), [3.11](#311-cli)) | about 6k lines | orchestration bound to the engine | **Moves to Centurion:** running scenarios and campaigns becomes Centurion workflows (step 4). `cmds/` is **recut** into the single-session CLI. The engine-bound rest goes with the engine (step 5). |
@@ -855,16 +855,19 @@ Each step keeps the tests green.
 
 ### 5.3 Open
 
-Not decided, and not built until it is:
+[ADR 0009](adr/0009-session-interface-and-local-backend.md) settles, for
+step 2, the first platform (macOS), the session interface, asciicast v3 as
+the recording format and how libghostty-vt is built (Zig 0.17.1). Not
+decided, and not built until it is:
 
 - whether a session may be sent input that answers an approval or
   permission prompt ([ADR 0002](adr/0002-safety-rules.md) says impulsor
-  never answers one);
-- which platforms the pseudo-terminal layer supports first;
+  never answers one, and holds);
+- which platforms follow macOS;
 - how centurion pins impulsor (a submodule like the engine, or a package);
-- the shape of the session interface, asciicast v3 as the recording
-  format, replay by snapshot, the list of events, a thin wrapper of
-  impulsor's own around libghostty-vt, and structured output as the main
-  channel for headless calls (proposed in the 2026-12-06 inbox item);
+- the list of events beyond the one proposed in the 2026-12-06 inbox item
+  (libghostty-vt's OSC 7501 program-status reports are a candidate), replay
+  by snapshot (the snapshot format is outside libghostty-vt's 1.0
+  interface), and structured output as the main channel for headless calls;
 - how a recorded terminal session fits Centurion's effect log and replay
   (centurion's proposed ADR-0060), and the grant for sending input.
