@@ -16,6 +16,10 @@ auto unsupported(std::string_view what) -> error {
 
 } // namespace
 
+auto host::take_stdout(std::string_view) -> result<stdout_capture> {
+  return std::unexpected(unsupported("separate standard output"));
+}
+
 auto host::recording_status(std::string_view) -> result<void> {
   return std::unexpected(unsupported("recording"));
 }
@@ -60,6 +64,9 @@ auto terminal_host::spawn(spawn_request const& request) -> spawn_result {
   }
   if (request.recording_path_) {
     return std::unexpected(spawn_error{.error_ = unsupported("recording"), .opened_ = std::nullopt});
+  }
+  if (request.stdout_limit_) {
+    return std::unexpected(spawn_error{.error_ = unsupported("separate standard output"), .opened_ = std::nullopt});
   }
   auto opened = _inner.create_tab(request.group_id_, request.label_, request.cwd_);
   if (!opened) {

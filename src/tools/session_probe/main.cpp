@@ -7,6 +7,8 @@
  * Steps (a step that takes a word consumes the next argument):
  *   say TEXT         print TEXT and a newline
  *   put TEXT         print TEXT without a newline
+ *   err TEXT         print TEXT and a newline to stderr
+ *   nul              print one NUL byte to stdout
  *   line             read one line from stdin (the terminal echoes it) and print `line:<text>`, or `eof` at the end
  *   bytes N          switch the terminal to raw mode, read N bytes and print them as `bytes:<hex>`
  *   size             print `size:<cols>x<rows>` from the terminal
@@ -16,6 +18,9 @@
  *   pid              print `pid:<pid> pgid:<pgid>`
  *   sleep MS         wait
  *   flood N          print N bytes of text, in lines
+ *   close-stdout     close stdout and keep running the remaining steps
+ *   keep-stdout MS   fork a child that keeps stdout open for MS milliseconds
+ *   gate-stdout FILE fork a child that closes stdout on FILE and writes FILE.closed to confirm
  *   catch            wait for SIGINT, SIGTERM or SIGHUP and print `signal:<name>`
  *   hold             wait forever with every signal at its default
  *   exit CODE        end with the code
@@ -35,10 +40,10 @@ import std;
 
 namespace {
 
-void out(std::string const& text) {
+void out(std::string const& text, int descriptor = STDOUT_FILENO) {
   std::size_t done = 0;
   while (done < text.size()) {
-    auto const count = ::write(STDOUT_FILENO, text.data() + done, text.size() - done);
+    auto const count = ::write(descriptor, text.data() + done, text.size() - done);
     if (count < 0) {
       if (errno == EINTR) {
         continue;
@@ -113,6 +118,10 @@ auto main(int argc, char** argv) -> int {
       out(next(at) + "\n");
     } else if (step == "put") {
       out(next(at));
+    } else if (step == "err") {
+      out(next(at) + "\n", STDERR_FILENO);
+    } else if (step == "nul") {
+      out(std::string(1, '\0'));
     } else if (step == "line") {
       std::string text;
       char        c   = 0;
@@ -166,6 +175,35 @@ auto main(int argc, char** argv) -> int {
       std::string const line(63, 'x');
       for (std::size_t sent = 0; sent < wanted; sent += line.size() + 1) {
         out(line + "\n");
+      }
+    } else if (step == "close-stdout") {
+      ::close(STDOUT_FILENO);
+    } else if (step == "keep-stdout" || step == "gate-stdout") {
+      auto const control = next(at);
+      if (std::signal(SIGHUP, SIG_IGN) == SIG_ERR) {
+        return 2;
+      }
+      auto const child = ::fork();
+      if (child < 0) {
+        return 2;
+      }
+      if (child == 0) {
+        ::close(STDIN_FILENO);
+        ::close(STDERR_FILENO);
+        if (step == "keep-stdout") {
+          std::this_thread::sleep_for(std::chrono::milliseconds{std::atoi(control.c_str())});
+        } else {
+          using namespace std::chrono_literals;
+          auto const until = std::chrono::steady_clock::now() + 4s;
+          while (::access(control.c_str(), F_OK) != 0 && std::chrono::steady_clock::now() < until) {
+            std::this_thread::sleep_for(5ms);
+          }
+          ::close(STDOUT_FILENO);
+          if (auto* confirmed = std::fopen((control + ".closed").c_str(), "wb")) {
+            std::fclose(confirmed);
+          }
+        }
+        ::_exit(0);
       }
     } else if (step == "catch") {
       out("signal:" + signal_name(wait_for({SIGINT, SIGTERM, SIGHUP}, "catching\n")) + "\n");

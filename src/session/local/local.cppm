@@ -108,6 +108,10 @@ public:
   /// @param session_id The session.
   /// @return Success, a recording failure, `unsupported` for an unrecorded session or `not_owned`.
   auto recording_status(std::string_view session_id) -> result<void> override;
+  /// Reports the state of separate stdout and transfers complete bytes once. Failure states contain no bytes.
+  /// @param session_id The session.
+  /// @return The capture, `not_owned`, `unsupported` when disabled, or `rejected` after a successful take.
+  auto take_stdout(std::string_view session_id) -> result<stdout_capture> override;
   /// Changes the size of the terminal and of the emulation, and emits `resized` with `COLSxROWS`.
   /// @param session_id The session.
   /// @param to The new size; both dimensions must be at least 1.

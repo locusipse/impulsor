@@ -27,6 +27,7 @@ using namespace std::chrono_literals;
 constexpr std::size_t max_log          = 20000; // events kept per session
 constexpr int         max_reads_a_turn = 64;    // chunks drained from one session before the others get their turn
 constexpr auto        io_wait          = 5ms;   // how long the I/O thread sleeps when nothing happened
+constexpr auto        stdout_exit_wait = 100ms; // a descendant can hold stdout open after the direct child exits
 constexpr auto        reply_wait       = 20ms;  // how long the terminal's reply may wait for room in the program's input
 constexpr auto        default_size     = size{.cols_ = 80, .rows_ = 24};
 
@@ -64,6 +65,13 @@ struct watching {
   bool        present{};
 };
 
+struct captured_stream {
+  std::size_t  limit;
+  std::string  bytes;
+  stdout_state state{stdout_state::running};
+  bool         taken{};
+};
+
 // One session. `proc_lock` guards the child's state (try_wait, signal); `write_lock` keeps two writers' bytes from
 // interleaving. The host mutex guards events, emulation and recording; pump_lock serializes the I/O thread and teardown
 // so each session has only one PTY reader and one finalizer.
@@ -91,15 +99,18 @@ struct session_state {
   std::optional<recording::recorder> recorder;
   steady::time_point                 recording_started;
   bool                               recording_finished{};
+  std::optional<captured_stream>     captured;
 
   // Under pump_lock.
-  bool        eof{};
-  std::string reply_buffer;
+  bool                              eof{};
+  bool                              stdout_closed{};
+  std::optional<steady::time_point> stdout_close_deadline;
+  std::string                       reply_buffer;
 
   session_state(pty::process running, vt::terminal emulation, size initial, std::optional<recording::recorder> recording,
-                steady::time_point started)
+                steady::time_point started, std::optional<captured_stream> capture)
       : proc(std::move(running)), term(std::move(emulation)), dimensions(initial), recorder(std::move(recording)),
-        recording_started(started) {
+        recording_started(started), captured(std::move(capture)) {
   }
   session_state(session_state const&)                    = delete;
   auto operator=(session_state const&) -> session_state& = delete;
@@ -214,7 +225,17 @@ struct local_host::impl {
 
   auto start(std::string_view group_id, std::filesystem::path const& cwd, std::vector<std::string> argv,
              std::vector<std::pair<std::string, std::string>> env, size dimensions,
-             std::optional<std::filesystem::path> const& recording_path = {}) -> result<std::shared_ptr<session_state>> {
+             std::optional<std::filesystem::path> const& recording_path = {}, std::optional<std::size_t> stdout_limit = {})
+      -> result<std::shared_ptr<session_state>> {
+    auto capture = std::optional<captured_stream>{};
+    if (stdout_limit) {
+      capture.emplace(captured_stream{.limit = *stdout_limit, .bytes = {}});
+      try {
+        capture->bytes.reserve(*stdout_limit);
+      } catch (std::exception const&) {
+        return std::unexpected(rejected("cannot allocate the bounded standard output capture"));
+      }
+    }
     if (recording_path && !recording::recorder::supports_size(dimensions)) {
       return std::unexpected(rejected("unsupported recording dimensions"));
     }
@@ -231,12 +252,16 @@ struct local_host::impl {
       recorder.emplace(std::move(*opened));
     }
     auto const recording_started = steady::now();
-    auto started = pty::process::spawn({.argv_ = std::move(argv), .cwd_ = cwd, .env_ = std::move(env), .size_ = dimensions});
+    auto       started           = pty::process::spawn({.argv_           = std::move(argv),
+                                                        .cwd_            = cwd,
+                                                        .env_            = std::move(env),
+                                                        .size_           = dimensions,
+                                                        .capture_stdout_ = capture.has_value()});
     if (!started) {
       return std::unexpected(started.error());
     }
     auto state = std::make_shared<session_state>(std::move(*started), std::move(*emulation), dimensions, std::move(recorder),
-                                                 recording_started);
+                                                 recording_started, std::move(capture));
     auto lock  = std::lock_guard{mutex};
     auto group = groups.find(group_id);
     if (group == groups.end()) {
@@ -318,13 +343,80 @@ struct local_host::impl {
     return any;
   }
 
+  void fail_stdout(session_state& s, stdout_state reason) {
+    s.proc.close_stdout();
+    s.stdout_closed   = true;
+    auto const lock   = std::lock_guard{mutex};
+    s.captured->state = reason;
+    s.captured->bytes.clear();
+  }
+
+  auto stdout_window_expired(session_state const& s) const -> bool {
+    return s.stdout_close_deadline && steady::now() >= *s.stdout_close_deadline;
+  }
+
+  // A separate quota each turn keeps either output stream from starving the other.
+  auto drain_stdout(session_state& s) -> bool {
+    if (!s.captured || s.stdout_closed) {
+      return false;
+    }
+    auto changed = false;
+    for (auto turn = 0; turn < max_reads_a_turn; ++turn) {
+      if (stdout_window_expired(s)) {
+        fail_stdout(s, stdout_state::incomplete);
+        return true;
+      }
+      auto piece = s.proc.read_stdout_some(0ms);
+      // A delayed read may observe EOF after the deadline, including on the last drain in end().
+      if (!piece || stdout_window_expired(s)) {
+        fail_stdout(s, stdout_state::incomplete);
+        return true;
+      }
+      if (piece->closed_) {
+        s.proc.close_stdout();
+        s.stdout_closed = true;
+        return true;
+      }
+      if (piece->data_.empty()) {
+        break;
+      }
+      auto exceeds_limit = false;
+      {
+        auto const lock    = std::lock_guard{mutex};
+        auto&      capture = *s.captured;
+        exceeds_limit      = piece->data_.size() > capture.limit - capture.bytes.size();
+        if (!exceeds_limit) {
+          capture.bytes.append(piece->data_);
+        }
+      }
+      if (exceeds_limit) {
+        // Stop the child rather than change its stdout semantics with an early SIGPIPE.
+        kill_groups(s, SIGKILL);
+        fail_stdout(s, stdout_state::limit_exceeded);
+        return true;
+      }
+      changed = true;
+    }
+    return changed;
+  }
+
   // The caller owns pump_lock. Read any last buffered output before publishing the exit or closing the recording.
   void end(session_state& s, std::optional<exit_status> status) {
     s.eof = false;
     drain(s);
+    drain_stdout(s);
+    s.proc.close_stdout();
     auto const lock = std::lock_guard{mutex};
-    s.ended         = true;
-    s.exit          = status;
+    if (s.captured && s.captured->state == stdout_state::running) {
+      if (s.stdout_closed && status && status->code_) {
+        s.captured->state = stdout_state::complete;
+      } else {
+        s.captured->bytes.clear();
+        s.captured->state = stdout_state::incomplete;
+      }
+    }
+    s.ended = true;
+    s.exit  = status;
     if (s.exit) {
       emit(s, event_kind::exited, describe_exit(*s.exit));
     } else {
@@ -342,11 +434,21 @@ struct local_host::impl {
       }
     }
     auto busy = drain(s);
+    busy      = drain_stdout(s) || busy;
     flush_replies(s);
     auto status = result<std::optional<exit_status>>{std::nullopt};
     {
       auto const lock = std::lock_guard{s.proc_lock};
       status          = s.proc.try_wait();
+    }
+    if (status && status->has_value() && s.captured && !s.stdout_closed) {
+      auto const now = steady::now();
+      if (!s.stdout_close_deadline) {
+        s.stdout_close_deadline = now + stdout_exit_wait;
+      }
+      if (now < *s.stdout_close_deadline) {
+        return busy;
+      }
     }
     if (!status || status->has_value()) {
       end(s, status ? **status : exit_status{});
@@ -465,7 +567,8 @@ struct local_host::impl {
         }
       }
       // macOS can hold the child's exit until its output is read.
-      if (!drain(s)) {
+      auto const terminal_activity = drain(s);
+      if (!drain_stdout(s) && !terminal_activity) {
         std::this_thread::sleep_for(io_wait);
       }
     }
@@ -568,10 +671,14 @@ auto local_host::spawn(spawn_request const& request) -> spawn_result {
         .error_  = rejected("a direct launch needs an absolute executable, arguments without NUL, and no shell command"),
         .opened_ = std::nullopt});
   }
+  if (request.stdout_limit_ && (request.argv_.empty() || *request.stdout_limit_ == 0)) {
+    return std::unexpected(spawn_error{.error_  = rejected("separate standard output needs direct argv and a positive limit"),
+                                       .opened_ = std::nullopt});
+  }
   auto argv =
       request.argv_.empty() ? std::vector{_impl->settings.shell_.string(), std::string{"-c"}, request.command_} : request.argv_;
   auto started = _impl->start(request.group_id_, request.cwd_, std::move(argv), request.env_,
-                              request.size_.value_or(default_size), request.recording_path_);
+                              request.size_.value_or(default_size), request.recording_path_, request.stdout_limit_);
   if (!started) {
     return std::unexpected(spawn_error{.error_ = started.error(), .opened_ = std::nullopt});
   }
@@ -639,6 +746,27 @@ auto local_host::recording_status(std::string_view session_id) -> result<void> {
     return std::unexpected(error{.kind_ = error_kind::unsupported, .code_ = {}, .message_ = "this session is not recorded"});
   }
   return rec->status();
+}
+
+auto local_host::take_stdout(std::string_view session_id) -> result<stdout_capture> {
+  auto found = _impl->find(session_id);
+  if (!found) {
+    return std::unexpected(found.error());
+  }
+  auto const lock    = std::lock_guard{_impl->mutex};
+  auto&      capture = (*found)->captured;
+  if (!capture) {
+    return std::unexpected(
+        error{.kind_ = error_kind::unsupported, .code_ = {}, .message_ = "this session has no separate standard output"});
+  }
+  if (capture->taken) {
+    return std::unexpected(rejected("separate standard output was already taken"));
+  }
+  if (capture->state == stdout_state::complete) {
+    capture->taken = true;
+    return stdout_capture{.state_ = stdout_state::complete, .bytes_ = std::move(capture->bytes)};
+  }
+  return stdout_capture{.state_ = capture->state, .bytes_ = {}};
 }
 
 auto local_host::resize(std::string_view session_id, size to) -> result<void> {
