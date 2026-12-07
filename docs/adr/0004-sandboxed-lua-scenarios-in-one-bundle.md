@@ -1,6 +1,7 @@
 # ADR 0004 — Scenarios are sandboxed Lua, composed with the library into one bundle
 
-**Status** · Accepted by the owner on 2026-12-07, recording decisions
+**Status** · Superseded by [ADR 0008](0008-library-and-single-session-cli.md) on 2026-12-07.
+Accepted by the owner on 2026-12-07, recording decisions
 made on or before 2026-11-29 (the date the handoff was written) in
 [docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decisions D5 and D14, with the bundle plan of its step C4 (gap
 G2, option a).

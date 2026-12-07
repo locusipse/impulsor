@@ -7,6 +7,30 @@ and the test that checks each one. How it is built is in
 product's PRD, in the private products repository
 ([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
 
+## Direction
+
+Status (2026-12-07): decided, not built. The owner decided on 2026-12-07
+what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
+[ADR 0008](adr/0008-library-and-single-session-cli.md)):
+
+- **A library for terminal programs.** It starts a program in a virtual
+  terminal (its own pseudo-terminal layer, with libghostty-vt for
+  emulation), watches it, sends it input, stops it, records and replays
+  the session, emits events, and reads the hosts and processes (the Claude
+  Code and Codex readers, the machine reader). herdr goes.
+- **A single-session CLI without the engine:** run a program in the
+  virtual terminal, record it, replay it, watch its events, inspect a
+  process.
+- **No centurion-engine.** impulsor runs no orchestration. Scenarios and
+  campaigns become Centurion workflows, and Centurion's headless agent
+  calls run through a Centurion capability that links the library.
+
+The refactor goes in five steps
+([architecture 5](architecture.md#5-target-the-terminal-library)). Until
+they land, everything below, R1 to R24 included, describes today's
+behaviour: scenarios on the engine, driving the interactive apps through
+herdr. Each step updates this spec in the change that lands it.
+
 ## What impulsor does
 
 impulsor runs scenarios against the real interactive apps of coding agents,

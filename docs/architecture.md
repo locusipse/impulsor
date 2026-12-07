@@ -10,7 +10,10 @@ impulsor is built on
 sandboxed Lua workflows, every interaction with an agent is a recorded
 activity, and the engine's event history is the evidence. The engine has been
 extracted from Centurion; the gaps this design relied on (G1 to G8) are
-recorded in `centurion-engine/docs/extraction-plan.md`.
+recorded in `centurion-engine/docs/extraction-plan.md`. Sections 1 to 4
+describe impulsor as it is built today; the target, a terminal library
+without the engine, and the steps to it are in
+[section 5](#5-target-the-terminal-library).
 
 Sources: the T-071 prototype driver (`herdr_driver.py`), the design
 discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
@@ -212,6 +215,12 @@ run's workspace is held in memory, so a restarted process can't drive the
 panes an earlier one opened.
 
 ### 3.3 Terminal backend (herdr)
+
+Today's backend. [ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md)
+supersedes the choice of herdr: impulsor's own pseudo-terminal layer with
+libghostty-vt replaces it, and herdr goes at refactor step 5
+([section 5](#5-target-the-terminal-library)). Until then this section
+describes what runs.
 
 A C++ library used by the handlers: create a workspace and tabs, run a
 command in a pane, submit a prompt, read the screen (`visible`, `recent`),
@@ -716,3 +725,84 @@ but impulsor doesn't drive it: it launches no headless run (see the
 - **Timing under load:** record the load, and keep windows realistic.
 - **Fixture privacy:** recorded rollouts contain real conversation content.
   Redact them before the repository goes public.
+
+## 5. Target: the terminal library
+
+Status (2026-12-07): decided, not built. The owner decided that impulsor
+becomes a library for terminal programs and a single-session CLI, owns its
+terminal layer and stops depending on centurion-engine
+([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
+[ADR 0008](adr/0008-library-and-single-session-cli.md)). The behaviour it
+will have is in the [spec](spec.md#direction). This section is the
+construction plan; the order of the steps and where each stands are kept in
+the product's PRD
+([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
+
+```mermaid
+flowchart LR
+    subgraph centurion["centurion"]
+        wf["workflows: scenarios, campaigns, headless agent calls"]
+        cap["session capability"]
+    end
+    subgraph impulsor["impulsor"]
+        cli["impulsor CLI, one session: run, record, replay, events, inspect"]
+        lib["impulsor library: session on a pseudo-terminal, recorder, events, host and process readers"]
+    end
+    wf --> cap
+    cap -->|"links"| lib
+    cli --> lib
+    lib --> vt["libghostty-vt: emulation"]
+    lib --> prog["terminal program: Claude Code, Codex, other CLI tools"]
+    lib --> files["host session files and process table"]
+```
+
+### 5.1 The split
+
+The five steps and the target are the owner's decision; how each part of
+today's code maps onto them below is this document's plan, open to change
+as the steps are built. What the code measured on 2026-12-07 (about 14,600
+lines of C++) becomes:
+
+| Today | Size | Uses the engine | In the target |
+|---|---|---|---|
+| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **Stays** in the library. Gains the pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2); herdr is removed (step 5). |
+| `host/`: the Claude Code, Codex and machine readers ([3.4](#34-host-readers)) | 4.6k lines | only the engine's crypto, in 2 files | **Stays** in the library. The 2 files stop using the engine's crypto before step 5. |
+| `activities/`: launch, send, await_turn, capture, the campaign steps ([3.2](#32-activities)) | 6.8k lines | engine activities | **Recut.** The work behind them (start, send, watch, capture) becomes library calls behind the library's interface (step 1); the engine activities that wrap them stay with the engine-backed CLI until step 5. |
+| `scenario/`, `store/`, `evidence/`, `viewer/`, `cmds/`, with the Lua library and scenarios ([3.1](#31-scenarios-lua), [3.6](#36-evidence), [3.10](#310-viewer), [3.11](#311-cli)) | about 6k lines | orchestration bound to the engine | **Moves to Centurion:** running scenarios and campaigns becomes Centurion workflows (step 4). `cmds/` is **recut** into the single-session CLI. The engine-bound rest goes with the engine (step 5). |
+
+### 5.2 Construction plan
+
+Each step keeps the tests green.
+
+1. **Extract the library behind a clear interface.** The library holds
+   `backend/`, `host/` and the work of `activities/`, and uses no engine
+   type in its interface. The CLI stays on the engine meanwhile, on top of
+   the library.
+2. **Add the libghostty-vt backend beside herdr.** impulsor's pseudo-terminal
+   layer starts and supervises the program, feeds its output to
+   libghostty-vt, records the session and emits events. The existing
+   scenarios run against both backends until they agree.
+3. **Build the session capability in centurion on the library.** It is
+   implemented in centurion and links the impulsor library; centurion
+   becomes a consumer of impulsor. That change is centurion's.
+4. **Move scenario running to Centurion workflows.** Scenarios and
+   campaigns run as Centurion workflows over the session capability.
+5. **Remove the engine from impulsor, then herdr.** The CLI becomes the
+   engine-free single-session CLI; the engine submodule, the engine
+   activities and the orchestration code go, then the herdr backend.
+
+### 5.3 Open
+
+Not decided, and not built until it is:
+
+- whether a session may be sent input that answers an approval or
+  permission prompt ([ADR 0002](adr/0002-safety-rules.md) says impulsor
+  never answers one);
+- which platforms the pseudo-terminal layer supports first;
+- how centurion pins impulsor (a submodule like the engine, or a package);
+- the shape of the session interface, asciicast v3 as the recording
+  format, replay by snapshot, the list of events, a thin wrapper of
+  impulsor's own around libghostty-vt, and structured output as the main
+  channel for headless calls (proposed in the 2026-12-06 inbox item);
+- how a recorded terminal session fits Centurion's effect log and replay
+  (centurion's proposed ADR-0060), and the grant for sending input.

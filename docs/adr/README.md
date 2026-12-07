@@ -19,9 +19,11 @@ and are cited as `engine ADR-NNNN`.
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-herdr-terminal-backend.md) | herdr is the terminal backend, behind an interface | Accepted |
+| [0001](0001-herdr-terminal-backend.md) | herdr is the terminal backend, behind an interface | Superseded by 0007 |
 | [0002](0002-safety-rules.md) | Safety: never answer an approval, leave chats running, touch only what the run created | Accepted |
-| [0003](0003-engine-history-is-the-evidence.md) | Build on centurion-engine; the event history is the evidence and the state | Accepted |
-| [0004](0004-sandboxed-lua-scenarios-in-one-bundle.md) | Scenarios are sandboxed Lua, composed with the library into one bundle | Accepted |
+| [0003](0003-engine-history-is-the-evidence.md) | Build on centurion-engine; the event history is the evidence and the state | Superseded by 0008 |
+| [0004](0004-sandboxed-lua-scenarios-in-one-bundle.md) | Scenarios are sandboxed Lua, composed with the library into one bundle | Superseded by 0008 |
 | [0005](0005-one-binary-released-as-archives.md) | One binary, released as archives, not a herdr plugin | Accepted |
-| [0006](0006-engine-as-a-git-submodule.md) | centurion-engine as a git submodule until both repositories are public | Accepted |
+| [0006](0006-engine-as-a-git-submodule.md) | centurion-engine as a git submodule until both repositories are public | Superseded by 0008 |
+| [0007](0007-impulsor-owns-its-terminal-layer.md) | impulsor owns its terminal layer: a pseudo-terminal with libghostty-vt | Accepted |
+| [0008](0008-library-and-single-session-cli.md) | impulsor is a library and a single-session CLI, without centurion-engine | Accepted |
