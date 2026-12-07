@@ -61,6 +61,7 @@ export struct spawn_request {
   std::optional<size>                              size_;             ///< The terminal's size; the host's default when absent.
   std::optional<std::filesystem::path>             recording_path_{}; ///< A new asciicast file, or empty for no recording.
   std::vector<std::string>                         argv_{}; ///< Local only. An absolute executable followed by its arguments.
+  std::optional<std::size_t> stdout_limit_{}; ///< Local direct argv only. A positive bound for private stdout capture.
 };
 
 /// A session a host started.
@@ -124,6 +125,20 @@ export struct event {
 export struct exit_status {
   std::optional<int> code_{};   ///< The exit code, when it exited.
   std::optional<int> signal_{}; ///< The signal that ended it, when one did.
+};
+
+/// The availability of a separate standard output capture.
+export enum class stdout_state : std::uint8_t {
+  running,        ///< The child or its standard output is still open.
+  complete,       ///< The child exited normally (possibly nonzero) and the pipe reached EOF within the bound.
+  limit_exceeded, ///< Standard output exceeded its byte limit. No prefix is returned.
+  incomplete,     ///< The stream failed or could not be finished. No prefix is returned.
+};
+
+/// The separately captured bytes, available once when the stream is complete.
+export struct stdout_capture {
+  stdout_state state_; ///< Whether all bytes are available.
+  std::string  bytes_; ///< The exact bytes for `complete`, otherwise empty.
 };
 
 /// What to send a program to stop it.
@@ -190,6 +205,11 @@ public:
   /// @param session_id The session.
   /// @return Success, the recording failure, or `unsupported` when there is no recording.
   virtual auto recording_status(std::string_view session_id) -> result<void>;
+
+  /// Reports the status of separate standard output and transfers the exact bytes on the first complete result.
+  /// @param session_id The session.
+  /// @return The capture state, `unsupported` when capture was not enabled, or `rejected` if already taken.
+  virtual auto take_stdout(std::string_view session_id) -> result<stdout_capture>;
 
   /// Changes a session's size.
   /// @param session_id The session.

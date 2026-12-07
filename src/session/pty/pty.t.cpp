@@ -78,6 +78,36 @@ TEST_CASE("a program's output arrives through the terminal and its exit code is 
   CHECK_FALSE(status.signal_.has_value());
 }
 
+TEST_CASE("the PTY separates stdout only when capture is requested", "[pty][stdout]") {
+  auto options = probe({"put", "first", "nul", "say", "second", "err", "diagnostic", "exit", "7"});
+
+  SECTION("the default merges stdout and stderr in the PTY") {
+    auto running  = start(options);
+    auto expected = std::string{"first\0second\r\ndiagnostic\r\n", 26};
+    CHECK(read_all(running) == expected);
+    CHECK(finished(running).code_ == 7);
+  }
+
+  SECTION("capture preserves stdout bytes while stderr stays on the terminal") {
+    options.capture_stdout_ = true;
+    auto running            = start(options);
+    CHECK(read_all(running) == "diagnostic\r\n");
+    CHECK(finished(running).code_ == 7);
+
+    auto       captured = std::string{};
+    auto       closed   = false;
+    auto const end      = std::chrono::steady_clock::now() + deadline;
+    while (!closed && std::chrono::steady_clock::now() < end) {
+      auto const part = running.read_stdout_some(50ms);
+      REQUIRE(part.has_value());
+      captured += part->data_;
+      closed = part->closed_;
+    }
+    CHECK(closed);
+    CHECK(captured == std::string{"first\0second\n", 13});
+  }
+}
+
 TEST_CASE("a program that does nothing ends with code 0", "[pty]") {
   auto running = start({.argv_ = {"/usr/bin/true"}, .cwd_ = {}, .env_ = {}, .size_ = {}});
   read_all(running);

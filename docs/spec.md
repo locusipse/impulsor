@@ -42,6 +42,13 @@ terminal output, resize and exit information, and session events. Input is
 omitted. Replay applies the recorded output and resizes to a fresh terminal
 emulator and returns its screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
 
+A direct local session can opt into a bounded stdout capture. The capture
+preserves stdout bytes in memory while stderr and terminal input use the
+pseudo-terminal. Screens, terminal events and recordings omit the captured
+stdout. A caller can take the bytes once after the child exits and closes
+stdout. A limit breach or incomplete pipe produces a failure state without
+returning partial output as a result.
+
 ## What impulsor does
 
 impulsor runs scenarios against the real interactive apps of coding agents,

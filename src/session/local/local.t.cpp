@@ -105,6 +105,17 @@ auto exit_of(session::host& host, std::string const& id) -> session::exit_status
   return *host.exit_status_of(id).value();
 }
 
+auto take_finished_stdout(session::host& host, std::string const& id) -> session::stdout_capture {
+  auto capture = session::stdout_capture{};
+  REQUIRE(wait_until([&] {
+    auto current = host.take_stdout(id);
+    REQUIRE(current.has_value());
+    capture = std::move(*current);
+    return capture.state_ != session::stdout_state::running;
+  }));
+  return capture;
+}
+
 auto alive(int pid) -> bool {
   return ::kill(pid, 0) == 0;
 }
@@ -241,6 +252,206 @@ TEST_CASE("an invalid direct launch opens no session", "[local]") {
     request.argv_.back() = std::string{"before\0after", 12};
   }
 
+  auto const started = bench.host.spawn(request);
+  REQUIRE_FALSE(started.has_value());
+  CHECK(started.error().error_.kind_ == session::error_kind::rejected);
+  CHECK_FALSE(started.error().opened_.has_value());
+}
+
+TEST_CASE("a direct launch captures bounded stdout without sending it to the screen or cast", "[local][stdout]") {
+  constexpr auto flood_bytes = 1024U * 1024U;
+  auto           expected    = std::string{"first\0line:release\n", 19};
+  auto const     line        = std::string(63, 'x') + '\n';
+  expected.reserve(expected.size() + flood_bytes + 7);
+  for (auto sent = 0U; sent < flood_bytes; sent += static_cast<unsigned>(line.size())) {
+    expected += line;
+  }
+  expected += "second\n";
+
+  auto const cast  = cast_directory{};
+  auto       bench = ::bench{};
+  auto const started =
+      bench.host.spawn({.group_id_       = bench.group.group_id_,
+                        .label_          = "direct",
+                        .cwd_            = {},
+                        .command_        = {},
+                        .env_            = {},
+                        .size_           = std::nullopt,
+                        .recording_path_ = cast.path(),
+                        .argv_           = {IMPULSOR_SESSION_PROBE, "put", "first", "nul", "err", "ready", "line", "flood",
+                                            std::to_string(flood_bytes), "say", "second", "err", "diagnostic", "exit", "7"},
+                        .stdout_limit_   = expected.size()});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "ready"));
+  auto const pending = bench.host.take_stdout(id);
+  REQUIRE(pending.has_value());
+  CHECK(pending->state_ == session::stdout_state::running);
+  CHECK(pending->bytes_.empty());
+  REQUIRE(bench.host.send_text(id, "release\n").has_value());
+
+  auto const captured = take_finished_stdout(bench.host, id);
+  CHECK(captured.state_ == session::stdout_state::complete);
+  CHECK(captured.bytes_.size() == expected.size());
+  CHECK(std::ranges::equal(captured.bytes_, expected));
+  CHECK(exit_of(bench.host, id).code_ == 7);
+  CHECK_FALSE(bench.host.take_stdout(id).has_value());
+
+  auto const screen = screen_of(bench.host, id);
+  CHECK(screen.contains("diagnostic"));
+  CHECK_FALSE(screen.contains("first"));
+  CHECK_FALSE(screen.contains("line:release"));
+  CHECK_FALSE(screen.contains("second"));
+  REQUIRE(bench.host.close(id).has_value());
+  auto const replayed = recording::replay(cast.path());
+  REQUIRE(replayed.has_value());
+  CHECK(replayed->text_ == screen);
+}
+
+TEST_CASE("stdout capture distinguishes complete, oversized, and unfinished streams", "[local][stdout]") {
+  auto bench    = ::bench{};
+  auto request  = session::spawn_request{.group_id_     = bench.group.group_id_,
+                                         .label_        = "direct",
+                                         .cwd_          = {},
+                                         .command_      = {},
+                                         .env_          = {},
+                                         .size_         = std::nullopt,
+                                         .argv_         = {IMPULSOR_SESSION_PROBE, "exit", "0"},
+                                         .stdout_limit_ = 64};
+  auto expected = session::stdout_state::complete;
+  SECTION("an empty stream that closed is complete") {
+  }
+  SECTION("one byte beyond the cap makes the entire result unavailable") {
+    request.argv_ = {IMPULSOR_SESSION_PROBE, "flood", "64", "put", "x"};
+    expected      = session::stdout_state::limit_exceeded;
+  }
+  SECTION("the leader's successful exit is not enough while a descendant holds stdout") {
+    request.argv_ = {IMPULSOR_SESSION_PROBE, "say", "partial", "keep-stdout", "3000", "exit", "0"};
+    expected      = session::stdout_state::incomplete;
+  }
+  auto const started = bench.host.spawn(request);
+  REQUIRE(started.has_value());
+  auto const captured = take_finished_stdout(bench.host, started->session_id_);
+  CHECK(captured.state_ == expected);
+  CHECK(captured.bytes_.empty());
+}
+
+TEST_CASE("closing stdout does not complete capture while its program still runs", "[local][stdout]") {
+  auto       bench = ::bench{};
+  auto const started =
+      bench.host.spawn({.group_id_     = bench.group.group_id_,
+                        .label_        = "direct",
+                        .cwd_          = {},
+                        .command_      = {},
+                        .env_          = {},
+                        .size_         = std::nullopt,
+                        .argv_         = {IMPULSOR_SESSION_PROBE, "put", "prefix", "close-stdout", "err", "waiting", "hold"},
+                        .stdout_limit_ = 64});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "waiting"));
+  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
+  auto const capture = bench.host.take_stdout(id);
+  REQUIRE(capture.has_value());
+  CHECK(capture->state_ == session::stdout_state::running);
+  CHECK(capture->bytes_.empty());
+  REQUIRE(bench.host.close(id).has_value());
+}
+
+TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[local][stdout]") {
+  auto const directory    = cast_directory{};
+  auto const gate         = directory.path().parent_path() / "release-stdout";
+  auto       confirmation = gate;
+  confirmation += ".closed";
+  auto       entered     = std::atomic<bool>{};
+  auto       resume      = std::atomic<bool>{};
+  auto       was_pending = std::atomic<bool>{};
+  auto       bench       = ::bench{};
+  auto const ticker      = bench.start_probe({"say", "ticker", "hold"});
+  REQUIRE(screen_shows(bench.host, ticker, "ticker"));
+  auto const started = bench.host.spawn(
+      {.group_id_ = bench.group.group_id_,
+       .label_    = "direct",
+       .cwd_      = {},
+       .command_  = {},
+       .env_      = {},
+       .size_     = std::nullopt,
+       .argv_     = {IMPULSOR_SESSION_PROBE, "put", "prefix", "gate-stdout", gate.string(), "err", "armed", "line", "exit", "0"},
+       .stdout_limit_ = 64});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "armed"));
+  auto const processes = bench.host.list_processes(id);
+  REQUIRE(processes.has_value());
+  REQUIRE(processes->shell_pid_.has_value());
+  auto const leader = static_cast<int>(*processes->shell_pid_);
+  REQUIRE(alive(leader));
+
+  // A match callback runs immediately after the pump. Requeue until the pump reaps the leader, then stall that thread.
+  auto const subscribed = bench.host.subscribe(ticker, [&, ticker, id, leader](session::event const& event) {
+    if (event.kind_ != session::event_kind::matched || entered || resume) {
+      return;
+    }
+    if (alive(leader)) {
+      std::this_thread::sleep_for(1ms);
+      if (!resume) {
+        static_cast<void>(bench.host.watch(ticker, "ticker"));
+      }
+      return;
+    }
+    auto const capture = bench.host.take_stdout(id);
+    was_pending        = capture && capture->state_ == session::stdout_state::running;
+    entered            = true;
+    static_cast<void>(wait_until([&] { return resume.load(); }));
+  });
+  REQUIRE(subscribed.has_value());
+  // Release the callback before host destruction even if an assertion fails.
+  auto const release_callback = [&resume](void const*) { resume = true; };
+  auto const guard            = std::unique_ptr<void const, decltype(release_callback)>{&resume, release_callback};
+  REQUIRE(bench.host.send_text(id, "finish\n").has_value());
+  REQUIRE(bench.host.watch(ticker, "ticker").has_value());
+  REQUIRE(wait_until([&] { return entered.load(); }));
+  REQUIRE(was_pending);
+
+  // The writer may close only after the known 100 ms post-exit window, while the pump still cannot run.
+  std::this_thread::sleep_for(150ms);
+  REQUIRE(std::ofstream{gate}.good());
+  REQUIRE(wait_until([&] { return std::filesystem::exists(confirmation); }));
+  resume             = true;
+  auto const capture = take_finished_stdout(bench.host, id);
+  CHECK(capture.state_ == session::stdout_state::incomplete);
+  CHECK(capture.bytes_.empty());
+  CHECK(exit_of(bench.host, id).code_ == 0);
+  REQUIRE(bench.host.unsubscribe(*subscribed).has_value());
+}
+
+TEST_CASE("default terminal output is not available as a separate stdout capture", "[local][stdout]") {
+  auto       bench = ::bench{};
+  auto const id    = bench.start_probe({"say", "ordinary", "err", "diagnostic"});
+  CHECK(exit_of(bench.host, id).code_ == 0);
+  CHECK(screen_of(bench.host, id) == "ordinary\ndiagnostic");
+  auto const capture = bench.host.take_stdout(id);
+  REQUIRE_FALSE(capture.has_value());
+  CHECK(capture.error().kind_ == session::error_kind::unsupported);
+}
+
+TEST_CASE("stdout capture requires a positive limit and a direct launch", "[local][stdout]") {
+  auto bench   = ::bench{};
+  auto request = session::spawn_request{.group_id_     = bench.group.group_id_,
+                                        .label_        = "direct",
+                                        .cwd_          = {},
+                                        .command_      = {},
+                                        .env_          = {},
+                                        .size_         = std::nullopt,
+                                        .argv_         = {IMPULSOR_SESSION_PROBE, "exit", "0"},
+                                        .stdout_limit_ = 64};
+  SECTION("a zero limit") {
+    request.stdout_limit_ = 0;
+  }
+  SECTION("a shell command") {
+    request.argv_.clear();
+    request.command_ = "true";
+  }
   auto const started = bench.host.spawn(request);
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == session::error_kind::rejected);

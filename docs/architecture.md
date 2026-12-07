@@ -888,6 +888,16 @@ Each step keeps the tests green.
    to the executable without shell interpretation. The herdr adapter only
    supports the command-line form.
 
+   An opt-in direct launch redirects stdout to a separate pipe. The I/O
+   thread drains it alongside the PTY and buffers it up to the requested
+   limit. Stdout bypasses emulation, terminal events and the recorder.
+   The caller takes the capture only after the child is reaped and the pipe
+   reaches EOF. Overflow or a writer that outlives the drain deadline makes
+   the capture unavailable. After reaping the leader, the host closes its
+   pipe reader when the deadline expires. A descendant can still be running
+   at that point. Terminal output through the PTY is unchanged for sessions
+   without this option.
+
    A local caller opts in to recording by passing a path when it spawns a
    session. The [asciicast v3](https://docs.asciinema.org/manual/asciicast/v3/)
    stream carries timed terminal output, resizes, exit status and Impulsor

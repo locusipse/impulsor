@@ -26,8 +26,9 @@ export struct spawn_options {
   std::vector<std::string> argv_; ///< The program and its arguments; the first is looked up in `PATH` when it has no `/`.
   std::filesystem::path    cwd_;  ///< The working directory; the parent's when empty.
   std::vector<std::pair<std::string, std::string>>
-       env_;  ///< Variables merged over the parent's environment, last one wins; `TERM` is always forced.
-  size size_; ///< The terminal's size when it starts.
+       env_;              ///< Variables merged over the parent's environment, last one wins; `TERM` is always forced.
+  size size_;             ///< The terminal's size when it starts.
+  bool capture_stdout_{}; ///< Route fd 1 into a private pipe. Input and fd 2 still use the terminal.
 };
 
 /// What a read found.
@@ -65,6 +66,14 @@ public:
   /// @param timeout How long to wait when nothing is there; zero polls.
   /// @return What was read: bytes, a timeout (empty and open) or the close of the terminal; or an error.
   auto read_some(std::chrono::milliseconds timeout) -> result<chunk>;
+
+  /// Reads the separate standard output stream, if requested at spawn. The caller drains it alongside the terminal.
+  /// @param timeout How long to wait when nothing is there; zero polls.
+  /// @return Bytes, an empty open result on timeout, EOF, or an error.
+  auto read_stdout_some(std::chrono::milliseconds timeout) -> result<chunk>;
+
+  /// Closes the separate output reader, if there is one. The child can no longer write to it.
+  void close_stdout() noexcept;
 
   /// Writes bytes to the program's input, as if typed. It waits for room for up to a deadline, because a program that
   /// does not read lets the terminal's buffer fill.

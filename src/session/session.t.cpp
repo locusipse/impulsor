@@ -180,6 +180,22 @@ TEST_CASE("resize, kill and the exit status are unsupported, and call nothing", 
   CHECK(t.since(at).empty());
 }
 
+TEST_CASE("the terminal adapter cannot capture stdout and touches no pane", "[session][terminal_host][stdout]") {
+  auto       t          = bench{};
+  auto const at         = t.mark();
+  auto       attempt    = request(t.group.group_id_);
+  attempt.stdout_limit_ = 64;
+  auto const started    = t.host.spawn(attempt);
+  REQUIRE_FALSE(started.has_value());
+  CHECK(started.error().error_.kind_ == session::error_kind::unsupported);
+  CHECK_FALSE(started.error().opened_.has_value());
+
+  auto const capture = t.host.take_stdout(t.group.session_id_);
+  REQUIRE_FALSE(capture.has_value());
+  CHECK(capture.error().kind_ == session::error_kind::unsupported);
+  CHECK(t.since(at).empty());
+}
+
 TEST_CASE("a snapshot is the visible screen, and events and subscriptions are inert", "[session][terminal_host]") {
   auto       t   = bench{};
   auto const sid = t.group.session_id_;
