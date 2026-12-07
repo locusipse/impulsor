@@ -157,7 +157,8 @@ Command keys are the scenario's step IDs.
 takes JSON input and returns an `operation` whose `advance` does one short
 round of backend and host reads and finishes with a `driver::result` (a
 `succeeded` or `failed` status, the result or error JSON, the error class and
-message). The module imports `impulsor.backend`, the host readers and
+message). The module reaches the terminal through `impulsor.session`'s `host`
+(see [3.3](#33-terminal-backend-herdr)), and imports the host readers and
 `impulsor.digest`, and names no engine type; the build enforces that
 ([5.2](#52-construction-plan)). `impulsor.activities` (`src/activities/`) is
 the engine side: the registration, the frozen contracts (`contract.cpp`), the
@@ -187,6 +188,16 @@ The effect-class names above are descriptive. The engine classes
 (`store::activity_effect`, set in `src/activities/contract.cpp`): `launch`
 and `fixture` are `at_most_once`, `send` is `reconcilable`, `host_config`
 and `release` are `idempotent`, and the rest are `pure`.
+
+**Launch order.** A launch opens the run's workspace if it has none, builds
+the launch command, and then spawns the chat in a new tab. For a Claude Code
+chat the command carries the chat's own hook settings, so it is built, and
+its settings file written, before the tab exists: a Claude launch whose command
+can't be built (no hook command, unwritable folder, invalid `host.settings`)
+ends `driver_error` without opening a tab. Before step 2 the tab was opened
+first and left behind. A spawn that fails after the tab opened still records
+the workspace, tab and pane IDs in the result, so the tab can be found and
+closed.
 
 **Safety invariant.** While a run is waiting, it is always waiting on a
 impulsor activity, and every such activity watches its chat (and, for
@@ -254,6 +265,19 @@ gets its own **herdr workspace**. Pin and check a minimum herdr version (its
 protocol changed from 0.7.x to 0.9.x within months). tmux and agent-tty are
 later alternatives behind the same interface
 ([ADR 0001](adr/0001-herdr-terminal-backend.md)).
+
+The driver doesn't call this interface directly. It works through the session
+interface, `impulsor.session` (`src/session/`, [ADR 0009](adr/0009-session-interface-and-local-backend.md)):
+a `host` with groups (herdr's workspaces), sessions (its panes), `spawn`,
+input, reads, `status`, `list_processes`, and for a host that can, `resize`,
+snapshots, events, `kill` and the exit status. `terminal_host` adapts any
+`backend::terminal` behind it, forwarding one call to one call (`spawn` is
+`create_tab` then `run`); what herdr can't do (`resize`, `kill`, the exit
+status, a spawn with extra variables or a size) answers `unsupported`, and a
+failed `run` after the tab opened returns the IDs it opened in the error.
+The CLI wraps the ownership guard in a `terminal_host`; the guard's adopt
+hooks stay on the guard. The value types of the backend are re-exported by
+the session module until step 5 moves them.
 
 Built as `impulsor.backend` (the `terminal` interface, the `owned` guard that
 refuses any workspace, tab or pane the run didn't create, and a scripted
@@ -343,6 +367,13 @@ own file records their lifecycle as `item_completed` items of type
   ready. Binding completes at the first send, when the file appears. Claim
   only threads bound to this run or reachable through `parent_thread_id`
   at any depth (R2).
+- **Tabbed `/status`**: when Codex shows the status modal seen in 0.174.0,
+  the driver checks the visible tab before each navigation key. It reads
+  server, directory and permissions from Configuration and the thread ID
+  from Session. It confirms the default composer and its shortcut footer
+  after Escape before binding the thread. The precheck keeps only selected
+  status rows and omits raw captures after submitting `/status`.
+  [Codex status modal tests](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/tui/src/chatwidget/tests/status_command_tests.rs)
 - **Wait for the record a decision needs** (R20): every predicate names the
   record it reads, waits for it with a bound, and treats "not there yet" as
   unknown. For the opening context, that is the first `response_item`
@@ -680,8 +711,9 @@ and Linux (`amd64`/`arm64`) with `checksums.txt`.
   in CMakeLists.txt, and a given tag must be `v<version>`. The archive
   holds `bin/impulsor`, the licence, the README and the generic session
   scenarios (`scenarios/session/`: launch, send and capture, for a tool
-  that supervises sessions). The script runs the archived binary before it
-  writes the archive.
+  that supervises sessions). Builds with the local backend also carry the
+  libghostty-vt notices in `licenses/libghostty-vt/`. The script runs the
+  staged binary before it writes the archive.
 - **The C++ runtime.** On Linux the `dist` preset links libc++, libc++abi
   and libunwind statically. On macOS that crashes: CoreFoundation loads
   the system's libc++, and two copies free each other's objects. So the
@@ -763,7 +795,7 @@ but impulsor doesn't drive it: it launches no headless run (see the
 
 ## 5. Target: the terminal library
 
-Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided that impulsor
+Status (2026-12-07): step 1 is built and step 2 is in progress. The owner decided that impulsor
 becomes a library for terminal programs and a single-session CLI, owns its
 terminal layer and stops depending on centurion-engine
 ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
@@ -800,7 +832,7 @@ lines of C++) becomes:
 
 | Today | Size | Uses the engine | In the target |
 |---|---|---|---|
-| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **In the library (`ENGINE_FREE`).** Gains the pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2); herdr is removed (step 5). |
+| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **In the library (`ENGINE_FREE`).** Stays as it is until step 5, which removes herdr. The pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2) go in a new `session` domain (`src/session/`) beside it, behind a session interface that also adapts `backend::terminal` ([ADR 0009](adr/0009-session-interface-and-local-backend.md)). |
 | `host/`: the Claude Code, Codex and machine readers ([3.4](#34-host-readers)) | 4.6k lines | no (the 2 files that used the engine's crypto use `impulsor.digest`) | **In the library (`ENGINE_FREE`).** |
 | `activities/`: launch, send, await_turn, capture, the campaign steps ([3.2](#32-activities)) | 6.8k lines | engine activities | **Recut:** the work is `impulsor.driver`, in the library; the engine activities wrap it and stay with the engine-backed CLI until step 5. |
 | `scenario/`, `store/`, `evidence/`, `viewer/`, `cmds/`, with the Lua library and scenarios ([3.1](#31-scenarios-lua), [3.6](#36-evidence), [3.10](#310-viewer), [3.11](#311-cli)) | about 6k lines | orchestration bound to the engine | **Moves to Centurion:** running scenarios and campaigns becomes Centurion workflows (step 4). `cmds/` is **recut** into the single-session CLI. The engine-bound rest goes with the engine (step 5). |
@@ -821,6 +853,11 @@ Each step keeps the tests green.
    | `impulsor.digest` | `src/libs/digest/` | A local SHA-256 ([3.4](#34-host-readers)). |
    | `impulsor.backend` | `src/backend/` | The `terminal` interface, the `owned` guard and the fake ([3.3](#33-terminal-backend-herdr)). |
    | `impulsor.backend.herdr` | `src/backend/herdr/` | The herdr backend. |
+   | `impulsor.session` | `src/session/` | The session interface, `host`, and `terminal_host`, which adapts a `backend::terminal` behind it ([3.3](#33-terminal-backend-herdr)). Step 2. |
+   | `impulsor.session.vt` | `src/session/vt/` | The libghostty-vt wrapper: a byte stream in, a screen and a cursor out. Step 2, macOS first (`IMPULSOR_VT`). |
+   | `impulsor.session.pty` | `src/session/pty/` | The pseudo-terminal layer: a program on a pty, started in its own session, fed, resized, signalled and reaped with its exit status. Step 2, macOS first (`IMPULSOR_VT`). Its tests start `impulsor_session_probe` (`src/tools/session_probe/`), a scripted program that is not installed. |
+   | `impulsor.session.local` | `src/session/local/` | The local host: `session::host` over the pty and vt layers. One I/O thread drains every session into its emulation, writes back the terminal's replies, keeps the event log and calls the sinks; a session is `shell -c command` (a group's first one is a plain shell); status is derived from the foreground process and the quiet window and is never `blocked`. Step 2, macOS first (`IMPULSOR_VT`). Its tests start the probe. |
+   | `impulsor.session.recording` | `src/session/recording/` | Asciicast v3 writer and replay through libghostty-vt. Step 2, macOS first (`IMPULSOR_VT`). |
    | `impulsor.host.codex`, `.claude`, `.machine` | `src/host/` | The host and machine readers ([3.4](#34-host-readers)). |
    | `impulsor.driver` | `src/driver/` | The eight operations behind `driver::start` ([3.2](#32-activities)). |
    | `impulsor.activities` | `src/activities/` | On top, and engine-bound: the registration, contracts, adapter and the activities that touch only the engine's records. Not in the library. |
@@ -844,6 +881,15 @@ Each step keeps the tests green.
    layer starts and supervises the program, feeds its output to
    libghostty-vt, records the session and emits events. The existing
    scenarios run against both backends until they agree.
+
+   A local caller opts in to recording by passing a path when it spawns a
+   session. The [asciicast v3](https://docs.asciinema.org/manual/asciicast/v3/)
+   stream carries timed terminal output, resizes, exit status and Impulsor
+   events. The custom `p` event carries Impulsor's event kind and data as JSON
+   inside the asciicast string payload. Output preserves valid UTF-8 across
+   pseudo-terminal reads and replaces malformed byte sequences. Replay reads
+   output and resizes into a fresh emulator and returns its screen at the end
+   or at a requested elapsed time.
 3. **Build the session capability in centurion on the library.** It is
    implemented in centurion and links the impulsor library; centurion
    becomes a consumer of impulsor. That change is centurion's.
@@ -855,16 +901,19 @@ Each step keeps the tests green.
 
 ### 5.3 Open
 
-Not decided, and not built until it is:
+[ADR 0009](adr/0009-session-interface-and-local-backend.md) settles, for
+step 2, the first platform (macOS), the session interface, asciicast v3 as
+the recording format and how libghostty-vt is built (Zig 0.17.1). Not
+decided, and not built until it is:
 
 - whether a session may be sent input that answers an approval or
   permission prompt ([ADR 0002](adr/0002-safety-rules.md) says impulsor
-  never answers one);
-- which platforms the pseudo-terminal layer supports first;
+  never answers one, and holds);
+- which platforms follow macOS;
 - how centurion pins impulsor (a submodule like the engine, or a package);
-- the shape of the session interface, asciicast v3 as the recording
-  format, replay by snapshot, the list of events, a thin wrapper of
-  impulsor's own around libghostty-vt, and structured output as the main
-  channel for headless calls (proposed in the 2026-12-06 inbox item);
+- the list of events beyond the one proposed in the 2026-12-06 inbox item
+  (libghostty-vt's OSC 7501 program-status reports are a candidate), replay
+  by snapshot (the snapshot format is outside libghostty-vt's 1.0
+  interface), and structured output as the main channel for headless calls;
 - how a recorded terminal session fits Centurion's effect log and replay
   (centurion's proposed ADR-0060), and the grant for sending input.

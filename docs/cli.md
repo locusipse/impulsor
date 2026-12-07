@@ -37,7 +37,7 @@ commands added:
   capability raises the minor version (0.2.0 added these five), and a name
   is never reused for another meaning.
 - **`impulsor run <scenario.lua> [--config F] [--set NAME=VALUE,...]
-  [--name N] [--attempts 1000] [--deadline-minutes 360]`** runs a
+  [--name N] [--backend herdr|local] [--attempts 1000] [--deadline-minutes 360]`** runs a
   scenario. It reads `config.json` beside the scenario unless `--config`
   names another, and fills `${NAME}` from `--set`, then the environment.
   It locks the fixture for the campaign (R13): a fixture held by another
@@ -47,10 +47,23 @@ commands added:
   and exits with its outcome's code. It doesn't follow the run live yet,
   and it doesn't install a bundle: the run's frozen source is the composed
   script.
-- **`impulsor doctor`** checks:
+  With `--backend local`, a build with libghostty-vt runs the scenario
+  through its own pseudo-terminal. Pass `--database NEW_PATH` before `run`
+  to give the isolated run a new database file distinct from the configured
+  default database, which holds the fixture lock. For a fixture shared with a
+  herdr campaign, set the local run's `IMPULSOR_DATABASE` to the database that
+  campaign uses.
+  Local sessions close before the fixture unlocks when the command ends. The
+  run cannot reuse sessions, resume an earlier run, or perform campaign setup
+  or teardown.
+  If a crash leaves the fixture locked, a subsequent attempt reports the
+  lock owner and registry path. After confirming the previous process is
+  gone, use `impulsor --database REGISTRY release OWNER` to clear the lock.
+  [ADR 0009](adr/0009-session-interface-and-local-backend.md)
+- **`impulsor doctor [--backend herdr|local]`** checks:
   - that the engine's database opens and serves `lua-5.5-v5`;
   - impulsor's tables and the chats still registered;
-  - herdr's version and protocol;
+  - the terminal backend's version and protocol, using herdr by default;
   - that Codex's sessions folder exists;
   - the processes still working in each fixture a run of this database
     used, plus any folders named with `--fixture DIR,DIR`. A registered
@@ -66,6 +79,7 @@ commands added:
   run that doesn't complete, with its exit code. `--teardown` runs the
   teardown alone
   ([architecture 3.13](architecture.md#313-campaign-setup-and-teardown)).
+  Campaigns use herdr.
 - **`impulsor release <campaign>`** unregisters the campaign's chats and
   unlocks its fixtures. It closes no panes (R8); the `impulsor.release`
   activity a teardown runs closes them first.
@@ -103,7 +117,7 @@ graders, with this envelope:
  "data": {"turn": 3, "end_type": "task_complete", "kind": "pre-yield"}}
 ```
 
-- `author`: `engine`, `scenario`, `backend:herdr`, `host:codex`,
+- `author`: `engine`, `scenario`, `backend:herdr`, `backend:local`, `host:codex`,
   `host:claude`, `operator` or `human`. Observations are kept apart from
   notes.
 - Every decision appears: a window's `not_before` and `deadline`, the send,
@@ -136,11 +150,11 @@ completion or failure becomes one line:
 
 | Activity | `kind` | `author` |
 |---|---|---|
-| launch | `chat_launched` | `backend:herdr` |
-| send | `sent` | `backend:herdr` |
+| launch | `chat_launched` | `backend:herdr` or `backend:local` |
+| send | `sent` | `backend:herdr` or `backend:local` |
 | await_turn | `turn_ended` | `host:codex` or `host:claude`, the run's host |
 | await_quiet | `quiet` | `host:codex` or `host:claude` |
-| capture | `captured` | `backend:herdr` |
+| capture | `captured` | `backend:herdr` or `backend:local` |
 | precondition | `precondition` | `scenario` |
 | decide | `decision` | `scenario` |
 | stop | `stop` | `scenario` |

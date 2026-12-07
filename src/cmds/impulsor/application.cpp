@@ -5,7 +5,10 @@
  */
 module;
 
+#include <cerrno>
+#include <fcntl.h>
 #include <glaze/json.hpp>
+#include <unistd.h>
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -20,6 +23,7 @@ module impulsor.cmd.impulsor.application;
 import std;
 import centurion.engine.async;
 import centurion.engine.cli;
+import centurion.engine.crypto;
 import centurion.engine.extension;
 import centurion.engine.runtime;
 import centurion.engine.store;
@@ -32,6 +36,10 @@ import impulsor.host.claude;
 import impulsor.host.codex;
 import impulsor.host.machine;
 import impulsor.scenario;
+import impulsor.session;
+#if defined(IMPULSOR_VT)
+import impulsor.session.local;
+#endif
 import impulsor.store;
 import impulsor.viewer;
 
@@ -44,6 +52,70 @@ namespace rt     = centurion::engine::runtime;
 namespace engine = centurion::engine::store;
 
 constexpr auto database_option = std::string_view{"database"};
+constexpr auto backend_option  = std::string_view{"backend"};
+
+enum class terminal_backend { herdr, local };
+
+auto selected_backend(cli::arguments const& args) -> std::expected<terminal_backend, std::string> {
+  auto const value = args.value(backend_option).value_or("herdr");
+  if (value == "herdr") {
+    return terminal_backend::herdr;
+  }
+  if (value == "local") {
+    return terminal_backend::local;
+  }
+  return std::unexpected(std::format("unknown terminal backend {:?}; choose herdr or local", value));
+}
+
+auto default_database_path(environment const& env) -> std::filesystem::path {
+  return env.database_.empty() ? std::filesystem::path{"impulsor.db"} : env.database_;
+}
+
+auto database_path(environment const& env, cli::arguments const& args) -> std::filesystem::path {
+  if (auto const given = args.value(database_option)) {
+    return std::filesystem::path(*given);
+  }
+  return default_database_path(env);
+}
+
+auto local_host(environment const& env) -> std::expected<std::unique_ptr<session::host>, std::string> {
+  if (auto host = env.open_local_ ? env.open_local_() : nullptr) {
+    return host;
+  }
+  return std::unexpected("this build does not have a local terminal backend");
+}
+
+// A local host cannot dispatch pending work from another process or reattach to its sessions.
+// Use an absolute path so SQLite treats values such as `:memory:` and `file:...` as filenames.
+auto reserve_local_database(std::filesystem::path const& requested) -> std::expected<std::filesystem::path, std::string> {
+  if (requested.empty()) {
+    return std::unexpected("the local backend requires --database with a new database path");
+  }
+  auto error = std::error_code{};
+  auto path  = std::filesystem::absolute(requested, error);
+  if (error) {
+    return std::unexpected(std::format("cannot resolve {}: {}", requested.string(), error.message()));
+  }
+  for (auto const suffix : {"-journal", "-wal", "-shm"}) {
+    auto sidecar = path;
+    sidecar += suffix;
+    auto const status = std::filesystem::symlink_status(sidecar, error);
+    if (std::filesystem::exists(status) || (error && error != std::errc::no_such_file_or_directory)) {
+      return std::unexpected(std::format("the local backend needs a new database path; check {}", sidecar.string()));
+    }
+  }
+  auto const fd = ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+  if (fd < 0) {
+    auto const failure = std::error_code(errno, std::generic_category());
+    return std::unexpected(
+        std::format("the local backend needs a new database path; cannot create {}: {}", path.string(), failure.message()));
+  }
+  if (::close(fd) != 0) {
+    auto const failure = std::error_code(errno, std::generic_category());
+    return std::unexpected(std::format("cannot close {}: {}", path.string(), failure.message()));
+  }
+  return path;
+}
 
 auto quote_argument(std::string_view text) -> std::string;
 
@@ -58,6 +130,20 @@ auto read_file(std::filesystem::path const& path) -> std::expected<std::string, 
 auto now() -> engine::timestamp {
   return std::chrono::time_point_cast<std::chrono::milliseconds>(std::chrono::system_clock::now());
 }
+
+struct local_fixture_lock {
+  std::ostream&                errors_;
+  std::optional<store::tables> registry_{};
+  std::string                  owner_{};
+
+  ~local_fixture_lock() {
+    if (registry_) {
+      if (auto released = registry_->release_campaign(owner_, now()); !released) {
+        errors_ << std::format("impulsor: cannot unlock the local fixture: {}\n", released.error().message());
+      }
+    }
+  }
+};
 
 auto member(glz::generic const& value, std::string_view name) -> glz::generic const* {
   if (!value.is_object()) {
@@ -100,6 +186,7 @@ struct configuration {
   std::string json_;
   std::string campaign_;
   std::string fixture_;
+  bool        resume_{};
 };
 
 auto load_configuration(std::filesystem::path const& path, std::string_view assignments, environment const& env)
@@ -127,7 +214,11 @@ auto load_configuration(std::filesystem::path const& path, std::string_view assi
   if (!campaign || campaign->empty() || !dir || dir->empty()) {
     return std::unexpected(std::format("{} must name a campaign and fixture.dir", path.string()));
   }
-  return configuration{.json_ = glz::write_json(parsed).value_or("{}"), .campaign_ = *campaign, .fixture_ = *dir};
+  auto const* resume = member(parsed, "resume");
+  return configuration{.json_     = glz::write_json(parsed).value_or("{}"),
+                       .campaign_ = *campaign,
+                       .fixture_  = *dir,
+                       .resume_   = resume != nullptr && !resume->is_null()};
 }
 
 auto fail(cli::streams& io, store::outcome how, std::string_view message) -> int {
@@ -146,9 +237,11 @@ struct run_request {
   std::uint64_t                        attempts_{};
   std::chrono::minutes                 deadline_{};
   std::filesystem::path                database_;
+  terminal_backend                     backend_{terminal_backend::herdr};
 };
 
-auto run_request_from(cli::arguments const& args, std::filesystem::path scenario) -> run_request {
+auto run_request_from(environment const& env, cli::arguments const& args, std::filesystem::path scenario,
+                      terminal_backend selected = terminal_backend::herdr) -> run_request {
   return run_request{.scenario_ = std::move(scenario),
                      .name_     = args.value("name"),
                      .config_ =
@@ -156,7 +249,8 @@ auto run_request_from(cli::arguments const& args, std::filesystem::path scenario
                      .set_      = args.value("set").value_or(""),
                      .attempts_ = std::stoull(args.value("attempts").value_or("1000")),
                      .deadline_ = std::chrono::minutes{std::stoll(args.value("deadline-minutes").value_or("360"))},
-                     .database_ = std::filesystem::path(*args.value(database_option))};
+                     .database_ = database_path(env, args),
+                     .backend_  = selected};
 }
 
 auto run_scenario(environment const& env, run_request const& request, cli::streams& io) -> int {
@@ -173,31 +267,76 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   }
   auto const attempts = request.attempts_;
   auto const deadline = request.deadline_;
-  auto const database = request.database_;
+  auto       database = request.database_;
+  auto const local    = request.backend_ == terminal_backend::local;
+  // Destruction stops local sessions before it releases the shared fixture lock, including on early returns.
+  auto local_lock     = local_fixture_lock{.errors_ = io.err_};
+  auto local_sessions = std::unique_ptr<session::host>{};
+  if (local) {
+    if (config->resume_) {
+      return fail(io, store::outcome::driver_error, "the local backend cannot resume or reuse an earlier session");
+    }
+    auto opened = local_host(env);
+    if (!opened) {
+      return fail(io, store::outcome::driver_error, opened.error());
+    }
+    local_sessions             = std::move(*opened);
+    auto const shared_database = default_database_path(env);
+    auto       registry        = store::tables::open(shared_database);
+    if (!registry) {
+      return fail(io, store::outcome::driver_error,
+                  std::format("cannot open the fixture registry {}: {}", shared_database.string(), registry.error().message()));
+    }
+    auto       owner = "impulsor-local-" + centurion::engine::crypto::random_hex_token();
+    auto const held  = registry->lock_fixture(config->fixture_, owner, now());
+    if (!held) {
+      return fail(io, store::outcome::driver_error, std::format("cannot lock the fixture: {}", held.error().message()));
+    }
+    if (*held) {
+      return fail(io, store::outcome::needs_session,
+                  std::format("fixture {} is locked by {} in {}", config->fixture_, **held, shared_database.string()));
+    }
+    local_lock.registry_.emplace(std::move(*registry));
+    local_lock.owner_ = std::move(owner);
+    auto reserved     = reserve_local_database(database);
+    if (!reserved) {
+      return fail(io, store::outcome::driver_error, reserved.error());
+    }
+    database = std::move(*reserved);
+  }
 
   auto tables = store::tables::open(database);
   if (!tables) {
     return fail(io, store::outcome::driver_error, std::format("cannot open {}: {}", database.string(), tables.error().message()));
   }
-  // R13: a fixture belongs to one campaign until that campaign is released.
-  auto const held = tables->lock_fixture(config->fixture_, config->campaign_, now());
-  if (!held) {
-    return fail(io, store::outcome::driver_error, std::format("cannot lock the fixture: {}", held.error().message()));
+  auto terminal = std::shared_ptr<backend::terminal>{};
+  auto guard    = std::optional<backend::owned>{};
+  auto adapter  = std::optional<session::terminal_host>{};
+  if (!local) {
+    // R13: a herdr fixture belongs to one campaign until that campaign is released.
+    auto const held = tables->lock_fixture(config->fixture_, config->campaign_, now());
+    if (!held) {
+      return fail(io, store::outcome::driver_error, std::format("cannot lock the fixture: {}", held.error().message()));
+    }
+    if (*held) {
+      return fail(io, store::outcome::needs_session,
+                  std::format("fixture {} is locked by campaign {}; release it with `impulsor release {}`", config->fixture_,
+                              **held, **held));
+    }
+    auto opened = env.open_terminal_();
+    if (!opened) {
+      return fail(io, store::outcome::driver_error, opened.error());
+    }
+    terminal = std::move(*opened);
+    guard.emplace(*terminal);
+    adapter.emplace(*guard);
   }
-  if (*held) {
-    return fail(io, store::outcome::needs_session,
-                std::format("fixture {} is locked by campaign {}; release it with `impulsor release {}`", config->fixture_,
-                            **held, **held));
-  }
-
-  auto terminal = env.open_terminal_();
-  if (!terminal) {
-    return fail(io, store::outcome::driver_error, terminal.error());
-  }
-  auto guard     = backend::owned{**terminal};
   auto sessions  = host::codex::session_index(env.sessions_, env.sessions_max_age_);
   auto with      = activities::services{};
-  with.terminal_ = &guard;
+  with.terminal_ = local ? local_sessions.get() : &*adapter;
+  if (local) {
+    with.backend_name_ = "local";
+  }
   with.sessions_ = &sessions;
   with.timing_   = env.timing_;
   // The chats' files and the settings backups sit beside the database, as absolute paths: a chat starts in its
@@ -224,14 +363,16 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
     return {};
   };
   // The campaign's setup and teardown steps act on this campaign and its locked fixture alone (architecture 3.13).
-  with.campaign_        = config->campaign_;
-  with.fixture_         = config->fixture_;
-  with.codex_config_    = env.codex_config_;
-  with.claude_config_   = env.claude_config_;
-  with.backups_         = data_folder / "backups";
-  with.processes_       = env.processes_;
-  with.adopt_workspace_ = [&guard](std::string_view workspace) { guard.adopt(workspace); };
-  with.adopt_pane_      = [&guard](std::string_view workspace, std::string_view pane) { guard.adopt_pane(workspace, pane); };
+  with.campaign_      = config->campaign_;
+  with.fixture_       = config->fixture_;
+  with.codex_config_  = env.codex_config_;
+  with.claude_config_ = env.claude_config_;
+  with.backups_       = data_folder / "backups";
+  with.processes_     = env.processes_;
+  if (guard) {
+    with.adopt_workspace_ = [&guard](std::string_view workspace) { guard->adopt(workspace); };
+    with.adopt_pane_      = [&guard](std::string_view workspace, std::string_view pane) { guard->adopt_pane(workspace, pane); };
+  }
   with.campaign_runs_ = [&tables](std::string_view campaign) -> std::expected<std::vector<activities::earlier_run>, std::string> {
     auto runs = tables->campaign_runs(campaign);
     if (!runs) {
@@ -311,6 +452,10 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   }
   auto outcome = std::pair{store::outcome::crash, std::string{}};
   auto run_id  = std::string{};
+  auto grants  = activities::grants();
+  if (local) {
+    std::erase_if(grants, [](auto const& grant) { return grant.capability_ == activities::machine_capability; });
+  }
   {
     auto host = rt::runtime::open(rt::runtime_options{
         .database_ = {.path_ = database}, .extensions_ = registry, .budget_ = scenario_budget(attempts, deadline)});
@@ -324,9 +469,9 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
                                                                      .engine_version_ = std::string(scenario::engine_version),
                                                                      .input_json_     = config->json_,
                                                                      .principal_      = "local",
-                                                                     .auto_resume_    = true,
+                                                                     .auto_resume_    = !local,
                                                                      .budget_         = {},
-                                                                     .grants_         = activities::grants()});
+                                                                     .grants_         = std::move(grants)});
     if (!run) {
       return fail(io, store::outcome::driver_error, std::format("cannot start {}: {}", name, run.error().message()));
     }
@@ -356,6 +501,12 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
       outcome = {store::outcome::crash, std::format("the engine stopped with an error: {}", stopped.error().message())};
     }
   }
+  if (local_sessions) {
+    local_sessions.reset();
+    if (auto released = tables->release_campaign(config->campaign_, now()); !released) {
+      io.err_ << std::format("impulsor: local chats weren't unregistered: {}\n", released.error().message());
+    }
+  }
   if (auto recorded = tables->record_end(run_id, outcome.first, now()); !recorded) {
     io.err_ << std::format("impulsor: the outcome wasn't recorded: {}\n", recorded.error().message());
   }
@@ -365,7 +516,14 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
 }
 
 auto run_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
-  return run_scenario(env, run_request_from(args, *args.value("scenario")), io);
+  auto const selected = selected_backend(args);
+  if (!selected) {
+    return fail(io, store::outcome::driver_error, selected.error());
+  }
+  if (*selected == terminal_backend::local && !args.value(database_option)) {
+    return fail(io, store::outcome::driver_error, "the local backend requires --database with a new database path");
+  }
+  return run_scenario(env, run_request_from(env, args, *args.value("scenario"), *selected), io);
 }
 
 // ---- impulsor campaign -------------------------------------------------------------------------------------------
@@ -402,6 +560,13 @@ auto load_campaign(std::filesystem::path const& folder) -> std::expected<campaig
 }
 
 auto campaign_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const selected = selected_backend(args);
+  if (!selected) {
+    return fail(io, store::outcome::driver_error, selected.error());
+  }
+  if (*selected == terminal_backend::local) {
+    return fail(io, store::outcome::driver_error, "the local backend cannot run a campaign");
+  }
   auto const folder = std::filesystem::path(*args.value("folder"));
   auto const plan   = load_campaign(folder);
   if (!plan) {
@@ -422,7 +587,7 @@ auto campaign_command(environment const& env, cli::arguments const& args, cli::s
   }
   for (auto const& step : steps) {
     io.out_ << std::format("== {}\n", step);
-    auto const code = run_scenario(env, run_request_from(args, folder / std::format("{}.lua", step)), io);
+    auto const code = run_scenario(env, run_request_from(env, args, folder / std::format("{}.lua", step)), io);
     if (code != 0) {
       io.out_ << std::format("campaign stopped at {}; later runs weren't started. Its chats stay open (R8): {}\n", step,
                              plan->teardown_.empty() ? "release them with impulsor release"
@@ -502,12 +667,24 @@ auto doctor_fixtures(environment const& env, store::tables const& tables, std::v
 }
 
 auto doctor_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const selected = selected_backend(args);
+  if (!selected) {
+    return fail(io, store::outcome::driver_error, selected.error());
+  }
+  auto local = std::unique_ptr<session::host>{};
+  if (*selected == terminal_backend::local) {
+    auto opened = local_host(env);
+    if (!opened) {
+      return fail(io, store::outcome::driver_error, opened.error());
+    }
+    local = std::move(*opened);
+  }
   auto failures = 0;
   auto report   = [&](bool ok, std::string_view what, std::string_view detail) {
     io.out_ << std::format("{} {}{}{}\n", ok ? "ok  " : "FAIL", what, detail.empty() ? "" : ": ", detail);
     failures += ok ? 0 : 1;
   };
-  auto const database = std::filesystem::path(*args.value(database_option));
+  auto const database = database_path(env, args);
   {
     auto host = rt::runtime::open(rt::runtime_options{.database_ = {.path_ = database}});
     report(host.has_value(), "engine database", host ? database.string() : std::string(host.error().message()));
@@ -528,14 +705,22 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
       failures += doctor_fixtures(env, *tables, *chats, args.value("fixture"), io);
     }
   }
-  auto terminal = env.open_terminal_();
-  if (!terminal) {
-    report(false, "terminal backend", terminal.error());
-  } else {
-    auto const server = (*terminal)->ping();
+  auto const report_terminal = [&](session::host& host) {
+    auto const server = host.info();
     report(server.has_value(), "terminal backend",
            server ? std::format("{} protocol {}", server->version_, server->protocol_)
                   : backend::to_string(server.error().kind_));
+  };
+  if (local) {
+    report_terminal(*local);
+  } else {
+    auto terminal = env.open_terminal_();
+    if (!terminal) {
+      report(false, "terminal backend", terminal.error());
+    } else {
+      auto adapter = session::terminal_host{**terminal};
+      report_terminal(adapter);
+    }
   }
   auto error = std::error_code{};
   report(std::filesystem::is_directory(env.sessions_, error), "codex sessions", env.sessions_.string());
@@ -544,8 +729,8 @@ auto doctor_command(environment const& env, cli::arguments const& args, cli::str
 
 // ---- impulsor release --------------------------------------------------------------------------------------------
 
-auto release_command(cli::arguments const& args, cli::streams& io) -> int {
-  auto const database = std::filesystem::path(*args.value(database_option));
+auto release_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = database_path(env, args);
   auto       tables   = store::tables::open(database);
   if (!tables) {
     return fail(io, store::outcome::driver_error, tables.error().message());
@@ -562,8 +747,8 @@ auto release_command(cli::arguments const& args, cli::streams& io) -> int {
 
 // ---- impulsor note and impulsor export ---------------------------------------------------------------------------
 
-auto note_command(cli::arguments const& args, cli::streams& io) -> int {
-  auto tables = store::tables::open(std::filesystem::path(*args.value(database_option)));
+auto note_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto tables = store::tables::open(database_path(env, args));
   if (!tables) {
     return fail(io, store::outcome::driver_error, tables.error().message());
   }
@@ -593,8 +778,8 @@ auto note_command(cli::arguments const& args, cli::streams& io) -> int {
   return 0;
 }
 
-auto export_command(cli::arguments const& args, cli::streams& io) -> int {
-  auto const database = std::filesystem::path(*args.value(database_option));
+auto export_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = database_path(env, args);
   auto       tables   = store::tables::open(database);
   if (!tables) {
     return fail(io, store::outcome::driver_error, tables.error().message());
@@ -623,8 +808,8 @@ auto export_command(cli::arguments const& args, cli::streams& io) -> int {
 
 // ---- impulsor view (architecture 3.10) ----------------------------------------------------------------------------
 
-auto view_command(cli::arguments const& args, cli::streams& io) -> int {
-  auto const database = std::filesystem::path(*args.value(database_option));
+auto view_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
+  auto const database = database_path(env, args);
   // Each read opens the file afresh, so the viewer sees what running scenarios write meanwhile.
   auto read_runs = [database]() -> std::expected<std::vector<viewer::run_row>, std::string> {
     auto tables = store::tables::open(database);
@@ -873,6 +1058,9 @@ auto production_environment() -> environment {
                                .transform([](std::string const& dir) { return std::filesystem::path(dir) / ".claude.json"; })
                                .value_or(home / ".claude.json"),
       .processes_        = [] { return host::machine::list_processes(); },
+#if defined(IMPULSOR_VT)
+      .open_local_ = [] { return std::make_unique<session::local::local_host>(); },
+#endif
   };
 }
 
@@ -995,11 +1183,8 @@ auto data_folder(std::filesystem::path const& data_home) -> std::filesystem::pat
 auto make_application(environment env) -> std::expected<cli::application, std::string> {
   auto app    = cli::application("impulsor", "Scripted, timed live chats with coding agents, recorded as evidence");
   auto shared = std::make_shared<environment>(std::move(env));
-  // The default is the environment's database ($IMPULSOR_DATABASE, else impulsor.db in the data folder).
-  auto const default_database = shared->database_.empty() ? std::string{"impulsor.db"} : shared->database_.string();
-  if (auto added = app.add_global(
-          {.name_ = std::string(database_option), .help_ = "the engine's database file", .default_ = default_database});
-      !added) {
+  // Keep an omitted --database distinguishable from an explicit path for local runs.
+  if (auto added = app.add_global({.name_ = std::string(database_option), .help_ = "the engine's database file"}); !added) {
     return std::unexpected(added.error());
   }
   for (auto added : {
@@ -1041,6 +1226,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .options_     = {{.name_ = "config", .help_ = "its configuration (default: config.json beside it)"},
                                 {.name_ = "set", .help_ = "values for ${NAME} in the configuration: NAME=VALUE,NAME=VALUE"},
                                 {.name_ = "name", .help_ = "the scenario's name (default: folder/stem, such as t071/a)"},
+                                {.name_ = "backend", .help_ = "terminal backend: herdr (default) or local"},
                                 {.name_ = "attempts", .help_ = "activity attempts the run may make", .default_ = "1000"},
                                 {.name_ = "deadline-minutes", .help_ = "how long the run may take", .default_ = "360"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return run_command(*shared, args, io); }}),
@@ -1050,6 +1236,7 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                         "--teardown runs its teardown",
                .positionals_ = {{.name_ = "folder", .help_ = "the folder holding campaign.json, config.json and the scenarios"}},
                .options_     = {{.name_ = "set", .help_ = "values for ${NAME} in the configuration: NAME=VALUE,NAME=VALUE"},
+                                {.name_ = "backend", .help_ = "campaigns use the herdr terminal backend"},
                                 {.name_ = "from", .help_ = "start at this run, such as b, skipping the earlier ones"},
                                 {.name_ = "teardown", .help_ = "run only the teardown", .flag_ = true},
                                 {.name_ = "attempts", .help_ = "activity attempts each run may make", .default_ = "1000"},
@@ -1060,7 +1247,8 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .path_    = {"doctor"},
                .help_    = "check the engine, impulsor's tables, the terminal backend, the host's sessions and the processes "
                            "left in the runs' fixtures",
-               .options_ = {{.name_ = "fixture", .help_ = "more folders to look in for leftover processes: DIR,DIR"}},
+               .options_ = {{.name_ = "fixture", .help_ = "more folders to look in for leftover processes: DIR,DIR"},
+                            {.name_ = "backend", .help_ = "terminal backend: herdr (default) or local"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return doctor_command(*shared, args, io); }}),
            app.add(
                cli::command{.path_    = {"claude-hook"},
@@ -1074,13 +1262,14 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .options_ = {{.name_ = "spool", .help_ = "the run's spool file", .default_ = "spool.jsonl"},
                             {.name_ = "impulsor", .help_ = "the impulsor binary the hooks run", .default_ = "impulsor"}},
                .handler_ = [](cli::arguments const& args, cli::streams& io) { return claude_settings_command(args, io); }}),
-           app.add(cli::command{.path_        = {"view"},
-                                .help_        = "show runs, or one run's lanes, live (q quits); --once prints one screen",
-                                .positionals_ = {{.name_ = "run", .help_ = "a run to open", .required_ = false}},
-                                .options_     = {{.name_ = "once", .help_ = "print one screen and exit", .flag_ = true},
-                                                 {.name_ = "width", .help_ = "columns, with --once", .default_ = "120"},
-                                                 {.name_ = "height", .help_ = "rows, with --once", .default_ = "40"}},
-                                .handler_ = [](cli::arguments const& args, cli::streams& io) { return view_command(args, io); }}),
+           app.add(cli::command{
+               .path_        = {"view"},
+               .help_        = "show runs, or one run's lanes, live (q quits); --once prints one screen",
+               .positionals_ = {{.name_ = "run", .help_ = "a run to open", .required_ = false}},
+               .options_     = {{.name_ = "once", .help_ = "print one screen and exit", .flag_ = true},
+                                {.name_ = "width", .help_ = "columns, with --once", .default_ = "120"},
+                                {.name_ = "height", .help_ = "rows, with --once", .default_ = "40"}},
+               .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return view_command(*shared, args, io); }}),
            app.add(cli::command{
                .path_    = {"setup"},
                .help_    = "link impulsor onto PATH and create its data folder",
@@ -1091,23 +1280,24 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                             .positionals_ = {{.name_ = "export", .help_ = "the export's JSONL file"}},
                             .options_     = {{.name_ = "verbose", .help_ = "list every check, not only failures", .flag_ = true}},
                             .handler_ = [](cli::arguments const& args, cli::streams& io) { return grade_command(args, io); }}),
-           app.add(cli::command{.path_        = {"note"},
-                                .help_        = "add an operator's note to a run; notes never reach the run (R15)",
-                                .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},
-                                .options_     = {{.name_ = "ref", .help_ = "the seq of the event it is about"},
-                                                 {.name_ = "author", .help_ = "operator or human", .default_ = "operator"}},
-                                .handler_ = [](cli::arguments const& args, cli::streams& io) { return note_command(args, io); }}),
-           app.add(
-               cli::command{.path_        = {"export"},
-                            .help_        = "write a run's evidence for graders as JSONL (architecture 3.6)",
-                            .positionals_ = {{.name_ = "run", .help_ = "the run"}},
-                            .options_     = {{.name_ = "out", .help_ = "the file to write (default: standard output)"}},
-                            .handler_ = [](cli::arguments const& args, cli::streams& io) { return export_command(args, io); }}),
-           app.add(
-               cli::command{.path_        = {"release"},
-                            .help_        = "release a campaign: unlock its fixtures and unregister its chats (panes stay open)",
-                            .positionals_ = {{.name_ = "campaign", .help_ = "the campaign"}},
-                            .handler_ = [](cli::arguments const& args, cli::streams& io) { return release_command(args, io); }}),
+           app.add(cli::command{
+               .path_        = {"note"},
+               .help_        = "add an operator's note to a run; notes never reach the run (R15)",
+               .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},
+               .options_     = {{.name_ = "ref", .help_ = "the seq of the event it is about"},
+                                {.name_ = "author", .help_ = "operator or human", .default_ = "operator"}},
+               .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return note_command(*shared, args, io); }}),
+           app.add(cli::command{
+               .path_        = {"export"},
+               .help_        = "write a run's evidence for graders as JSONL (architecture 3.6)",
+               .positionals_ = {{.name_ = "run", .help_ = "the run"}},
+               .options_     = {{.name_ = "out", .help_ = "the file to write (default: standard output)"}},
+               .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return export_command(*shared, args, io); }}),
+           app.add(cli::command{.path_ = {"release"},
+                                .help_ = "release a campaign: unlock its fixtures and unregister its chats (panes stay open)",
+                                .positionals_ = {{.name_ = "campaign", .help_ = "the campaign"}},
+                                .handler_ = [shared](cli::arguments const& args,
+                                                     cli::streams&         io) { return release_command(*shared, args, io); }}),
        }) {
     if (!added) {
       return std::unexpected(added.error());

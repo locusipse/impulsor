@@ -26,6 +26,15 @@ TEST_CASE("agent statuses and read sources have herdr's names", "[backend]") {
   CHECK(backend::to_string(backend::read_source::recent_unwrapped) == "recent_unwrapped");
 }
 
+TEST_CASE("every error kind has its name, including unsupported", "[backend]") {
+  CHECK(backend::to_string(backend::error_kind::unreachable) == "unreachable");
+  CHECK(backend::to_string(backend::error_kind::not_owned) == "not_owned");
+  CHECK(backend::to_string(backend::error_kind::rejected) == "rejected");
+  CHECK(backend::to_string(backend::error_kind::protocol) == "protocol");
+  CHECK(backend::to_string(backend::error_kind::unsupported_protocol) == "unsupported_protocol");
+  CHECK(backend::to_string(backend::error_kind::unsupported) == "unsupported");
+}
+
 TEST_CASE("the guard refuses a pane, tab or workspace this run didn't create, without reaching the backend", "[backend][owned]") {
   auto inner = backend::fake{};
   auto guard = backend::owned{inner};

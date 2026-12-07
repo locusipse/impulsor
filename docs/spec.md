@@ -9,7 +9,7 @@ product's PRD, in the private products repository
 
 ## Direction
 
-Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided on 2026-12-07
+Status (2026-12-07): step 1 is built and step 2 is in progress. The owner decided on 2026-12-07
 what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
 [ADR 0008](adr/0008-library-and-single-session-cli.md)):
 
@@ -26,10 +26,19 @@ what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
   calls run through a Centurion capability that links the library.
 
 The refactor goes in five steps
-([architecture 5](architecture.md#5-target-the-terminal-library)). Until
-they land, everything below, R1 to R24 included, describes today's
-behaviour: scenarios on the engine, driving the interactive apps through
-herdr. Each step updates this spec in the change that lands it.
+([architecture 5](architecture.md#5-target-the-terminal-library)). The
+requirements below describe the default herdr scenario runner. On macOS,
+`run --backend local` also runs a fresh scenario with the local library and
+closes its sessions when the command exits. The execution database is new
+for each local run. Fixture locking uses the configured default database,
+shared with herdr runs using that database. See the
+[CLI contract](cli.md#commands) for local run limits.
+
+The local session library can write an asciicast v3 recording when the caller
+supplies a new file path at spawn. It records terminal output, resize and
+exit information, and session events. Input is omitted. Replay applies the
+recorded output and resizes to a fresh terminal emulator and returns its
+screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
 
 ## What impulsor does
 
@@ -113,6 +122,9 @@ through `parent_thread_id` at **any depth**. Threads of chats declared
 *Test:* the run-1 C and D pair (same cwd, created 13.7 s apart, both open):
 each binds only its own thread. A `/status` read that fails is retried with
 a bound; a probe whose read never succeeds fails its precheck with no thread.
+The tabbed Codex status view has a fixture that checks the Configuration
+and Session tabs, the identity fields, and closing the view before a task
+can be sent.
 
 **R3. Approval and question detection without false triggers.** Host
 signals are preferred over backend status, and backend status over screen
@@ -190,7 +202,8 @@ stop the run; the same files with the root renamed pass.
 state is `blocked`, from any code path.
 *Test:* an approval appears in the middle of a step, in the middle of a
 repeat wait, and at launch. Each ends with `blocked`, and the backend
-recorded no sends after detection.
+records no sends after detection. The Codex folder-trust screen also stops
+a local launch before it types `/status` or presses Enter.
 
 **R8. Stops leave chats running.** Every outcome other than `completed`
 leaves panes and host processes alive.

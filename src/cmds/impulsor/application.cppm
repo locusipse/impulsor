@@ -14,6 +14,7 @@ import centurion.engine.store;
 import impulsor.activities;
 import impulsor.backend;
 import impulsor.host.machine;
+import impulsor.session;
 import impulsor.store;
 
 namespace impulsor::cmd::impulsor {
@@ -69,6 +70,8 @@ export struct environment {
   std::filesystem::path claude_config_{};
   /// Reads this user's process table.
   std::function<std::expected<std::vector<host::machine::process>, std::string>()> processes_{};
+  /// Opens a process-local session host. Empty when the build has no local backend.
+  std::function<std::unique_ptr<session::host>()> open_local_{};
 };
 
 /// The environment of the installed binary: herdr at `$HERDR_SOCKET_PATH` or `~/.config/herdr/herdr.sock`, and

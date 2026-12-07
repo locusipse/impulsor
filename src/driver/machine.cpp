@@ -19,6 +19,7 @@ module impulsor.driver;
 import :support;
 import impulsor.backend;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 /// @cond internal
@@ -464,7 +465,7 @@ class release_operation final : public operation {
       for (auto const& workspace : workspaces) {
         // herdr reuses a closed workspace's ID: close it only while it still carries this run's label.
         auto const expected = std::format("impulsor-{}", run.run_id_);
-        auto const label    = with.terminal_->workspace_label(workspace);
+        auto const label    = with.terminal_->group_label(workspace);
         if (!label) {
           if (label.error().kind_ == backend::error_kind::rejected) {
             _result.workspaces_.push_back({.run_id_ = run.run_id_, .workspace_id_ = workspace, .state_ = "already_closed"});
@@ -479,7 +480,7 @@ class release_operation final : public operation {
         if (with.adopt_workspace_) {
           with.adopt_workspace_(workspace);
         }
-        if (auto closed = with.terminal_->close_workspace(workspace); !closed) {
+        if (auto closed = with.terminal_->close_group(workspace); !closed) {
           return finish(outcome::driver_error, std::format("cannot close workspace {}: {}", workspace, describe(closed.error())));
         }
         _result.workspaces_.push_back({.run_id_ = run.run_id_, .workspace_id_ = workspace, .state_ = "closed"});

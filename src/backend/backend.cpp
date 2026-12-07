@@ -78,6 +78,8 @@ auto to_string(error_kind kind) noexcept -> std::string_view {
     return "protocol";
   case error_kind::unsupported_protocol:
     return "unsupported_protocol";
+  case error_kind::unsupported:
+    return "unsupported";
   }
   std::unreachable();
 }

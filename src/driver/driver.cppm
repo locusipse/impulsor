@@ -13,13 +13,14 @@
 /// `steered`, `driver_error`, `needs_session`) are successful results carrying the evidence; the scenario library
 /// turns them into the run's outcome. Only malformed input fails an operation itself.
 ///
-/// The interface is JSON in and JSON out, as the activities' contracts are. It is not the final session API: a typed
-/// session interface comes with architecture 5.3.
+/// The interface is JSON in and JSON out, as the activities' contracts are. It reaches the terminal only through `session::host`
+/// (architecture 5.1); the typed operations on it come with architecture 5.3.
 export module impulsor.driver;
 
 import impulsor.backend;
 import impulsor.host.codex;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 namespace impulsor::driver {
@@ -93,7 +94,7 @@ export struct earlier_run {
 /// What the operations act on. The operations of one process share it, and whatever runs them does so on one thread, so
 /// none of it needs locking.
 export struct services {
-  backend::terminal*                                     terminal_{}; ///< The backend, behind the ownership guard.
+  session::host*                                         terminal_{}; ///< The terminal, behind the ownership guard.
   host::codex::session_index*                            sessions_{}; ///< The host's sessions folder.
   std::function<std::chrono::system_clock::time_point()> now_{[] { return std::chrono::system_clock::now(); }}; ///< The clock.
   timing                                                 timing_{};              ///< Delays and bounds.
@@ -250,7 +251,7 @@ export inline constexpr std::array<std::string_view, 1> claude_dialog_texts{
     "Yes, I trust this folder",
 };
 
-/// Finds an approval overlay text, or a Claude Code dialog text, on a screen.
+/// Finds an approval overlay or a Codex or Claude Code trust dialog on a screen.
 /// @param screen The visible screen.
 /// @return The first overlay text found, or nothing.
 export auto find_overlay(std::string_view screen) -> std::optional<std::string_view>;
@@ -295,6 +296,20 @@ export auto reconcile_send(std::string_view intent_json, host::codex::session_in
     -> std::expected<send_finding, std::string>;
 
 /// @cond internal
+/// The positively identified tab of a Codex status modal. Unknown includes a cropped panel or nondefault key hints.
+enum class status_tab : std::uint8_t { unknown, overview, configuration, session };
+
+/// A status modal in a visible screen, with the fields read from its current tab.
+struct status_modal {
+  status_tab    tab_{status_tab::unknown};
+  status_screen fields_;
+};
+
+/// Finds the status modal in the visible screen. A recognized title alone guards against typing, while identifying a
+/// tab requires the tab bar, default navigation hints at the bottom, and that tab's field labels.
+auto parse_status_modal(std::string_view visible, std::string_view directory, std::string_view server,
+                        std::string_view permissions) -> std::optional<status_modal>;
+
 // Not exported: each operation's starter, defined in its own implementation unit.
 auto start_launch(request call, services& with) -> std::unique_ptr<operation>;
 auto start_send(request call, services& with, evidence_hooks hooks) -> std::unique_ptr<operation>;

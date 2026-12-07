@@ -9,12 +9,14 @@ import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
 import impulsor.host.machine;
+import impulsor.session;
 import std;
 
 namespace {
 
 namespace driver  = impulsor::driver;
 namespace backend = impulsor::backend;
+namespace session = impulsor::session;
 namespace codex   = impulsor::host::codex;
 
 using node        = glz::generic;
@@ -120,16 +122,17 @@ public:
 
 // One chat on the fake backend, behind the guard, with services over a sessions folder and a manual clock.
 struct stage {
-  sessions_folder      folder;
-  backend::fake        fake;
-  backend::owned       guard{fake};
-  codex::session_index sessions{folder.root(), std::nullopt};
-  clock_point          now{};
-  driver::services     services;
-  std::string          pane;
+  sessions_folder        folder;
+  backend::fake          fake;
+  backend::owned         guard{fake};
+  session::terminal_host adapter{guard};
+  codex::session_index   sessions{folder.root(), std::nullopt};
+  clock_point            now{};
+  driver::services       services;
+  std::string            pane;
 
   explicit stage(clock_point start) : now(start) {
-    services.terminal_ = &guard;
+    services.terminal_ = &adapter;
     services.sessions_ = &sessions;
     services.now_      = [this] { return now; };
     auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
@@ -251,6 +254,8 @@ TEST_CASE("overlay texts are matched exactly", "[activities][overlay]") {
         "Would you like to run the following command?");
   CHECK(driver::find_overlay("Yes, and don't ask again for this command") == "Yes, and don't ask again for");
   CHECK_FALSE(driver::find_overlay("would you like to run the following command?").has_value());
+  CHECK_FALSE(driver::find_overlay("The prompt says: Trust this folder?").has_value());
+  CHECK_FALSE(driver::find_overlay("Use the Trust and continue option.").has_value());
   CHECK_FALSE(driver::find_overlay("› ").has_value());
 }
 
@@ -390,6 +395,134 @@ TEST_CASE("launch opens a tab in the run's workspace, waits for ready, prechecks
   CHECK(bench.count("create_workspace") == 2U); // the bench's and the run's
 }
 
+TEST_CASE("Codex tabbed status binds from Configuration and Session after opening and closing the modal",
+          "[activities][launch][status]") {
+  auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
+  auto const thread = thread_created_at(at("2026-11-29T10:00:01.000Z"));
+  script_ready_chat(bench, "p3", "not-a-session");
+  auto const modal = [](std::string_view body) {
+    return std::format(R"(  >_ Session status                                                     v0.174.0
+
+   Overview   Configuration   Session
+
+{}
+
+  ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close
+
+)",
+                       body);
+  };
+  auto const configuration = std::format(R"(  Model:               GPT-5.5
+  Model provider:      openai
+  Directory:           {}
+  Permissions:         Workspace (Ask for approval)
+  Server:              Local background server)",
+                                         fixture_dir);
+  auto const session       = std::format(R"(  Account:             person@example.invalid
+  Thread name:         Status test
+  Collaboration mode:  Default
+  Session:             {})",
+                                         thread);
+  auto const overview      = modal("  Model:               GPT-5.5");
+  auto const composer      = "› Ask Codex to do anything\n\n  GPT-5.5 default · /FIXTURE\n  ? for shortcuts\n";
+  auto const sent_commands = [&] {
+    return bench.fake.calls() | std::views::filter([](std::string const& call) {
+             return call.starts_with("send_text ") || call.starts_with("send_keys ");
+           });
+  };
+  auto const drive = [&] { return parsed(bench.drive(*bench.start(driver::kind::launch, launch_input()))); };
+
+  SECTION("binds only from the two checked tabs") {
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), composer});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "ok");
+    CHECK(text(result, "thread_id") == thread);
+    CHECK(flag(result, "precheck.server") == true);
+    CHECK(flag(result, "precheck.directory") == true);
+    CHECK(flag(result, "precheck.permissions") == true);
+    CHECK(flag(result, "precheck.cwd") == true);
+    CHECK(flag(result, "precheck.one_process") == true);
+    CHECK(flag(result, "precheck.thread_time") == true);
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(),
+                             std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
+                                                             "send_keys p3 right", "send_keys p3 esc"}));
+  }
+
+  SECTION("still requires the expected server") {
+    auto       different = configuration;
+    auto const at        = different.find("Local background server");
+    REQUIRE(at != std::string::npos);
+    different.replace(at, std::string_view{"Local background server"}.size(), "Remote server");
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(different), modal(session), composer});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(flag(result, "precheck.server") == false);
+    CHECK(text(result, "reason").contains("precheck failed: server"));
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+  }
+
+  SECTION("an approval before Escape stops without capturing the account") {
+    auto blocked = modal(session) + "\nWould you like to run the following command?";
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), std::move(blocked)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "blocked");
+    CHECK(text(result, "blocked.signal") == "overlay");
+    CHECK(text(result, "blocked.matched") == "Would you like to run the following command?");
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 4>{"send_text p3 /status", "send_keys p3 enter",
+                                                                              "send_keys p3 right", "send_keys p3 right"}));
+  }
+
+  SECTION("an approval in the first cropped status frame omits account data") {
+    auto blocked = session + "\nWould you like to run the following command?";
+    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "› ", std::move(blocked)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "blocked");
+    CHECK(text(result, "blocked.signal") == "overlay");
+    CHECK(text(result, "blocked.matched") == "Would you like to run the following command?");
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 2>{"send_text p3 /status", "send_keys p3 enter"}));
+  }
+
+  SECTION("a cropped Session tab after Escape is not the composer") {
+    auto const cropped = "› " + session;
+    bench.fake.script_screens("p3", backend::read_source::visible,
+                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), cropped});
+    auto bound                = false;
+    bench.services.bind_chat_ = [&](driver::launched_chat const&) -> std::expected<void, std::string> {
+      bound = true;
+      return {};
+    };
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(text(result, "reason").contains("cannot confirm the Codex composer"));
+    CHECK_FALSE(bound);
+    CHECK_FALSE(glz::write_json(result).value_or("").contains("person@example.invalid"));
+    CHECK(std::ranges::equal(sent_commands(),
+                             std::array<std::string_view, 5>{"send_text p3 /status", "send_keys p3 enter", "send_keys p3 right",
+                                                             "send_keys p3 right", "send_keys p3 esc"}));
+  }
+
+  SECTION("a cropped modal visible before submission receives no Enter") {
+    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "   Overview   Configuration   Session\n"});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 1>{"send_text p3 /status"}));
+  }
+
+  SECTION("scrollback alone cannot authorize modal keys") {
+    bench.fake.script_screens("p3", backend::read_source::recent, {overview, modal(configuration), modal(session)});
+    auto const result = drive();
+    CHECK(text(result, "outcome") == "needs_session");
+    CHECK_FALSE(bench.called("send_keys p3 right"));
+    CHECK_FALSE(bench.called("send_keys p3 esc"));
+  }
+}
+
 TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[activities][launch][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
@@ -400,6 +533,31 @@ TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[a
   CHECK(text(result, "blocked.evidence") == "screen");
   CHECK(text(result, "blocked.signal") == "overlay");
   CHECK(text(result, "capture").contains("Would you like"));
+  CHECK_FALSE(bench.called("send_text"));
+  CHECK_FALSE(bench.called("send_keys"));
+}
+
+TEST_CASE("a Codex folder-trust dialog blocks launch before the status command", "[activities][launch][blocked]") {
+  auto bench = stage(at("2026-12-03T10:00:00.000Z"));
+  script_ready_chat(bench, "p3", "x");
+  // The local host can report idle while the Codex 0.174.0 startup prompt waits for a person.
+  bench.fake.script_agent("p3", "codex", {backend::agent_status::idle});
+  bench.fake.script_screens("p3", backend::read_source::visible, {R"(Folder access
+/FIXTURE
+
+Trust this folder? Codex can read, edit, and run files here.
+Continue only if you trust these files.
+
+› 1. Trust and continue
+  2. Quit
+
+enter continue · esc back
+)"});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
+  CHECK(text(result, "outcome") == "blocked");
+  CHECK(text(result, "blocked.signal") == "overlay");
+  CHECK(text(result, "blocked.matched") == "Trust this folder?");
+  CHECK(number(result, "precheck.status_reads") == 0.0);
   CHECK_FALSE(bench.called("send_text"));
   CHECK_FALSE(bench.called("send_keys"));
 }
@@ -924,6 +1082,36 @@ TEST_CASE("await_quiet waits until no subagent in scope is running, and reports 
   CHECK(text(timed_out, "outcome") == "needs_session");
   CHECK(text(timed_out, "reason") == "1 subagent(s) still running after 5 s");
   CHECK(size_of(timed_out, "running") == 1U);
+}
+
+// The Claude command is built before the tab is opened (architecture 3.2): a launch that can't build it opens no tab and
+// types nothing. The run's workspace is still opened first.
+TEST_CASE("a Claude launch whose command can't be built opens no tab", "[activities][launch][claude]") {
+  auto       bench  = stage(at("2026-12-07T10:00:00.000Z")); // no claude_dir_ or hook command: the command can't be built
+  auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, input)));
+  CHECK(text(result, "outcome") == "driver_error");
+  CHECK(text(result, "reason").contains("no folder or hook command"));
+  CHECK(bench.called("create_workspace impulsor-run-1"));
+  CHECK_FALSE(bench.called("create_tab w2"));
+  CHECK_FALSE(bench.called("run"));
+  CHECK(text(result, "tab_id") == "<absent>");
+  CHECK(text(result, "pane_id") == "<absent>");
+}
+
+TEST_CASE("a start that fails after the tab opened still records the workspace, tab and pane", "[activities][launch]") {
+  auto bench = stage(at("2026-12-07T10:00:00.000Z"));
+  bench.fake.fail_next("run",
+                       backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
+  CHECK(text(result, "outcome") == "driver_error");
+  CHECK(text(result, "reason").contains("cannot start the agent"));
+  CHECK(text(result, "reason").contains("pane_gone"));
+  CHECK(text(result, "workspace_id") == "w2");
+  CHECK(text(result, "tab_id") == "t3");
+  CHECK(text(result, "pane_id") == "p3");
+  CHECK(bench.called("create_tab w2 A /FIXTURE"));
+  CHECK(bench.called("run p3 codex -s workspace-write -a on-request"));
 }
 
 TEST_CASE("a launch records the chat's binding, and a failed record is a driver error", "[activities][launch]") {

@@ -11,6 +11,7 @@ module impulsor.driver:support;
 import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
+import impulsor.session;
 import std;
 
 /// @cond internal
@@ -82,7 +83,7 @@ auto epoch_ms(host::codex::timestamp at) -> std::int64_t;
 auto sha256(std::string_view text) -> std::string;
 
 /// Describes a backend error in one line.
-auto describe(backend::error const& failure) -> std::string;
+auto describe(session::error const& failure) -> std::string;
 
 /// Parses @p text into @p T, refusing unknown members.
 template <class T> auto read_input(std::string_view text) -> std::expected<T, std::string> {
@@ -100,7 +101,7 @@ template <class T> auto write_result(T const& value) -> std::string {
 
 /// Watches one chat, and optionally more panes, for an approval or a question (R7, R16), recording each check.
 class watcher {
-  backend::terminal*         _terminal;
+  session::host*             _terminal;
   std::string                _pane;
   std::vector<std::string>   _also;
   watch_record               _record;
@@ -109,13 +110,13 @@ class watcher {
 public:
   /// What one check found.
   struct finding {
-    std::optional<backend::agent_state> state_;   ///< The chat's agent and status.
+    std::optional<session::agent_state> state_;   ///< The chat's agent and status.
     std::optional<blocked_info>         blocked_; ///< An approval or question, on any watched pane.
-    std::optional<backend::error>       error_;   ///< The backend failed.
+    std::optional<session::error>       error_;   ///< The terminal failed.
   };
 
   /// Watches @p pane, and @p also.
-  watcher(backend::terminal& terminal, std::string pane, std::vector<std::string> also = {});
+  watcher(session::host& terminal, std::string pane, std::vector<std::string> also = {});
 
   /// Reads each watched pane's status and visible screen.
   auto check() -> finding;

@@ -10,6 +10,7 @@ impulsor_add_module(driver
     impulsor::backend
     impulsor::host_codex
     impulsor::host_machine
+    impulsor::session
   PRIVATE_DEPS
     impulsor::host_claude
     impulsor::digest

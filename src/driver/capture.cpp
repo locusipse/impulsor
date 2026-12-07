@@ -12,6 +12,7 @@ module impulsor.driver;
 import :support;
 import impulsor.backend;
 import impulsor.host.claude;
+import impulsor.session;
 import std;
 
 /// @cond internal
@@ -100,7 +101,7 @@ public:
       result.recent_ = recent->text_;
     }
 
-    auto const info = terminal.process_info(_input.pane_id_);
+    auto const info = terminal.list_processes(_input.pane_id_);
     if (!info) {
       return failed(std::format("cannot read the processes: {}", describe(info.error())));
     }
