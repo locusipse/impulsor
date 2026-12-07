@@ -1,16 +1,13 @@
-# The impulsor activities on the engine's extension registry (architecture 3.2, 3.13): the chat steps, and the campaign's
-# setup and teardown steps.
+# The impulsor activities on the engine's extension registry (architecture 3.2, 3.13): their frozen contracts, the engine
+# adapter over impulsor.driver, and the bookkeeping and precondition steps that touch only the engine's records.
 impulsor_add_module(activities
   LAYER domain
   DOMAIN activities
   INTERFACES activities.cppm
-  PRIVATE_INTERFACES support.cppm
-  SOURCES activities.cpp support.cpp launch.cpp send.cpp await_turn.cpp capture.cpp bookkeeping.cpp campaign.cpp machine.cpp
+  PRIVATE_INTERFACES json.cppm
+  SOURCES activities.cpp contract.cpp bookkeeping.cpp precondition.cpp
   DEPS
-    impulsor::backend
-    impulsor::host_codex
-    impulsor::host_claude
-    impulsor::host_machine
+    impulsor::driver
     centurion_engine::activity
     centurion_engine::async
     centurion_engine::extension
@@ -20,6 +17,8 @@ impulsor_add_module(activities
     centurion_engine::crypto
   TEST_DEPS
     glaze::glaze
+    impulsor::digest
+    centurion_engine::crypto
     centurion_engine::runtime
     centurion_engine::workflow)
 

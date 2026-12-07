@@ -1,21 +1,20 @@
 /// @file
-/// @brief What the activities share: the watcher, the result parts they have in common, and JSON helpers.
+/// @brief What the operations share: the watcher, the result parts they have in common, and JSON helpers.
 ///
-/// An internal partition: the activities' implementation units import it; consumers never see it.
+/// An internal partition: the driver's implementation units import it; consumers never see it.
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities:support;
+module impulsor.driver:support;
 
-import centurion.engine.activity;
 import impulsor.backend;
 import impulsor.host.claude;
 import impulsor.host.codex;
 import std;
 
 /// @cond internal
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 /// A Claude Code turn's ID, from the UserPromptSubmit that opened it: Claude's prompt ID when the hook carries one,
 /// else the session and the submit's time.
@@ -81,12 +80,6 @@ auto epoch_ms(host::codex::timestamp at) -> std::int64_t;
 
 /// Lowercase hexadecimal SHA-256.
 auto sha256(std::string_view text) -> std::string;
-
-/// A successful activity result.
-auto succeed(std::string result_json) -> centurion::engine::activity::execution_result;
-
-/// A failed activity result that is never retried, for input no retry could fix.
-auto invalid_input(std::string message) -> centurion::engine::activity::execution_result;
 
 /// Describes a backend error in one line.
 auto describe(backend::error const& failure) -> std::string;
@@ -163,18 +156,14 @@ public:
   }
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
 template <>
-struct glz::meta<impulsor::activities::blocked_info> : impulsor::activities::underscore_keys<impulsor::activities::blocked_info> {
-};
+struct glz::meta<impulsor::driver::blocked_info> : impulsor::driver::underscore_keys<impulsor::driver::blocked_info> {};
 template <>
-struct glz::meta<impulsor::activities::intent_content>
-    : impulsor::activities::underscore_keys<impulsor::activities::intent_content> {};
+struct glz::meta<impulsor::driver::intent_content> : impulsor::driver::underscore_keys<impulsor::driver::intent_content> {};
 template <>
-struct glz::meta<impulsor::activities::claude_files> : impulsor::activities::underscore_keys<impulsor::activities::claude_files> {
-};
+struct glz::meta<impulsor::driver::claude_files> : impulsor::driver::underscore_keys<impulsor::driver::claude_files> {};
 template <>
-struct glz::meta<impulsor::activities::watch_record> : impulsor::activities::underscore_keys<impulsor::activities::watch_record> {
-};
+struct glz::meta<impulsor::driver::watch_record> : impulsor::driver::underscore_keys<impulsor::driver::watch_record> {};
 /// @endcond

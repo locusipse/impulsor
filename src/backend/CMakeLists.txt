@@ -3,6 +3,7 @@ impulsor_add_module(backend
   LAYER domain
   DOMAIN backend
   INTERFACES backend.cppm
-  SOURCES backend.cpp)
+  SOURCES backend.cpp
+  ENGINE_FREE)
 
 add_subdirectory(herdr)

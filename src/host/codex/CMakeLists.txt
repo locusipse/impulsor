@@ -5,7 +5,8 @@ impulsor_add_module(host_codex
   INTERFACES codex.cppm
   PRIVATE_INTERFACES zstd.cppm
   SOURCES codex.cpp index.cpp classify.cpp zstd.cpp
-  PRIVATE_DEPS glaze::glaze zstd::zstd)
+  PRIVATE_DEPS glaze::glaze zstd::zstd
+  ENGINE_FREE)
 
 # The redacted rollouts the tests read (provenance in testdata/README.md).
 if(TARGET impulsor_host_codex_tests)

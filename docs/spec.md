@@ -9,7 +9,7 @@ product's PRD, in the private products repository
 
 ## Direction
 
-Status (2026-12-07): decided, not built. The owner decided on 2026-12-07
+Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided on 2026-12-07
 what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
 [ADR 0008](adr/0008-library-and-single-session-cli.md)):
 

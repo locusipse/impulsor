@@ -8,13 +8,13 @@
  * the settings file's original aside once per campaign; `release` closes only workspaces still labelled with the run
  * that created them, never kills a process, and waits for the agents to exit on their own. Each reports what it saw
  * before and after, so the change is evidence in the run's history.
- * @see impulsor.activities
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -23,7 +23,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
+namespace impulsor::driver {
 
 struct fixture_input {
   std::string                action_;
@@ -92,34 +92,27 @@ struct release_result {
   std::optional<std::uint64_t>   released_chats_{};
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
 template <>
-struct glz::meta<impulsor::activities::fixture_input>
-    : impulsor::activities::underscore_keys<impulsor::activities::fixture_input> {};
+struct glz::meta<impulsor::driver::fixture_input> : impulsor::driver::underscore_keys<impulsor::driver::fixture_input> {};
 template <>
-struct glz::meta<impulsor::activities::fixture_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::fixture_result> {};
+struct glz::meta<impulsor::driver::fixture_result> : impulsor::driver::underscore_keys<impulsor::driver::fixture_result> {};
 template <>
-struct glz::meta<impulsor::activities::host_config_input>
-    : impulsor::activities::underscore_keys<impulsor::activities::host_config_input> {};
+struct glz::meta<impulsor::driver::host_config_input> : impulsor::driver::underscore_keys<impulsor::driver::host_config_input> {};
 template <>
-struct glz::meta<impulsor::activities::host_config_state>
-    : impulsor::activities::underscore_keys<impulsor::activities::host_config_state> {};
+struct glz::meta<impulsor::driver::host_config_state> : impulsor::driver::underscore_keys<impulsor::driver::host_config_state> {};
 template <>
-struct glz::meta<impulsor::activities::host_config_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::host_config_result> {};
+struct glz::meta<impulsor::driver::host_config_result> : impulsor::driver::underscore_keys<impulsor::driver::host_config_result> {
+};
 template <>
-struct glz::meta<impulsor::activities::release_input>
-    : impulsor::activities::underscore_keys<impulsor::activities::release_input> {};
+struct glz::meta<impulsor::driver::release_input> : impulsor::driver::underscore_keys<impulsor::driver::release_input> {};
 template <>
-struct glz::meta<impulsor::activities::release_workspace>
-    : impulsor::activities::underscore_keys<impulsor::activities::release_workspace> {};
+struct glz::meta<impulsor::driver::release_workspace> : impulsor::driver::underscore_keys<impulsor::driver::release_workspace> {};
 template <>
-struct glz::meta<impulsor::activities::release_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::release_result> {};
+struct glz::meta<impulsor::driver::release_result> : impulsor::driver::underscore_keys<impulsor::driver::release_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace machine = host::machine;
@@ -582,5 +575,5 @@ auto start_release(request call, services& with) -> std::unique_ptr<operation> {
   return std::make_unique<release_operation>(*input, std::move(call), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

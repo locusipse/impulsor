@@ -14,6 +14,9 @@
 # Targets are registered by the helpers in targets.cmake. Test targets are not
 # registered: they may compose modules across boundaries, but production
 # targets must never link them (checked below).
+#
+# A module marked ENGINE_FREE (the terminal library) must not use
+# centurion-engine at all; _hp_check_engine_free() below states the rule.
 
 include_guard(GLOBAL)
 
@@ -87,6 +90,87 @@ function(_hp_direct_deps target registered tests out_var)
   endforeach()
   list(REMOVE_DUPLICATES result)
   set(${out_var} "${result}" PARENT_SCOPE)
+endfunction()
+
+# Fails the configure when an ENGINE_FREE module reaches centurion-engine.
+# For the module and for its colocated test target:
+#   (a) the transitive closure of LINK_LIBRARIES and INTERFACE_LINK_LIBRARIES,
+#       with aliases resolved, names no centurion_engine::* or centurion_engine_*
+#       item, no target whose sources live under extern/centurion-engine, no
+#       generator expression that mentions centurion, and no *registered*
+#       target that is not itself ENGINE_FREE. Other generator expressions are
+#       skipped; unregistered targets (vendored zstd, glaze, Catch2) are third
+#       party and pass.
+#   (b) the same walk starts from the test target, so TEST_DEPS are covered.
+#   (c) the module's own directory (not recursive) has no *.cppm, *.cpp or
+#       *.t.cpp line that imports, includes or names centurion.
+function(_hp_check_engine_free target registered)
+  set(errors "")
+  set(roots "${target}")
+  get_target_property(test_target "${target}" IMPULSOR_TEST_TARGET)
+  if(test_target)
+    list(APPEND roots "${test_target}")
+  endif()
+
+  foreach(root IN LISTS roots)
+    set(visited "${root}")
+    set(queue "${root}")
+    while(queue)
+      list(POP_FRONT queue current)
+      get_target_property(link "${current}" LINK_LIBRARIES)
+      get_target_property(iface "${current}" INTERFACE_LINK_LIBRARIES)
+      foreach(raw IN LISTS link iface)
+        if(NOT raw OR raw MATCHES "-NOTFOUND$")
+          continue()
+        endif()
+        _hp_resolve("${raw}" dep)
+        if(dep MATCHES "\\$<")
+          if(dep MATCHES "centurion")
+            list(APPEND errors "${root}: ${current} links '${raw}', a generator expression naming centurion")
+          endif()
+          continue()
+        endif()
+        if(dep MATCHES "^centurion_engine(::|_)")
+          list(APPEND errors "${root}: ${current} links ${dep}")
+          continue()
+        endif()
+        if(NOT TARGET "${dep}")
+          continue()
+        endif()
+        get_target_property(source_dir "${dep}" SOURCE_DIR)
+        if(source_dir AND source_dir MATCHES "^${PROJECT_SOURCE_DIR}/extern/centurion-engine(/|$)")
+          list(APPEND errors "${root}: ${current} links ${dep}, built from the engine in ${source_dir}")
+          continue()
+        endif()
+        if(dep IN_LIST registered)
+          get_target_property(free "${dep}" IMPULSOR_ENGINE_FREE)
+          if(NOT free)
+            list(APPEND errors "${root}: ${current} links ${dep}, which is not ENGINE_FREE")
+          endif()
+        endif()
+        if(NOT dep IN_LIST visited)
+          list(APPEND visited "${dep}")
+          list(APPEND queue "${dep}")
+        endif()
+      endforeach()
+    endwhile()
+  endforeach()
+
+  get_target_property(source_dir "${target}" SOURCE_DIR)
+  file(GLOB unit_files "${source_dir}/*.cppm" "${source_dir}/*.cpp")
+  foreach(file IN LISTS unit_files)
+    file(STRINGS "${file}" hits REGEX
+      "^[ \t]*(export[ \t]+)?import[ \t]+centurion|#include.*centurion|centurion::")
+    if(hits)
+      list(GET hits 0 first)
+      list(APPEND errors "${file} names centurion: ${first}")
+    endif()
+  endforeach()
+
+  if(errors)
+    list(JOIN errors "\n  " joined)
+    message(FATAL_ERROR "Architecture: ENGINE_FREE target ${target} is not engine-free:\n  ${joined}")
+  endif()
 endfunction()
 
 function(impulsor_check_architecture)
@@ -168,4 +252,14 @@ function(impulsor_check_architecture)
 
   list(LENGTH registered count)
   message(STATUS "Architecture: ${count} production targets checked")
+
+  set(engine_free_count 0)
+  foreach(target IN LISTS registered)
+    get_target_property(free "${target}" IMPULSOR_ENGINE_FREE)
+    if(free)
+      _hp_check_engine_free("${target}" "${registered}")
+      math(EXPR engine_free_count "${engine_free_count} + 1")
+    endif()
+  endforeach()
+  message(STATUS "Architecture: ${engine_free_count} engine-free targets checked")
 endfunction()

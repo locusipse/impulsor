@@ -208,12 +208,13 @@ public:
       -> engine::async::task<engine::activity::execution_result> override {
     auto const& claimed = context.claim_.activity_;
     _world->answer(activities::qualified_name(_kind) + "#recorded", claimed.command_key_, claimed.input_json_);
-    co_return activities::start(
-        _kind,
-        activities::request{.run_id_ = claimed.run_id_, .command_key_ = claimed.command_key_, .input_json_ = claimed.input_json_},
-        *_services)
-        ->advance()
-        .done_.value();
+    co_return activities::to_engine(activities::start(_kind,
+                                                      activities::request{.run_id_      = claimed.run_id_,
+                                                                          .command_key_ = claimed.command_key_,
+                                                                          .input_json_  = claimed.input_json_},
+                                                      *_services)
+                                        ->advance()
+                                        .done_.value());
   }
 };
 

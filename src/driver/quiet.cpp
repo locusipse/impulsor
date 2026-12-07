@@ -1,14 +1,14 @@
 /**
  * @file
- * @brief Implements `impulsor.precondition` (R22) and `impulsor.await_quiet` (R23): the activities that look past one
- * turn, at the campaign's earlier runs and at subagents (or, for Claude Code, background tasks) still working.
- * @see impulsor.activities
+ * @brief Implements `impulsor.await_quiet` (R23): the activity that looks past one turn, at subagents (or, for Claude
+ * Code, background tasks) still working.
+ * @see impulsor.driver
  */
 module;
 
 #include <glaze/json.hpp>
 
-module impulsor.activities;
+module impulsor.driver;
 
 import :support;
 import impulsor.backend;
@@ -18,22 +18,7 @@ import std;
 
 /// @cond internal
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
-namespace impulsor::activities {
-
-struct precondition_input {
-  std::string campaign_;
-  std::string scenario_;
-  std::string outcome_;
-};
-
-struct precondition_result {
-  std::string                outcome_;
-  std::optional<std::string> reason_{};
-  std::string                scenario_;
-  std::string                required_;
-  std::optional<std::string> found_run_{};
-  std::optional<std::string> found_outcome_{};
-};
+namespace impulsor::driver {
 
 struct quiet_input {
   std::string                 pane_id_;
@@ -61,69 +46,18 @@ struct quiet_result {
   std::optional<std::string>   capture_{};
 };
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 
+template <> struct glz::meta<impulsor::driver::quiet_input> : impulsor::driver::underscore_keys<impulsor::driver::quiet_input> {};
+template <> struct glz::meta<impulsor::driver::quiet_child> : impulsor::driver::underscore_keys<impulsor::driver::quiet_child> {};
 template <>
-struct glz::meta<impulsor::activities::precondition_input>
-    : impulsor::activities::underscore_keys<impulsor::activities::precondition_input> {};
-template <>
-struct glz::meta<impulsor::activities::precondition_result>
-    : impulsor::activities::underscore_keys<impulsor::activities::precondition_result> {};
-template <>
-struct glz::meta<impulsor::activities::quiet_input> : impulsor::activities::underscore_keys<impulsor::activities::quiet_input> {};
-template <>
-struct glz::meta<impulsor::activities::quiet_child> : impulsor::activities::underscore_keys<impulsor::activities::quiet_child> {};
-template <>
-struct glz::meta<impulsor::activities::quiet_result> : impulsor::activities::underscore_keys<impulsor::activities::quiet_result> {
-};
+struct glz::meta<impulsor::driver::quiet_result> : impulsor::driver::underscore_keys<impulsor::driver::quiet_result> {};
 
-namespace impulsor::activities {
+namespace impulsor::driver {
 namespace {
 
 namespace codex = host::codex;
 using std::chrono::milliseconds;
-
-class precondition_operation final : public operation {
-  precondition_input _input;
-  request            _call;
-  services*          _services;
-
-public:
-  precondition_operation(precondition_input input, request call, services& with)
-      : _input(std::move(input)), _call(std::move(call)), _services(&with) {
-  }
-
-  auto advance() -> step override {
-    auto result = precondition_result{
-        .outcome_ = std::string(to_string(outcome::ok)), .scenario_ = _input.scenario_, .required_ = _input.outcome_};
-    auto const finish = [&](outcome how, std::string reason) {
-      result.outcome_ = std::string(to_string(how));
-      result.reason_  = std::move(reason);
-      return step{.done_ = succeed(write_result(result)), .wait_ = {}};
-    };
-    if (!_services->latest_run_) {
-      return finish(outcome::driver_error, "this process keeps no record of earlier runs");
-    }
-    auto const latest = _services->latest_run_(_input.campaign_, _input.scenario_, _call.run_id_);
-    if (!latest) {
-      return finish(outcome::driver_error, std::format("cannot read earlier runs: {}", latest.error()));
-    }
-    if (!latest->has_value()) {
-      return finish(outcome::needs_session, std::format("no run of {} in campaign {}", _input.scenario_, _input.campaign_));
-    }
-    result.found_run_     = (**latest).run_id_;
-    result.found_outcome_ = (**latest).outcome_;
-    if (!(**latest).outcome_) {
-      return finish(outcome::needs_session,
-                    std::format("the latest run of {} ({}) hasn't ended", _input.scenario_, (**latest).run_id_));
-    }
-    if (*(**latest).outcome_ != _input.outcome_) {
-      return finish(outcome::needs_session, std::format("the latest run of {} ({}) ended {}, not {}", _input.scenario_,
-                                                        (**latest).run_id_, *(**latest).outcome_, _input.outcome_));
-    }
-    return step{.done_ = succeed(write_result(result)), .wait_ = {}};
-  }
-};
 
 class quiet_operation final : public operation {
   quiet_input                           _input;
@@ -300,17 +234,6 @@ public:
 
 } // namespace
 
-auto start_precondition(request call, services& with) -> std::unique_ptr<operation> {
-  auto input = read_input<precondition_input>(call.input_json_);
-  if (!input) {
-    return std::make_unique<refused>(std::format("impulsor.precondition input: {}", input.error()));
-  }
-  if (input->scenario_.empty() || input->outcome_.empty()) {
-    return std::make_unique<refused>("impulsor.precondition input: scenario and outcome are required");
-  }
-  return std::make_unique<precondition_operation>(std::move(*input), std::move(call), with);
-}
-
 auto start_await_quiet(request call, services& with) -> std::unique_ptr<operation> {
   auto input = read_input<quiet_input>(call.input_json_);
   if (!input) {
@@ -325,5 +248,5 @@ auto start_await_quiet(request call, services& with) -> std::unique_ptr<operatio
   return std::make_unique<quiet_operation>(std::move(*input), with);
 }
 
-} // namespace impulsor::activities
+} // namespace impulsor::driver
 /// @endcond

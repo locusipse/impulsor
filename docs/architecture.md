@@ -13,7 +13,9 @@ extracted from Centurion; the gaps this design relied on (G1 to G8) are
 recorded in `centurion-engine/docs/extraction-plan.md`. Sections 1 to 4
 describe impulsor as it is built today; the target, a terminal library
 without the engine, and the steps to it are in
-[section 5](#5-target-the-terminal-library).
+[section 5](#5-target-the-terminal-library). Step 1 of those is built: the
+terminal and host work is the engine-free `impulsor.driver`, and the
+engine activities wrap it ([3.2](#32-activities)).
 
 Sources: the T-071 prototype driver (`herdr_driver.py`), the design
 discussion, a survey of Centurion at `b98cb4aa`, and a validation of this
@@ -148,6 +150,29 @@ Registered through the engine's extension registry. Each one has a
 namespaced identity, a contract version, an effect class and a schema.
 Command keys are the scenario's step IDs.
 
+**Driver and adapter.** The work behind the activities is not engine-bound.
+`impulsor.driver` (`src/driver/`) holds the eight operations (`launch`,
+`send`, `await_turn`, `capture`, `await_quiet`, `fixture`, `host_config`,
+`release`) as state machines. `driver::start(kind, request, services, hooks)`
+takes JSON input and returns an `operation` whose `advance` does one short
+round of backend and host reads and finishes with a `driver::result` (a
+`succeeded` or `failed` status, the result or error JSON, the error class and
+message). The module imports `impulsor.backend`, the host readers and
+`impulsor.digest`, and names no engine type; the build enforces that
+([5.2](#52-construction-plan)). `impulsor.activities` (`src/activities/`) is
+the engine side: the registration, the frozen contracts (`contract.cpp`), the
+capability grants, the adapter that runs an operation on the engine's
+executor and sleeps between rounds, and the three activities that touch only
+the engine's records (`decide`, `stop`, `precondition`). Its `start` handles
+those three and forwards the other kinds to `driver::start`. `to_engine`
+maps a `driver::result` one to one onto the engine's `execution_result`
+(`succeeded` or `failed`, the same JSON and error fields, no retry delay, no
+park), so an activity's behaviour is the driver's. `activities::services`
+extends `driver::services` with the engine-side members (the latest-run
+lookup, the evidence repository, the identifier source). The driver's JSON
+interface is not the final session API; that is
+[5.3](#53-open).
+
 | Activity | Input | Does | Result | Effect class |
 |---|---|---|---|---|
 | `impulsor.precondition` | campaign, scenario, outcome | finds the latest run of that scenario in the campaign | the run found, its outcome, pass or fail | observation |
@@ -159,7 +184,7 @@ Command keys are the scenario's step IDs.
 | `impulsor.release` | chat | ends a chat's registration after the session has finished with it (the pane is not closed by default) | released at | not idempotent |
 
 The effect-class names above are descriptive. The engine classes
-(`store::activity_effect`, set in `src/activities/support.cpp`): `launch`
+(`store::activity_effect`, set in `src/activities/contract.cpp`): `launch`
 and `fixture` are `at_most_once`, `send` is `reconcilable`, `host_config`
 and `release` are `idempotent`, and the rest are `pure`.
 
@@ -268,6 +293,16 @@ setup and teardown recorded in its `cleanup.md`. The run showed:
   and P2 was sent at once from the rollout's turn end.
 
 ### 3.4 Host readers
+
+The readers are part of the engine-free library and use no engine type. The
+digests the Claude and machine readers and the driver record (the prompt
+digest, the screen, reply, intent and text digests) come from
+`impulsor.digest` (`src/libs/digest/`), a local FIPS 180-4 SHA-256
+that spells its result like the engine's `sha256_hex`. The activities' tests
+check the two agree on every length from 0 to 300 and on a 1 MiB input. The
+frozen contract digests of the activities (their input and result schema
+digests, [3.2](#32-activities)) stay on the engine's crypto, so a digest bug
+cannot change a registered contract.
 
 Normalised host events, tagged with run and chat: `session_bound`,
 `host_identity`, `turn_started`, `turn_ended` (with `end_type` and `kind`),
@@ -728,7 +763,7 @@ but impulsor doesn't drive it: it launches no headless run (see the
 
 ## 5. Target: the terminal library
 
-Status (2026-12-07): decided, not built. The owner decided that impulsor
+Status (2026-12-07): decided; step 1 built, steps 2 to 5 not. The owner decided that impulsor
 becomes a library for terminal programs and a single-session CLI, owns its
 terminal layer and stops depending on centurion-engine
 ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
@@ -765,19 +800,46 @@ lines of C++) becomes:
 
 | Today | Size | Uses the engine | In the target |
 |---|---|---|---|
-| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **Stays** in the library. Gains the pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2); herdr is removed (step 5). |
-| `host/`: the Claude Code, Codex and machine readers ([3.4](#34-host-readers)) | 4.6k lines | only the engine's crypto, in 2 files | **Stays** in the library. The 2 files stop using the engine's crypto before step 5. |
-| `activities/`: launch, send, await_turn, capture, the campaign steps ([3.2](#32-activities)) | 6.8k lines | engine activities | **Recut.** The work behind them (start, send, watch, capture) becomes library calls behind the library's interface (step 1); the engine activities that wrap them stay with the engine-backed CLI until step 5. |
+| `backend/`: the `terminal` interface, the `owned` guard, the fake, herdr ([3.3](#33-terminal-backend-herdr)) | 2.2k lines | no | **In the library (`ENGINE_FREE`).** Gains the pseudo-terminal implementation with libghostty-vt, the recorder and the events (step 2); herdr is removed (step 5). |
+| `host/`: the Claude Code, Codex and machine readers ([3.4](#34-host-readers)) | 4.6k lines | no (the 2 files that used the engine's crypto use `impulsor.digest`) | **In the library (`ENGINE_FREE`).** |
+| `activities/`: launch, send, await_turn, capture, the campaign steps ([3.2](#32-activities)) | 6.8k lines | engine activities | **Recut:** the work is `impulsor.driver`, in the library; the engine activities wrap it and stay with the engine-backed CLI until step 5. |
 | `scenario/`, `store/`, `evidence/`, `viewer/`, `cmds/`, with the Lua library and scenarios ([3.1](#31-scenarios-lua), [3.6](#36-evidence), [3.10](#310-viewer), [3.11](#311-cli)) | about 6k lines | orchestration bound to the engine | **Moves to Centurion:** running scenarios and campaigns becomes Centurion workflows (step 4). `cmds/` is **recut** into the single-session CLI. The engine-bound rest goes with the engine (step 5). |
 
 ### 5.2 Construction plan
 
 Each step keeps the tests green.
 
-1. **Extract the library behind a clear interface.** The library holds
-   `backend/`, `host/` and the work of `activities/`, and uses no engine
-   type in its interface. The CLI stays on the engine meanwhile, on top of
-   the library.
+1. **Extract the library behind a clear interface.** Built. The library
+   holds `backend/`, `host/` and the work of `activities/`, and uses no
+   engine type. The CLI stays on the engine meanwhile, on top of the
+   library. The library is a set of modules, each marked `ENGINE_FREE` in
+   CMake, not one target; an aggregate `impulsor::library` target and how
+   centurion pins impulsor are left to step 3 ([5.3](#53-open)).
+
+   | Module | Directory | Holds |
+   |---|---|---|
+   | `impulsor.digest` | `src/libs/digest/` | A local SHA-256 ([3.4](#34-host-readers)). |
+   | `impulsor.backend` | `src/backend/` | The `terminal` interface, the `owned` guard and the fake ([3.3](#33-terminal-backend-herdr)). |
+   | `impulsor.backend.herdr` | `src/backend/herdr/` | The herdr backend. |
+   | `impulsor.host.codex`, `.claude`, `.machine` | `src/host/` | The host and machine readers ([3.4](#34-host-readers)). |
+   | `impulsor.driver` | `src/driver/` | The eight operations behind `driver::start` ([3.2](#32-activities)). |
+   | `impulsor.activities` | `src/activities/` | On top, and engine-bound: the registration, contracts, adapter and the activities that touch only the engine's records. Not in the library. |
+
+   **The `ENGINE_FREE` rule.** `impulsor_add_module(... ENGINE_FREE)` marks a
+   module as part of the library. At configure time
+   `impulsor_check_architecture()` (`cmake/architecture.cmake`) fails if such
+   a module, or its colocated tests, link centurion-engine directly or
+   transitively (aliases resolved), if it links a registered module that is
+   not `ENGINE_FREE`, or if a `.cppm`, `.cpp` or `.t.cpp` file beside its
+   `CMakeLists.txt` imports, includes or names `centurion`. Vendored
+   third-party targets (glaze, zstd, Catch2) are not first-party and pass.
+   Configure prints `Architecture: N engine-free targets checked`.
+
+   The driver's interface is JSON in and JSON out, as the activities'
+   contracts are, and it keeps herdr's wording (`backend_name_` defaults to
+   `herdr`, the herdr status spellings). It is not the final session API:
+   the typed session interface, the neutral wording and the pseudo-terminal
+   session come in steps 2 and 3 ([5.3](#53-open)).
 2. **Add the libghostty-vt backend beside herdr.** impulsor's pseudo-terminal
    layer starts and supervises the program, feeds its output to
    libghostty-vt, records the session and emits events. The existing
