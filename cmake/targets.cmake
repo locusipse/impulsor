@@ -12,10 +12,20 @@
 #     [SOURCES <file.cpp>...]    # implementation units
 #     [DEPS <target>...]         # PUBLIC: imported by the interface
 #     [PRIVATE_DEPS <target>...] # used only by implementation units
-#     [TEST_DEPS <target>...])   # extra dependencies of the colocated tests
+#     [TEST_DEPS <target>...]    # extra dependencies of the colocated tests
+#     [ENGINE_FREE])             # part of the terminal library: see below
 #
 #   Creates the static library impulsor_<name> and the alias
 #   impulsor::<name>, which is what consumers link.
+#
+#   ENGINE_FREE marks the module as part of the engine-free terminal library
+#   (docs/architecture.md section 5). It sets IMPULSOR_ENGINE_FREE on the
+#   target and records the colocated test target in IMPULSOR_TEST_TARGET.
+#   impulsor_check_architecture() then fails the configure when the module or
+#   its tests link centurion-engine (directly or transitively, aliases
+#   resolved), link a registered module that is not ENGINE_FREE, or when a
+#   .cppm, .cpp or .t.cpp file beside the CMakeLists.txt imports, includes or
+#   names centurion. Vendored third-party targets are not first-party and pass.
 #
 #   impulsor_add_executable(<target>
 #     LAYER cmd|service|tool
@@ -115,7 +125,7 @@ function(_hp_add_colocated_tests owner)
 endfunction()
 
 function(impulsor_add_module name)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "LAYER;DOMAIN" "INTERFACES;PRIVATE_INTERFACES;SOURCES;DEPS;PRIVATE_DEPS;TEST_DEPS")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "ENGINE_FREE" "LAYER;DOMAIN" "INTERFACES;PRIVATE_INTERFACES;SOURCES;DEPS;PRIVATE_DEPS;TEST_DEPS")
   set(target "impulsor_${name}")
   if(NOT arg_LAYER STREQUAL "lib" AND NOT arg_LAYER STREQUAL "domain")
     message(FATAL_ERROR "impulsor_add_module(${name}): LAYER must be lib or domain")
@@ -153,6 +163,12 @@ function(impulsor_add_module name)
   endif()
 
   _hp_add_colocated_tests("${target}" LINK "${target}" ${arg_TEST_DEPS})
+  if(arg_ENGINE_FREE)
+    set_property(TARGET "${target}" PROPERTY IMPULSOR_ENGINE_FREE TRUE)
+    if(TARGET "${target}_tests")
+      set_property(TARGET "${target}" PROPERTY IMPULSOR_TEST_TARGET "${target}_tests")
+    endif()
+  endif()
 endfunction()
 
 function(impulsor_add_executable target)

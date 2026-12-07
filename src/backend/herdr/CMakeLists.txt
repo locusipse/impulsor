@@ -6,7 +6,8 @@ impulsor_add_module(backend_herdr
   SOURCES herdr.cpp socket.cpp
   DEPS impulsor::backend
   PRIVATE_DEPS glaze::glaze
-  TEST_DEPS glaze::glaze)
+  TEST_DEPS glaze::glaze
+  ENGINE_FREE)
 
 # herdr's own API schema, which the contract tests check every request and response against (testdata/README.md).
 if(TARGET impulsor_backend_herdr_tests)
