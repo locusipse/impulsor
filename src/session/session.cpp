@@ -49,6 +49,9 @@ auto terminal_host::close_group(std::string_view group_id) -> result<void> {
 }
 
 auto terminal_host::spawn(spawn_request const& request) -> spawn_result {
+  if (!request.argv_.empty()) {
+    return std::unexpected(spawn_error{.error_ = unsupported("direct argument-vector launch"), .opened_ = std::nullopt});
+  }
   if (!request.env_.empty()) {
     return std::unexpected(spawn_error{.error_ = unsupported("extra environment variables"), .opened_ = std::nullopt});
   }

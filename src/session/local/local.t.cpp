@@ -207,6 +207,46 @@ TEST_CASE("a program's output is the screen, and its exit is reported", "[local]
   CHECK(log.back().data_ == "exit 3");
 }
 
+TEST_CASE("a direct launch passes literal arguments to an absolute executable", "[local]") {
+  auto       bench   = ::bench{};
+  auto const literal = std::string{"$(echo expanded); * \" and '"};
+  auto const started = bench.host.spawn({.group_id_ = bench.group.group_id_,
+                                         .label_    = "direct",
+                                         .cwd_      = {},
+                                         .command_  = {},
+                                         .env_      = {},
+                                         .size_     = std::nullopt,
+                                         .argv_     = {IMPULSOR_SESSION_PROBE, "say", literal, "exit", "7"}});
+  REQUIRE(started.has_value());
+  CHECK(exit_of(bench.host, started->session_id_).code_ == 7);
+  CHECK(screen_of(bench.host, started->session_id_) == literal);
+}
+
+TEST_CASE("an invalid direct launch opens no session", "[local]") {
+  auto bench   = ::bench{};
+  auto request = session::spawn_request{.group_id_ = bench.group.group_id_,
+                                        .label_    = "direct",
+                                        .cwd_      = {},
+                                        .command_  = {},
+                                        .env_      = {},
+                                        .size_     = std::nullopt,
+                                        .argv_     = {IMPULSOR_SESSION_PROBE, "say", "hello"}};
+  SECTION("the request includes a shell command") {
+    request.command_ = "true";
+  }
+  SECTION("the executable is relative") {
+    request.argv_.front() = "session-probe";
+  }
+  SECTION("an argument contains an embedded NUL") {
+    request.argv_.back() = std::string{"before\0after", 12};
+  }
+
+  auto const started = bench.host.spawn(request);
+  REQUIRE_FALSE(started.has_value());
+  CHECK(started.error().error_.kind_ == session::error_kind::rejected);
+  CHECK_FALSE(started.error().opened_.has_value());
+}
+
 TEST_CASE("a recorded local session replays the probe screen, title and size", "[local][recording]") {
   auto const cast    = cast_directory{};
   auto       bench   = ::bench{};
