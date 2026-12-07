@@ -5,7 +5,9 @@
 #
 # - lib may depend only on other libs.
 # - domain may depend on libs, on modules of its own domain, and on modules of
-#   another domain only when declared with impulsor_allow_domain_dependency().
+#   another domain only when declared with impulsor_allow_domain_dependency()
+#   (the declarations are in src/CMakeLists.txt, next to the add_subdirectory
+#   calls).
 # - cmd, service and tool may depend on domains and libs, never on each other.
 # - The graph of registered targets must be acyclic.
 #
@@ -34,9 +36,27 @@ function(impulsor_allow_domain_dependency from to)
   set_property(GLOBAL APPEND PROPERTY IMPULSOR_ALLOWED_DOMAIN_EDGES "${from}->${to}")
 endfunction()
 
+# The real target a link item names: unwraps $<LINK_ONLY:x>, then maps an ALIAS
+# target (impulsor::backend) to the target it aliases (impulsor_backend).
+# Anything else (a generator expression, a plain library name) is returned
+# unchanged.
+function(_hp_resolve dep out_var)
+  if(dep MATCHES "^\\$<LINK_ONLY:([^$<>]+)>$")
+    set(dep "${CMAKE_MATCH_1}")
+  endif()
+  if(dep AND TARGET "${dep}")
+    get_target_property(aliased "${dep}" ALIASED_TARGET)
+    if(aliased)
+      set(dep "${aliased}")
+    endif()
+  endif()
+  set(${out_var} "${dep}" PARENT_SCOPE)
+endfunction()
+
 # Direct first-party dependencies of <target>, from both its link and usage
-# requirements. Fails on generator expressions naming first-party targets,
-# because they cannot be evaluated reliably at configure time.
+# requirements. Edges written as aliases (impulsor::backend) count as edges to
+# the aliased target. Fails on generator expressions naming first-party
+# targets, because they cannot be evaluated reliably at configure time.
 function(_hp_direct_deps target registered tests out_var)
   get_target_property(link "${target}" LINK_LIBRARIES)
   get_target_property(iface "${target}" INTERFACE_LINK_LIBRARIES)
@@ -45,14 +65,14 @@ function(_hp_direct_deps target registered tests out_var)
     if(NOT dep OR dep MATCHES "-NOTFOUND$")
       continue()
     endif()
-    # A PRIVATE dependency of a static library propagates as $<LINK_ONLY:dep>;
-    # it is still a plain production edge.
-    if(dep MATCHES "^\\$<LINK_ONLY:([^$<>]+)>$")
-      set(dep "${CMAKE_MATCH_1}")
-    endif()
+    # A PRIVATE dependency of a static library propagates as $<LINK_ONLY:dep>
+    # and first-party edges are written as aliases; both are plain production
+    # edges.
+    _hp_resolve("${dep}" dep)
     if(dep MATCHES "\\$<")
       foreach(candidate IN LISTS registered tests)
-        if(dep MATCHES "(^|[^A-Za-z0-9_])${candidate}([^A-Za-z0-9_]|$)")
+        string(REGEX REPLACE "^impulsor_" "impulsor::" alias "${candidate}")
+        if(dep MATCHES "(^|[^A-Za-z0-9_])(${candidate}|${alias})([^A-Za-z0-9_]|$)")
           message(FATAL_ERROR "Architecture: ${target} links '${dep}'. Generator expressions on first-party targets cannot be checked; link the target directly.")
         endif()
       endforeach()
