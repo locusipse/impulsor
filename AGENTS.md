@@ -28,6 +28,7 @@ boundary are the owning product's
 | History: the original build brief (workstreams, safety rules, early decisions) | [docs/handoff.md](docs/handoff.md) |
 | Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
 | The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), [architecture 3.3](docs/architecture.md#33-terminal-backend-herdr), [ADR 0009](docs/adr/0009-session-interface-and-local-backend.md) |
+| The libghostty-vt wrapper (the local backend's terminal emulation), its vendoring and Zig build | [src/session/vt/vt.cppm](src/session/vt/vt.cppm), [docs/toolchain.md](docs/toolchain.md), [vendor/README.md](vendor/README.md) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [architecture 3.12](docs/architecture.md#312-packaging) |
 | Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
@@ -44,7 +45,7 @@ boundary are the owning product's
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
-| Toolchain | centurion-engine's `docs/toolchain.md`, which this repo follows |
+| Toolchain, including Zig 0.17.1 for libghostty-vt and `IMPULSOR_VT` | [docs/toolchain.md](docs/toolchain.md), which follows centurion-engine's |
 | Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
 
 ## Owning product and inbox
@@ -71,7 +72,7 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
   a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
   [ADR 0006](docs/adr/0006-engine-as-a-git-submodule.md)).
 - **Engine-free library.** Modules marked `ENGINE_FREE` in
-  `impulsor_add_module()` (backend, backend.herdr, session, host.*, digest, driver)
+  `impulsor_add_module()` (backend, backend.herdr, session, session.vt, host.*, digest, driver)
   must not link or import centurion-engine, directly or through a module
   that does; configure fails otherwise
   ([architecture 5.2](docs/architecture.md#52-construction-plan)). Engine

@@ -87,6 +87,91 @@ if(NOT TARGET ftxui::component)
   message(FATAL_ERROR "ftxui::component was not provided by vendor/.")
 endif()
 
+# libghostty-vt 1.0.2: the terminal emulation of impulsor's own backend (ADR 0007, ADR 0009). It is written in Zig,
+# so it is built here with the pinned Zig from two vendored release archives: the source and the dependency
+# packages the build fetches (`zig build --system`). GitHub's tag archive is never used (it lacks LIB_VERSION).
+# Both archives are DOWNLOAD_ONLY and never add_subdirectory'd: the custom command below builds into
+# ${CMAKE_BINARY_DIR}/_deps/ghostty-vt and nothing is written under vendor/. macOS only for now: Linux follows
+# (docs/toolchain.md).
+if(APPLE)
+  set(_hp_vt_default ON)
+else()
+  set(_hp_vt_default OFF)
+endif()
+option(IMPULSOR_VT "Build impulsor's own terminal backend on libghostty-vt (needs Zig, see docs/toolchain.md)"
+  ${_hp_vt_default})
+set(IMPULSOR_ZIG_VERSION "0.17.1" CACHE STRING "The exact Zig version libghostty-vt is built with")
+
+if(IMPULSOR_VT)
+  find_program(IMPULSOR_ZIG zig DOC "Zig compiler, exactly IMPULSOR_ZIG_VERSION")
+  if(NOT IMPULSOR_ZIG)
+    message(FATAL_ERROR
+      "IMPULSOR_VT is ON but zig was not found. Install Zig ${IMPULSOR_ZIG_VERSION} (docs/toolchain.md), "
+      "or configure with -DIMPULSOR_VT=OFF.")
+  endif()
+  execute_process(COMMAND "${IMPULSOR_ZIG}" version
+    OUTPUT_VARIABLE _hp_zig_version OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE _hp_zig_result)
+  if(NOT _hp_zig_result EQUAL 0 OR NOT _hp_zig_version STREQUAL IMPULSOR_ZIG_VERSION)
+    message(FATAL_ERROR
+      "libghostty-vt is built with Zig ${IMPULSOR_ZIG_VERSION} exactly; ${IMPULSOR_ZIG} is '${_hp_zig_version}'. "
+      "See docs/toolchain.md.")
+  endif()
+  message(STATUS "Zig ${_hp_zig_version} (${IMPULSOR_ZIG}) builds libghostty-vt")
+
+  CPMAddPackage(
+    NAME ghostty_vt
+    VERSION 1.0.2
+    URL "https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2.tar.gz"
+    URL_HASH "SHA256=1dcafa8a3357f3a6bbf4f2696e61de611400c5469518716793dfffd35f008b3e"
+    DOWNLOAD_ONLY YES
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES)
+  CPMAddPackage(
+    NAME ghostty_vt_deps
+    VERSION 1.0.2
+    URL "https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2-deps.tar.gz"
+    URL_HASH "SHA256=c56156dbea82fdf71f13bf0d704cdf4393b6a04208d7f9691e0d7f60c7f9ca4d"
+    DOWNLOAD_ONLY YES
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES)
+  if(NOT ghostty_vt_SOURCE_DIR OR NOT ghostty_vt_deps_SOURCE_DIR)
+    message(FATAL_ERROR "libghostty-vt was not provided by vendor/.")
+  endif()
+
+  set(_hp_vt_root "${CMAKE_BINARY_DIR}/_deps/ghostty-vt")
+  set(_hp_vt_lib "${_hp_vt_root}/lib/libghostty-vt.a")
+  file(MAKE_DIRECTORY "${_hp_vt_root}-work")
+  # Zig 0.17 can crash on a reused global cache, so the cache is recreated for every build (docs/toolchain.md).
+  # SIMD stays on, upstream's default; the archive must carry no libc++ symbols (docs/toolchain.md).
+  add_custom_command(
+    OUTPUT "${_hp_vt_lib}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_hp_vt_root}/zig-global"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_hp_vt_root}/zig-global"
+    COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${_hp_vt_root}/zig-global"
+      "${IMPULSOR_ZIG}" build
+      --build-file "${ghostty_vt_SOURCE_DIR}/build.zig"
+      --prefix "${_hp_vt_root}"
+      --cache-dir "${_hp_vt_root}/zig-cache"
+      --system "${ghostty_vt_deps_SOURCE_DIR}"
+      -Doptimize=ReleaseFast
+      -Dcpu=baseline
+    WORKING_DIRECTORY "${_hp_vt_root}-work"
+    DEPENDS "${ghostty_vt_SOURCE_DIR}/build.zig" "${ghostty_vt_SOURCE_DIR}/LIB_VERSION"
+    COMMENT "Building libghostty-vt with Zig ${_hp_zig_version} (ReleaseFast)"
+    VERBATIM)
+  add_custom_target(impulsor_ghostty_vt_build DEPENDS "${_hp_vt_lib}")
+  add_library(ghostty::vt STATIC IMPORTED GLOBAL)
+  set_target_properties(ghostty::vt PROPERTIES
+    IMPORTED_LOCATION "${_hp_vt_lib}"
+    INTERFACE_INCLUDE_DIRECTORIES "${ghostty_vt_SOURCE_DIR}/include"
+    INTERFACE_COMPILE_DEFINITIONS GHOSTTY_STATIC)
+  add_dependencies(ghostty::vt impulsor_ghostty_vt_build)
+  if(NOT TARGET ghostty::vt)
+    message(FATAL_ERROR "ghostty::vt was not provided.")
+  endif()
+endif()
+
 if(BUILD_TESTING)
   CPMAddPackage(
     NAME Catch2

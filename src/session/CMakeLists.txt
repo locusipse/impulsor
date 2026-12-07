@@ -6,3 +6,8 @@ impulsor_add_module(session
   SOURCES session.cpp
   DEPS impulsor::backend
   ENGINE_FREE)
+
+# The local backend's layers need libghostty-vt, built with Zig (cmake/dependencies.cmake, ADR 0009); macOS first.
+if(IMPULSOR_VT)
+  add_subdirectory(vt)
+endif()
