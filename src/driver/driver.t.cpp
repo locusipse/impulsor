@@ -407,6 +407,31 @@ TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[a
   CHECK_FALSE(bench.called("send_keys"));
 }
 
+TEST_CASE("a Codex folder-trust dialog blocks launch before the status command", "[activities][launch][blocked]") {
+  auto bench = stage(at("2026-12-03T10:00:00.000Z"));
+  script_ready_chat(bench, "p3", "x");
+  // The local host can report idle while the Codex 0.174.0 startup prompt waits for a person.
+  bench.fake.script_agent("p3", "codex", {backend::agent_status::idle});
+  bench.fake.script_screens("p3", backend::read_source::visible, {R"(Folder access
+/FIXTURE
+
+Trust this folder? Codex can read, edit, and run files here.
+Continue only if you trust these files.
+
+› 1. Trust and continue
+  2. Quit
+
+enter continue · esc back
+)"});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
+  CHECK(text(result, "outcome") == "blocked");
+  CHECK(text(result, "blocked.signal") == "overlay");
+  CHECK(text(result, "blocked.matched") == "Trust this folder?");
+  CHECK(number(result, "precheck.status_reads") == 0.0);
+  CHECK_FALSE(bench.called("send_text"));
+  CHECK_FALSE(bench.called("send_keys"));
+}
+
 // Claude Code 2.1.335 asks whether to trust a folder it hasn't been told to trust ("Yes, I trust this folder" /
 // "No, exit"). A launch never accepts it: it stops with blocked and types nothing.
 TEST_CASE("a Claude Code trust dialog at launch stops with blocked and types nothing", "[activities][launch][blocked]") {
