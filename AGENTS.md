@@ -32,8 +32,10 @@ boundary are the owning product's
 | Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
 | The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [architecture 3.10](docs/architecture.md#310-viewer) |
 | The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [architecture 3.4](docs/architecture.md#34-host-readers) |
-| The activities (launch, send, await_turn, capture): contracts, outcomes, watching, evidence | [src/activities/activities.cppm](src/activities/activities.cppm), [architecture 3.2](docs/architecture.md#32-activities) |
-| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [architecture 3.13](docs/architecture.md#313-campaign-setup-and-teardown), [src/activities/machine.cpp](src/activities/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
+| The terminal library: its modules, the driver's operations, the engine-free rule | [src/driver/driver.cppm](src/driver/driver.cppm), [cmake/architecture.cmake](cmake/architecture.cmake), [architecture 5](docs/architecture.md#5-target-the-terminal-library) |
+| The work of the activities (launch, send, await_turn, capture): outcomes, watching, evidence | [src/driver/driver.cppm](src/driver/driver.cppm), [architecture 3.2](docs/architecture.md#32-activities) |
+| The engine wrappers of the activities: registration, contracts, grants, the adapter, `decide`, `stop`, `precondition` | [src/activities/activities.cppm](src/activities/activities.cppm), [architecture 3.2](docs/architecture.md#32-activities) |
+| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [architecture 3.13](docs/architecture.md#313-campaign-setup-and-teardown), [src/driver/machine.cpp](src/driver/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
 | The scenario library and bundle builder; writing scenarios | [lua/impulsor.lua](lua/impulsor.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
 | The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [docs/cli.md](docs/cli.md), [architecture 3.6](docs/architecture.md#36-evidence) and [3.11](docs/architecture.md#311-cli) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
@@ -67,6 +69,12 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
   `git add -f`, and never modified. The one exception is centurion-engine,
   a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
   [ADR 0006](docs/adr/0006-engine-as-a-git-submodule.md)).
+- **Engine-free library.** Modules marked `ENGINE_FREE` in
+  `impulsor_add_module()` (backend, backend.herdr, host.*, digest, driver)
+  must not link or import centurion-engine, directly or through a module
+  that does; configure fails otherwise
+  ([architecture 5.2](docs/architecture.md#52-construction-plan)). Engine
+  code goes in `src/activities/` and above.
 - Tests live next to the code as `*.t.cpp` (Catch2).
 - Docs: the spec ([docs/spec.md](docs/spec.md)) states behaviour, the
   architecture how it is built, ADRs why; product content (why, for whom,
