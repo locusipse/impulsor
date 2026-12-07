@@ -44,11 +44,18 @@ export struct size {
   std::uint16_t rows_{24}; ///< Rows.
 };
 
-/// The group a host opened: a workspace in herdr. Its first session is a plain shell, kept as it is.
+/// A group of sessions. The first tab and session IDs are empty for an empty group.
 export struct group {
   std::string group_id_;   ///< The group.
   std::string tab_id_;     ///< Its first tab.
   std::string session_id_; ///< That tab's session.
+};
+
+/// An opt-in policy for a bounded terminal recording. Output is omitted unless literal redaction is enabled.
+export struct recording_policy {
+  std::size_t              max_bytes_{};   ///< Positive byte budget for the encoded file, including its header and line endings.
+  bool                     keep_output_{}; ///< Keep terminal output after applying the supplied exact byte literals.
+  std::vector<std::string> redact_{};      ///< Up to 32 nonempty literals totaling at most 64 KiB, required to keep output.
 };
 
 /// What to start in a session.
@@ -61,7 +68,10 @@ export struct spawn_request {
   std::optional<size>                              size_;             ///< The terminal's size; the host's default when absent.
   std::optional<std::filesystem::path>             recording_path_{}; ///< A new asciicast file, or empty for no recording.
   std::vector<std::string>                         argv_{}; ///< Local only. An absolute executable followed by its arguments.
-  std::optional<std::size_t> stdout_limit_{}; ///< Local direct argv only. A positive bound for private stdout capture.
+  std::optional<std::size_t>      stdout_limit_{};     ///< Local direct argv only. A positive bound for private stdout capture.
+  std::optional<recording_policy> recording_policy_{}; ///< Local only. Requires a recording path.
+  bool terminal_replies_{true};    ///< Local only when false. Allows automatic terminal responses to device queries.
+  bool inherit_environment_{true}; ///< Local only when false. Merge env_ over the parent, or start from an empty environment.
 };
 
 /// A session a host started.
@@ -166,6 +176,11 @@ public:
   /// @param cwd The first session's working directory.
   /// @return The group, its tab and session.
   virtual auto open_group(std::string_view label, std::filesystem::path const& cwd) -> result<group> = 0;
+
+  /// Opens a group without starting its first shell or any other program.
+  /// @param label The group's label.
+  /// @return The group, or an unsupported error on a backend that cannot create an empty group.
+  virtual auto open_empty_group(std::string_view label) -> result<group>;
 
   /// Returns a group's label, so a later run can check a group is still the one it recorded.
   /// @param group_id The group.

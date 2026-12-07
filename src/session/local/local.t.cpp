@@ -1031,3 +1031,67 @@ TEST_CASE("every operation on a session this host did not start is not_owned", "
   CHECK(not_owned(host.group_label("g-1")));
   CHECK(not_owned(host.close_group("g-1")));
 }
+
+TEST_CASE("an empty group records guarded PTY output separately from captured stdout", "[local][recording][policy]") {
+  auto const cast = cast_directory{};
+  auto       opts = settings();
+  opts.shell_     = "/missing-test-shell";
+  auto host       = local::local_host{opts};
+  auto group      = host.open_empty_group("no shell");
+  REQUIRE(group.has_value());
+  CHECK(group->tab_id_.empty());
+  CHECK(group->session_id_.empty());
+  CHECK(host.group_label(group->group_id_).value_or("") == "no shell");
+
+  auto request = session::spawn_request{
+      .group_id_       = group->group_id_,
+      .label_          = "guarded",
+      .cwd_            = {},
+      .command_        = {},
+      .env_            = {},
+      .size_           = {},
+      .recording_path_ = cast.path(),
+      .argv_ = {IMPULSOR_SESSION_PROBE, "say", "private stdout", "err", "private echo", "err", "visible diagnostic", "exit", "0"},
+      .stdout_limit_     = 1024,
+      .recording_policy_ = session::recording_policy{.max_bytes_ = 8192, .keep_output_ = true, .redact_ = {"private echo"}}};
+  auto started = host.spawn(request);
+  REQUIRE(started.has_value());
+  CHECK(exit_of(host, started->session_id_).code_ == 0);
+  REQUIRE(host.recording_status(started->session_id_).has_value());
+  auto captured = host.take_stdout(started->session_id_);
+  REQUIRE(captured.has_value());
+  REQUIRE(captured->state_ == session::stdout_state::complete);
+  CHECK(captured->bytes_ == "private stdout\n");
+  CHECK(screen_of(host, started->session_id_).contains("private echo"));
+
+  auto       file  = std::ifstream{cast.path(), std::ios::binary};
+  auto const bytes = std::string(std::istreambuf_iterator<char>{file}, {});
+  CHECK_FALSE(bytes.contains("private"));
+  auto const replayed = recording::replay(cast.path());
+  REQUIRE(replayed.has_value());
+  CHECK_FALSE(replayed->text_.contains("private"));
+  CHECK(replayed->text_.contains("[redacted]"));
+  CHECK(replayed->text_.contains("visible diagnostic"));
+  REQUIRE(host.close_group(group->group_id_).has_value());
+}
+
+TEST_CASE("automatic terminal query replies can be switched off at spawn", "[local][safety]") {
+  auto       bench   = ::bench{};
+  auto const command = std::format("stty raw -echo; printf 'ab\\033[6n'; {}", probe({"bytes", "6"}));
+  auto       started = bench.host.spawn({.group_id_         = bench.group.group_id_,
+                                         .label_            = "no terminal replies",
+                                         .cwd_              = {},
+                                         .command_          = command,
+                                         .env_              = {},
+                                         .size_             = {},
+                                         .terminal_replies_ = false});
+  REQUIRE(started.has_value());
+  auto const& id = started->session_id_;
+  REQUIRE(screen_shows(bench.host, id, "raw"));
+  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
+  CHECK_FALSE(screen_of(bench.host, id).contains("bytes:"));
+  CHECK(count_of(events_of(bench.host, id), session::event_kind::query) == 0);
+  REQUIRE(bench.host.send_text(id, "ABCDEF").has_value());
+  REQUIRE(screen_shows(bench.host, id, "bytes:414243444546"));
+  CHECK(exit_of(bench.host, id).code_ == 0);
+}

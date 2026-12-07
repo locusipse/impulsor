@@ -35,11 +35,21 @@ shared with herdr runs using that database. See the
 [CLI contract](cli.md#commands) for local run limits.
 
 The local session library can start a shell command or launch an absolute
-executable with exact arguments. Direct launch uses the same environment
-and process permissions as shell launch. It can write an asciicast v3
-recording when the caller supplies a new file path at spawn. It records
-terminal output, resize and exit information, and session events. Input is
-omitted. Replay applies the recorded output and resizes to a fresh terminal
+executable with exact arguments. Both inherit the process environment by
+default. Callers can supply an explicit child environment, suppress automatic
+terminal replies, and open a group that starts no shell. Environment
+replacement still sets `TERM=xterm-256color`. The child uses the caller's
+process permissions.
+
+A caller supplies a new file path at spawn to record the session in
+asciicast v3. The default cast contains terminal output, resize and exit
+information, and session events. Casts omit input. An optional recording
+policy sets an encoded byte limit and drops terminal output by default.
+With explicitly enabled literal redaction, it replaces matching byte spans
+across reads and omits titles, terminal queries and matched watch patterns.
+Applications must decide what output is safe to retain before enabling it.
+A recording reports a failure through recording status when an event would
+exceed its limit. Replay applies the stored output and resizes to a fresh terminal
 emulator and returns its screen. See [ADR 0009](adr/0009-session-interface-and-local-backend.md).
 
 A direct local session can opt into a bounded stdout capture. The capture
