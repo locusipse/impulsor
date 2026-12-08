@@ -9,7 +9,11 @@ product's PRD, in the private products repository
 
 ## Direction
 
-Status (2026-12-07): step 1 is built and step 2 is in progress. The owner decided on 2026-12-07
+Status (2026-12-08): steps 1 and 2 are built: the library behind the
+session interface, with herdr and the local pseudo-terminal plus
+libghostty-vt backend ([ADR 0009](adr/0009-session-interface-and-local-backend.md)).
+Live parity between the backends is not yet shown. Centurion's session
+capability links the library (step 3). The owner decided on 2026-12-07
 what impulsor becomes ([ADR 0007](adr/0007-impulsor-owns-its-terminal-layer.md),
 [ADR 0008](adr/0008-library-and-single-session-cli.md)):
 
