@@ -94,7 +94,7 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
 
 ## Workflow
 
-- Branch by intent (`feat/`, `fix/`, `docs/`, `chore/`); never commit to
+- Name branches as [git.md](https://github.com/locusipse/project-standards/blob/main/general/git.md#branches) says; never commit to
   `main`. Open a draft PR with [the template](.github/pull_request_template.md);
   the owner reviews and merges.
 - Conventional commit subjects (`feat(host): …`), signed off (`git commit -s`).
