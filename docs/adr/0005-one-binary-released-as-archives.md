@@ -1,7 +1,7 @@
 # ADR 0005 — One binary, released as archives, not a herdr plugin
 
 **Status** · Accepted by the owner on 2026-12-07, recording a decision
-made on 2026-12-01 in [docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decision D12, "Superseded 2026-12-01", and
+made on 2026-12-01 in [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), as decision D12, "Superseded 2026-12-01", and
 in the design document's packaging section as "owner decision,
 2026-12-01" (now [architecture 3.12](../architecture.md#312-packaging)).
 Supersedes the original D12 (a herdr plugin and GitHub releases).
@@ -38,7 +38,7 @@ tarballs for macOS and Linux (`amd64`/`arm64`) with `checksums.txt`.
 
 ## References
 
-- [docs/handoff.md](../handoff.md#3-decisions-made-and-why), D8 and D12;
-  [section 10](../handoff.md#10-definition-of-done-for-v1), item 4.
+- [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), D8 and D12;
+  [section 10](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#10-definition-of-done-for-v1), item 4.
 - [docs/architecture.md 3.12](../architecture.md#312-packaging).
 - [scripts/release.sh](../../scripts/release.sh).

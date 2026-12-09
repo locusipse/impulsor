@@ -62,7 +62,6 @@ archive for your own platform, run `make release`.
 | [Running a campaign](docs/guides/campaigns.md) | The live campaigns in `scenarios/`: T-071, the Claude probe, T-071 on Claude Code, and the session scenarios |
 | [Engine](docs/engine.md) | The engine submodule: cloning, updating, how it builds |
 | [Toolchain](docs/toolchain.md) | The toolchain and CMake consumption |
-| [Handoff](docs/handoff.md) | The original build brief (historical) |
 | [Agent guide](AGENTS.md) | Contributor and agent rules, and the routing table |
 
 ## License

@@ -3,7 +3,7 @@
 **Status** · Superseded by [ADR 0008](0008-library-and-single-session-cli.md) on 2026-12-07.
 Accepted by the owner on 2026-12-07, recording decisions
 made on or before 2026-11-29 (the date the handoff was written) in
-[docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decisions D5 and D14, with the bundle plan of its step C4 (gap
+[docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), as decisions D5 and D14, with the bundle plan of its step C4 (gap
 G2, option a).
 
 ## Context
@@ -46,7 +46,7 @@ or engine support.
 
 ## References
 
-- [docs/handoff.md](../handoff.md#3-decisions-made-and-why), D5 and D14;
-  [section 6](../handoff.md#6-workstreams), step C4; section 8, open
+- [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), D5 and D14;
+  [section 6](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#6-workstreams), step C4; section 8, open
   decision 5.
 - [docs/architecture.md 3.1](../architecture.md#31-scenarios-lua).
