@@ -12,7 +12,7 @@ decisions the owner had already made, as written down at the time in
 and section 9, "Safety rules"), in [docs/engine.md](../engine.md) and in
 the design document (now [docs/architecture.md](../architecture.md)). Each
 names its source. Engine ADRs are centurion-engine's own
-([index](https://github.com/locusipse/centurion-engine/blob/master/docs/adr/README.md))
+([index](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/README.md))
 and are cited as `engine ADR-NNNN`.
 
 ## Index
