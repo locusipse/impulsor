@@ -1,7 +1,7 @@
 # Toolchain
 
 Validated configuration. impulsor follows
-[centurion-engine's toolchain](https://github.com/locusipse/centurion-engine/blob/master/docs/toolchain.md)
+[centurion-engine's toolchain](https://github.com/locusipse/centurion-engine/blob/main/docs/toolchain.md)
 (CMake, LLVM and libc++, Ninja, Doxygen) and adds Zig, which builds
 libghostty-vt. Re-check the affected presets when upgrading any of them, and
 record the new versions here.
