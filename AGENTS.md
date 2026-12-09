@@ -21,6 +21,7 @@ boundary are the owning product's
 | What impulsor does: its behaviour, requirements R1–R24 and their acceptance tests | [docs/spec.md](docs/spec.md) (the spec's anchor; it links the documents below that hold one area each) |
 | The commands, outcomes and exit codes, the export envelope and the reference grader (the CLI contract) | [docs/cli.md](docs/cli.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
+| Running the live campaigns in `scenarios/` (T-071, the Claude probe, T-071 on Claude Code): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
 | The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
 | How it is built: components, host readers, activities, evidence, packaging, campaigns | [docs/architecture.md](docs/architecture.md) |
 | The target and the refactor: the terminal library, what stays, what is recut, what moves to Centurion, the five steps | [docs/spec.md, Direction](docs/spec.md#direction), [architecture 5](docs/architecture.md#5-target-the-terminal-library); the steps' order and status in [products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md) |
