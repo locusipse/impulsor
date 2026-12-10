@@ -51,7 +51,7 @@ boundary are the owning product's
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
 | Toolchain and CMake consumption, including the Zig compiler pin, `IMPULSOR_VT` and `IMPULSOR_LIBRARY_ONLY` | [Local toolchain](docs/toolchain.md), [shared Zig toolchain rules](https://github.com/locusipse/project-standards/blob/main/zig/README.md#toolchain-and-builds) |
-| Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md) |
+| Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/workspace/blob/main/docs/inbox.md) |
 
 ## Owning product and inbox
 
@@ -59,7 +59,7 @@ Impulsor owns this repository ([product map](https://github.com/locusipse/produc
 To raise a need or hand off work, add a file to
 [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox) in the products repository.
 Before starting work, check that inbox for items addressed to this
-repository. How it works: [the inbox pattern](https://github.com/locusipse/project-standards/blob/main/general/inbox.md).
+repository. How it works: [the inbox pattern](https://github.com/locusipse/workspace/blob/main/docs/inbox.md).
 
 ## Rules
 
@@ -103,7 +103,7 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
   a file under its `proposals/`. That pull request's number is the change ID
   `P-<number>`. Every branch and pull request of the change carries it: the branch
   description starts `p-<number>-` and the PR title starts `P-<number> `
-  ([changes](https://github.com/locusipse/project-standards/blob/main/general/changes.md)).
+  ([changes](https://github.com/locusipse/workspace/blob/main/docs/changes.md)).
 - Conventional commit subjects (`feat(host): …`), signed off (`git commit -s`).
 - Bug fixes: commit a failing test first with a subject starting
   `Red test:`, then the fix ([git rules](https://github.com/locusipse/project-standards/blob/main/general/git.md)).
