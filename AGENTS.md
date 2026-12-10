@@ -26,6 +26,7 @@ boundary are the owning product's
 | How it is built: components, host readers, activities, evidence, packaging, campaigns | [docs/architecture.md](docs/architecture.md) |
 | The target and the refactor: the terminal library, what stays, what is recut, what moves to Centurion, the five steps | [docs/spec.md, Direction](docs/spec.md#direction), [architecture 5](docs/architecture.md#5-target-the-terminal-library); the steps' order and status in [products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md) |
 | Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule, the own terminal layer on libghostty-vt in ADR 0007, the library and single-session CLI without the engine in ADR 0008, the session interface, local backend and Zig build in ADR 0009); adding a decision | [docs/adr/README.md](docs/adr/README.md) |
+| How the product is tested and verified | [impulsor/verification](https://github.com/locusipse/products/tree/main/impulsor/verification) |
 | History: the original build brief (workstreams, safety rules, early decisions) | [the build brief](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md), kept in product-workbench's records |
 | Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
 | The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), [architecture 3.3](docs/architecture.md#33-terminal-backend-herdr), [ADR 0009](docs/adr/0009-session-interface-and-local-backend.md) |
@@ -98,6 +99,11 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/proje
 - Name branches as [git.md](https://github.com/locusipse/project-standards/blob/main/general/git.md#branches) says; never commit to
   `main`. Open a draft PR with [the template](.github/pull_request_template.md);
   the owner reviews and merges.
+- Every change starts with a proposal in products: a pull request that adds
+  a file under its `proposals/`. That pull request's number is the change ID
+  `P-<number>`. Every branch and pull request of the change carries it: the branch
+  description starts `p-<number>-` and the PR title starts `P-<number> `
+  ([changes](https://github.com/locusipse/project-standards/blob/main/general/changes.md)).
 - Conventional commit subjects (`feat(host): …`), signed off (`git commit -s`).
 - Bug fixes: commit a failing test first with a subject starting
   `Red test:`, then the fix ([git rules](https://github.com/locusipse/project-standards/blob/main/general/git.md)).
