@@ -2,7 +2,7 @@
 
 **Status** · Accepted by the owner on 2026-12-07, recording decisions
 made on or before 2026-11-29 (the date the handoff was written) in
-[docs/handoff.md](../handoff.md), as decision D3 and the safety rules
+[docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md), as decision D3 and the safety rules
 (section 3, "Decisions made, and why", and section 9, "Safety rules").
 
 ## Context
@@ -50,7 +50,7 @@ rule there about Centurion's schema and replay model is the engine's
 
 ## References
 
-- [docs/handoff.md](../handoff.md#9-safety-rules), section 9, and
-  [section 3](../handoff.md#3-decisions-made-and-why), decision D3.
+- [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#9-safety-rules), section 9, and
+  [section 3](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), decision D3.
 - [docs/spec.md](../spec.md#safety), R7 to R9.
 - [src/backend/backend.cppm](../../src/backend/backend.cppm) (`owned`).

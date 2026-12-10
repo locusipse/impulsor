@@ -8,7 +8,7 @@ number. An accepted ADR is not edited; a later ADR supersedes it.
 
 impulsor started this directory on 2026-12-07. ADRs 0001 to 0006 record
 decisions the owner had already made, as written down at the time in
-[docs/handoff.md](../handoff.md) (its section 3, "Decisions made, and why",
+[docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md) (its section 3, "Decisions made, and why",
 and section 9, "Safety rules"), in [docs/engine.md](../engine.md) and in
 the design document (now [docs/architecture.md](../architecture.md)). Each
 names its source. Engine ADRs are centurion-engine's own

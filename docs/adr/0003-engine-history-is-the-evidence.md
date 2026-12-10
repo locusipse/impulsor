@@ -3,7 +3,7 @@
 **Status** · Superseded by [ADR 0008](0008-library-and-single-session-cli.md) on 2026-12-07.
 Accepted by the owner on 2026-12-07, recording decisions
 made on or before 2026-11-29 (the date the handoff was written) in
-[docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decisions D4, D6, D7 and D13.
+[docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), as decisions D4, D6, D7 and D13.
 
 ## Context
 
@@ -49,6 +49,6 @@ Centurion already had a durable Lua workflow engine with these properties.
 
 ## References
 
-- [docs/handoff.md](../handoff.md#3-decisions-made-and-why), D4, D6, D7,
+- [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), D4, D6, D7,
   D13; section 5 (the Centurion survey).
 - [docs/architecture.md 2](../architecture.md#2-how-it-fits-on-the-engine).

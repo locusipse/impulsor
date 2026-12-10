@@ -3,7 +3,7 @@
 **Status** · Superseded by [ADR 0007](0007-impulsor-owns-its-terminal-layer.md) on 2026-12-07.
 Accepted by the owner on 2026-12-07, recording a decision
 made on or before 2026-11-29 (the date the handoff was written) in
-[docs/handoff.md](../handoff.md#3-decisions-made-and-why), as decision D1.
+[docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), as decision D1.
 
 ## Context
 
@@ -77,7 +77,7 @@ be watched live. The prototype already worked on it.
 
 ## References
 
-- [docs/handoff.md](../handoff.md#3-decisions-made-and-why), decision D1.
+- [docs/handoff.md](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md#3-decisions-made-and-why), decision D1.
 - [docs/architecture.md 3.3](../architecture.md#33-terminal-backend-herdr).
 - [src/backend/backend.cppm](../../src/backend/backend.cppm),
   [src/backend/herdr/herdr.cppm](../../src/backend/herdr/herdr.cppm).
