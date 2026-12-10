@@ -86,8 +86,10 @@ commands added:
 - **`impulsor note`** and **`impulsor export`** (C5b):
   [operator notes](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#37-operator-notes) and
   [the evidence export](#the-evidence-export) below.
-- **Not built yet:** `view`, and the engine's own commands under
-  `impulsor`.
+- **`impulsor view [run] [--once]`** shows the runs, or one run's lanes,
+  live (`q` quits); `--once` prints one screen
+  ([architecture 3.10](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#310-viewer)).
+- **Not built yet:** the engine's own commands under `impulsor`.
 
 ## Outcomes and exit codes
 

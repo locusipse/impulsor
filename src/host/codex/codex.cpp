@@ -133,6 +133,7 @@ auto make_record(std::size_t line, std::string_view text, node const& root) -> r
   result.type_        = text_or_empty(member(root, "type"));
   result.timestamp_   = text_or_empty(member(root, "timestamp"));
   result.time_        = time_of(member(root, "timestamp"));
+  result.ordinal_     = integer_of(member(root, "ordinal"));
   auto const* payload = member(root, "payload");
   if (payload == nullptr || !payload->is_object()) {
     return result;
@@ -271,7 +272,18 @@ auto rollout::parse(std::string_view text) -> rollout {
     }
     result.records_.push_back(make_record(index + 1, line, root));
   }
+  order_records(result.records_);
   return result;
+}
+
+auto order_records(std::vector<record>& records, std::size_t sorted) -> void {
+  if (!std::ranges::all_of(records, [](record const& entry) { return entry.ordinal_.has_value(); })) {
+    return;
+  }
+  auto const by_ordinal = [](record const& left, record const& right) { return *left.ordinal_ < *right.ordinal_; };
+  auto const middle     = records.begin() + static_cast<std::ptrdiff_t>(std::min(sorted, records.size()));
+  std::stable_sort(middle, records.end(), by_ordinal);
+  std::inplace_merge(records.begin(), middle, records.end(), by_ordinal);
 }
 
 auto load(std::filesystem::path const& path) -> std::expected<rollout, std::string> {

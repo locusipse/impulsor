@@ -205,6 +205,32 @@ TEST_CASE("a tail reads what was appended and waits for the rest of a half-writt
   CHECK(tail.offset() == std::filesystem::file_size(path));
 }
 
+TEST_CASE("a tail keeps records in ordinal order across polls, since times tie (R6)", "[codex][tail][time]") {
+  auto const space = scratch{};
+  auto const path  = space.path() / "rollout.jsonl";
+  append(
+      path,
+      std::string{R"({"timestamp":"2026-11-28T10:00:00.000Z","ordinal":0,"type":"session_meta","payload":{"id":"t"}})"} + "\n" +
+          R"({"timestamp":"2026-11-28T10:00:01.000Z","ordinal":2,"type":"event_msg","payload":{"type":"task_complete","turn_id":"a"}})" +
+          "\n");
+  auto tail = codex::rollout_tail(path);
+  REQUIRE(tail.poll().added_ == 2U);
+
+  append(
+      path,
+      std::string{
+          R"({"timestamp":"2026-11-28T10:00:01.000Z","ordinal":1,"type":"event_msg","payload":{"type":"task_started","turn_id":"a"}})"} +
+          "\n");
+  CHECK(tail.poll().added_ == 1U);
+  REQUIRE(tail.records().size() == 3U);
+  CHECK(tail.records()[1].payload_type_ == "task_started");
+  CHECK(tail.records()[1].line_ == 3U);
+  CHECK(tail.records()[2].payload_type_ == "task_complete");
+  auto const turns = codex::read_turns(tail.records());
+  REQUIRE(turns.size() == 1U);
+  CHECK_FALSE(turns.front().running());
+}
+
 TEST_CASE("a tailed file that disappears is unknown, and one replaced by a shorter file is reported", "[codex][tail]") {
   auto const space = scratch{};
   auto const path  = space.path() / "rollout.jsonl";

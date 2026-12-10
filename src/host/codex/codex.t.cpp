@@ -182,6 +182,25 @@ TEST_CASE("an end with no running turn is ignored (R19's zero-length pair)", "[c
   CHECK(turns.front().running());
 }
 
+TEST_CASE("records within a rollout are in ordinal order, since times tie (R6)", "[codex][turns][time]") {
+  // Lines written out of ordinal order, with the turn's start and end in the same millisecond.
+  auto const parsed = codex::rollout::parse(
+      R"({"timestamp":"2026-11-28T10:00:00.000Z","ordinal":0,"type":"session_meta","payload":{"id":"x"}}
+{"timestamp":"2026-11-28T10:00:01.000Z","ordinal":2,"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1"}}
+{"timestamp":"2026-11-28T10:00:01.000Z","ordinal":1,"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+)");
+  REQUIRE(parsed.records_.size() == 3U);
+  CHECK(parsed.records_[0].type_ == "session_meta");
+  CHECK(parsed.records_[1].payload_type_ == "task_started");
+  CHECK(parsed.records_[1].line_ == 3U);
+  CHECK(parsed.records_[2].payload_type_ == "task_complete");
+  CHECK(parsed.records_[2].line_ == 2U);
+  auto const turns = codex::read_turns(parsed.records_);
+  REQUIRE(turns.size() == 1U);
+  CHECK_FALSE(turns.front().running());
+  CHECK(turns.front().end_type_ == "task_complete");
+}
+
 TEST_CASE("read_turns can see the thread as of a time", "[codex][turns]") {
   auto const records = loaded(run1_b).records_;
   auto const turns   = codex::read_turns(records);
