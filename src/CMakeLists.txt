@@ -1,5 +1,6 @@
 # First-party targets. Libraries come before the domains and commands that use
-# them. Module names are impulsor.<domain>[.<name>]; see docs/architecture.md for the
+# them. Module names are impulsor.<domain>[.<name>]; see the architecture
+# document (products: impulsor/architecture/architecture.md) for the
 # components. Domain edges are declared at the end of this file.
 
 add_subdirectory(libs/digest)

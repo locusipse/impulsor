@@ -19,7 +19,7 @@
 #   impulsor::<name>, which is what consumers link.
 #
 #   ENGINE_FREE marks the module as part of the engine-free terminal library
-#   (docs/architecture.md section 5). It sets IMPULSOR_ENGINE_FREE on the
+#   (products: impulsor/architecture/architecture.md, section 5). It sets IMPULSOR_ENGINE_FREE on the
 #   target and records the colocated test target in IMPULSOR_TEST_TARGET.
 #   impulsor_check_architecture() then fails the configure when the module or
 #   its tests link centurion-engine (directly or transitively, aliases
