@@ -56,30 +56,31 @@ export struct surface {
 
 /// One line of a rollout, with the fields the reader uses.
 export struct record {
-  std::size_t                line_{};               ///< 1-based line number: Codex's write order, since times tie (R6).
-  std::string                type_;                 ///< `session_meta`, `event_msg`, `response_item`, ...
-  std::string                timestamp_;            ///< The record's time as written, or empty.
-  std::optional<timestamp>   time_;                 ///< The record's time, when present and valid.
-  std::string                payload_type_;         ///< `payload.type`.
-  std::string                role_;                 ///< `payload.role`, for messages.
-  std::string                turn_id_;              ///< `payload.turn_id`, for turn events.
-  std::optional<std::string> last_agent_message_;   ///< `payload.last_agent_message`, for turn ends.
-  std::string                name_;                 ///< A tool call's name.
-  std::string                call_id_;              ///< A tool call's ID.
-  std::string                call_turn_id_;         ///< The turn a tool call names in its metadata, or empty.
-  std::string                arguments_json_;       ///< A tool call's arguments as JSON (see `tool_call`).
-  std::string                item_type_;            ///< `payload.item.type`, for `item_completed`.
-  std::string                item_kind_;            ///< `payload.item.kind`.
-  std::string                agent_thread_id_;      ///< `payload.item.agent_thread_id`.
-  std::string                agent_path_;           ///< `payload.item.agent_path`.
-  bool                       item_has_questions_{}; ///< `payload.item` has a `questions` member (a model-initiated question).
-  std::optional<surface>     surface_;              ///< For `session_meta`, the thread's surface.
-  std::string                text_;                 ///< The line as written, for marker searches.
+  std::size_t                 line_{};               ///< 1-based line number in the file.
+  std::optional<std::int64_t> ordinal_;              ///< `ordinal`: Codex's record order, since times tie (R6).
+  std::string                 type_;                 ///< `session_meta`, `event_msg`, `response_item`, ...
+  std::string                 timestamp_;            ///< The record's time as written, or empty.
+  std::optional<timestamp>    time_;                 ///< The record's time, when present and valid.
+  std::string                 payload_type_;         ///< `payload.type`.
+  std::string                 role_;                 ///< `payload.role`, for messages.
+  std::string                 turn_id_;              ///< `payload.turn_id`, for turn events.
+  std::optional<std::string>  last_agent_message_;   ///< `payload.last_agent_message`, for turn ends.
+  std::string                 name_;                 ///< A tool call's name.
+  std::string                 call_id_;              ///< A tool call's ID.
+  std::string                 call_turn_id_;         ///< The turn a tool call names in its metadata, or empty.
+  std::string                 arguments_json_;       ///< A tool call's arguments as JSON (see `tool_call`).
+  std::string                 item_type_;            ///< `payload.item.type`, for `item_completed`.
+  std::string                 item_kind_;            ///< `payload.item.kind`.
+  std::string                 agent_thread_id_;      ///< `payload.item.agent_thread_id`.
+  std::string                 agent_path_;           ///< `payload.item.agent_path`.
+  bool                        item_has_questions_{}; ///< `payload.item` has a `questions` member (a model-initiated question).
+  std::optional<surface>      surface_;              ///< For `session_meta`, the thread's surface.
+  std::string                 text_;                 ///< The line as written, for marker searches.
 };
 
 /// The parsed records of one rollout.
 export struct rollout {
-  std::vector<record> records_;        ///< The complete lines that parsed, in file order.
+  std::vector<record> records_;        ///< The complete lines that parsed, in `ordinal` order (see `order_records`).
   bool                partial_tail_{}; ///< The last line had no newline and didn't parse: a record still being written.
   std::size_t         bad_lines_{};    ///< Other lines that didn't parse (none were seen on 0.172.0).
 
@@ -88,6 +89,13 @@ export struct rollout {
   /// @return The records.
   [[nodiscard]] static auto parse(std::string_view text) -> rollout;
 };
+
+/// Puts records in `ordinal` order, since times tie (R6). The sort is stable, so equal ordinals keep file order. When
+/// any record has no `ordinal`, all stay in file order. Records before @p sorted are already in order: only the rest
+/// are sorted, then merged into them, so a tail never reorders what it read earlier except to place a late record.
+/// @param records The records, in file order from @p sorted on.
+/// @param sorted How many leading records are already in order.
+auto order_records(std::vector<record>& records, std::size_t sorted = 0) -> void;
 
 /// Reads and parses a rollout, plain `.jsonl` or compressed `.jsonl.zst`.
 /// @param path The file.
@@ -293,7 +301,7 @@ public:
   /// @return What the poll found.
   auto poll() -> poll_result;
 
-  /// Returns the complete records read so far, in file order.
+  /// Returns the complete records read so far, in `ordinal` order (see `order_records`).
   /// @return The records.
   [[nodiscard]] auto records() const noexcept -> std::span<record const> {
     return _records;

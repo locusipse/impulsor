@@ -130,6 +130,8 @@ auto rollout_tail::poll() -> poll_result {
     start = end + 1;
   }
   _pending.erase(0, start);
+  // Each line was parsed alone, so the poll's records are put in ordinal order here, after those read before.
+  order_records(_records, before);
   return {.status_ = poll_status::advanced, .added_ = _records.size() - before};
 }
 
