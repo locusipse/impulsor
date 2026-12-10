@@ -22,15 +22,15 @@ What the bump from `24a7d9f` brought, as it touches impulsor:
   activities, child grants), which apply when impulsor opens its database.
 - Two new Lua surfaces: `lua-5.5-v10`, workflows that load Lua modules
   frozen with the definition
-  ([ADR-0029](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/0029-lua-modules-frozen-with-the-run.md)),
+  ([ADR-0029](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0029-lua-modules-frozen-with-the-run.md)),
   and `lua-5.5-v11`, child runs that name the grants they keep
-  ([ADR-0030](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/0030-capabilities-and-grants-on-the-run.md)
+  ([ADR-0030](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0030-capabilities-and-grants-on-the-run.md)
   §2). The scenarios use neither yet.
 - Lua activities over capabilities, retried call by call
-  ([ADR-0031](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/0031-lua-activities-over-capabilities.md),
+  ([ADR-0031](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0031-lua-activities-over-capabilities.md),
   now built), and the effect log, which records every capability call beside
   the history
-  ([ADR-0032](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/0032-the-effect-log.md)).
+  ([ADR-0032](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0032-the-effect-log.md)).
   impulsor's activities are native and make no capability calls, so it uses
   neither yet.
 - A fix in the engine's async scopes: a scope's joiner is woken under its
@@ -42,7 +42,7 @@ What the bump from `24a7d9f` brought, as it touches impulsor:
 The bump from `65ba476` (ADR-0030) brought:
 
 - **Capability grants
-  ([ADR-0030](https://github.com/locusipse/centurion-engine/blob/main/docs/adr/0030-capabilities-and-grants-on-the-run.md)).**
+  ([ADR-0030](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0030-capabilities-and-grants-on-the-run.md)).**
   A run must hold a grant for every capability an activity's contract
   requires, or the activity fails with `capability_not_granted` without
   running. impulsor's activities require `impulsor.terminal`,
