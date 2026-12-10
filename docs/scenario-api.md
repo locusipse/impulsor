@@ -155,7 +155,7 @@ command-line overrides. The run's frozen input records it.
 ### Campaign setup and teardown
 
 These act on the run's locked fixture (`fixture.dir`) and nothing else
-([architecture 3.13](architecture.md#313-campaign-setup-and-teardown)). Each is one
+([architecture 3.13](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#313-campaign-setup-and-teardown)). Each is one
 recorded step that reports what it saw before and after, and stops the run
 on anything unexpected.
 

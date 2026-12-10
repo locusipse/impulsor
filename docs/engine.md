@@ -71,7 +71,7 @@ The bump from `cbdf7db` (ADR-0013) brought:
   Before, it committed and left the reservation held. The engine's default
   budget reserves 256 KiB for each attempt and 1 MiB of results for a
   run, less than one scrollback capture, so `impulsor run` now sets the
-  byte classes of its budget too ([architecture 3.1](architecture.md#31-scenarios-lua)).
+  byte classes of its budget too ([architecture 3.1](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#31-scenarios-lua)).
 
 ## Cloning and updating
 
