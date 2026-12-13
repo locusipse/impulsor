@@ -13,7 +13,7 @@ help:
 	  '  git-setup  Stop Git converting vendor/ line endings in this clone (configure runs it)' \
 	  '  configure  Configure the preset (re-run after changing presets or toolchains)' \
 	  '  build      Build all targets' \
-	  '  test       Build, run unit tests, verify test discovery' \
+	  '  test       Build, run unit tests, verify test discovery and the tagged-checkout build of libghostty-vt' \
 	  '  test-all   Full pre-PR gate: test + fmt-check + doc-lint' \
 	  '  fmt        Format first-party sources in place' \
 	  '  fmt-check  Fail if first-party sources are not formatted' \
@@ -40,6 +40,7 @@ build: $(BUILD_DIR)/build.ninja
 test: build
 	ctest --preset $(PRESET) -L unit
 	scripts/check-test-discovery.sh $(PRESET)
+	scripts/test-ghostty-vt-tagged-checkout.sh $(PRESET)
 
 # Integration suites are labelled "integration"; add their run here once the
 # first suite exists so the full gate covers them.

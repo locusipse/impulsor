@@ -185,6 +185,12 @@ if(IMPULSOR_VT)
   set(_hp_vt_root "${PROJECT_BINARY_DIR}/_deps/ghostty-vt")
   set(_hp_vt_lib "${_hp_vt_root}/lib/libghostty-vt.a")
   file(MAKE_DIRECTORY "${_hp_vt_root}-work")
+  # The -D options of the libghostty-vt build, one place for the build below and for
+  # scripts/test-ghostty-vt-tagged-checkout.sh, which reads them from the file written here.
+  set(_hp_vt_zig_options -Doptimize=ReleaseFast -Dcpu=baseline)
+  list(JOIN _hp_vt_zig_options "\n" _hp_vt_zig_options_lines)
+  file(WRITE "${PROJECT_BINARY_DIR}/ghostty-vt-zig-options.txt"
+    "zig=${IMPULSOR_ZIG}\nsource=${ghostty_vt_SOURCE_DIR}\ndeps=${ghostty_vt_deps_SOURCE_DIR}\n${_hp_vt_zig_options_lines}\n")
   # Zig 0.17 can crash on a reused global cache, so the cache is recreated for every build (docs/toolchain.md).
   # SIMD stays on, upstream's default; the archive must carry no libc++ symbols (docs/toolchain.md).
   add_custom_command(
@@ -197,8 +203,7 @@ if(IMPULSOR_VT)
       --prefix "${_hp_vt_root}"
       --cache-dir "${_hp_vt_root}/zig-cache"
       --system "${ghostty_vt_deps_SOURCE_DIR}"
-      -Doptimize=ReleaseFast
-      -Dcpu=baseline
+      ${_hp_vt_zig_options}
     WORKING_DIRECTORY "${_hp_vt_root}-work"
     DEPENDS "${ghostty_vt_SOURCE_DIR}/build.zig" "${ghostty_vt_SOURCE_DIR}/LIB_VERSION"
     COMMENT "Building libghostty-vt with Zig ${_hp_zig_version} (ReleaseFast)"
