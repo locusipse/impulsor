@@ -24,3 +24,41 @@ doxygen-lint-output/
 *.log
 !/vendor/**
 /vendor/**/*.lock
+
+# Operating system and editor files (git:no-generated-files)
+*.swo
+
+# C++ (cpp:gitignore)
+*.d
+*.slo
+*.lo
+*.o
+*.obj
+*.gch
+*.pch
+*.ilk
+*.pdb
+*.so
+*.dylib
+*.dll
+*.so.*
+*.mod
+*.smod
+*.lai
+*.la
+*.a
+*.lib
+*.exe
+*.app
+/build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+external/
+*.tmp
+*.bak
+*.dwo
+
+# A vendored directory that cpp:gitignore's *.d would match
+!/vendor/ghostty_vt/*/src/shell-integration/fish/vendor_conf.d/
