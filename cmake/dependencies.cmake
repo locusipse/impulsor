@@ -185,6 +185,24 @@ if(IMPULSOR_VT)
   set(_hp_vt_root "${PROJECT_BINARY_DIR}/_deps/ghostty-vt")
   set(_hp_vt_lib "${_hp_vt_root}/lib/libghostty-vt.a")
   file(MAKE_DIRECTORY "${_hp_vt_root}-work")
+  # Ghostty's build script detects its app version from git when -Dversion-string is absent. The vendored
+  # source is no repository of its own, so git finds the enclosing one: Impulsor, or a consumer that has it as
+  # a submodule. A tag on that repository's HEAD, such as the consumer's v0.2.0, then panics ("tagged releases
+  # must be in vX.Y.Z format matching build.zig"). The version is therefore passed from the vendored
+  # build.zig.zon, which skips git detection. The libghostty-vt version needs no option: the LIB_VERSION file in
+  # the release archive is used as is, before git is asked.
+  set(_hp_vt_zon "${ghostty_vt_SOURCE_DIR}/build.zig.zon")
+  file(STRINGS "${_hp_vt_zon}" _hp_vt_version_line REGEX "^[ \t]*\\.version = \"[^\"]+\"" LIMIT_COUNT 1)
+  if(NOT _hp_vt_version_line MATCHES "\\.version = \"([^\"]+)\"")
+    message(FATAL_ERROR "No .version = \"...\" field in ${_hp_vt_zon}; libghostty-vt cannot be given its version.")
+  endif()
+  set(_hp_vt_version "${CMAKE_MATCH_1}")
+  # The -D options of the libghostty-vt build, one place for the build below and for
+  # scripts/test-ghostty-vt-tagged-checkout.sh, which reads them from the file written here.
+  set(_hp_vt_zig_options -Doptimize=ReleaseFast -Dcpu=baseline "-Dversion-string=${_hp_vt_version}")
+  list(JOIN _hp_vt_zig_options "\n" _hp_vt_zig_options_lines)
+  file(WRITE "${PROJECT_BINARY_DIR}/ghostty-vt-zig-options.txt"
+    "zig=${IMPULSOR_ZIG}\nsource=${ghostty_vt_SOURCE_DIR}\ndeps=${ghostty_vt_deps_SOURCE_DIR}\n${_hp_vt_zig_options_lines}\n")
   # Zig 0.17 can crash on a reused global cache, so the cache is recreated for every build (docs/toolchain.md).
   # SIMD stays on, upstream's default; the archive must carry no libc++ symbols (docs/toolchain.md).
   add_custom_command(
@@ -197,10 +215,9 @@ if(IMPULSOR_VT)
       --prefix "${_hp_vt_root}"
       --cache-dir "${_hp_vt_root}/zig-cache"
       --system "${ghostty_vt_deps_SOURCE_DIR}"
-      -Doptimize=ReleaseFast
-      -Dcpu=baseline
+      ${_hp_vt_zig_options}
     WORKING_DIRECTORY "${_hp_vt_root}-work"
-    DEPENDS "${ghostty_vt_SOURCE_DIR}/build.zig" "${ghostty_vt_SOURCE_DIR}/LIB_VERSION"
+    DEPENDS "${ghostty_vt_SOURCE_DIR}/build.zig" "${_hp_vt_zon}" "${ghostty_vt_SOURCE_DIR}/LIB_VERSION"
     COMMENT "Building libghostty-vt with Zig ${_hp_zig_version} (ReleaseFast)"
     VERBATIM)
   add_custom_target(impulsor_ghostty_vt_build DEPENDS "${_hp_vt_lib}")

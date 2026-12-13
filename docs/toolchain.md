@@ -51,6 +51,15 @@ under `vendor/`.
   before each run of Zig and passes `--system` with the vendored dependency
   tree, so the build works offline. All build output goes to
   `build/<preset>/_deps/ghostty-vt/`.
+- **Its version is passed, not detected.** Ghostty's build script otherwise
+  asks git for the version of the repository around the working directory,
+  which is Impulsor's, or a consumer's that has it as a submodule, and panics
+  when that checkout is tagged with anything but Ghostty's own version (a
+  consumer's `v0.2.0`). CMake reads `.version` from the vendored
+  `build.zig.zon` and passes it as `-Dversion-string`; `LIB_VERSION` already
+  fixes the library's version. `scripts/test-ghostty-vt-tagged-checkout.sh`
+  (run by `make test`, about a minute) configures the build inside a checkout
+  tagged `v0.2.0`.
 - **Cost.** About 2 minutes cold per preset (`debug`, `asan`, `tsan` and
   `release` each build their own copy), and nothing on a rebuild that changes
   neither `build.zig` nor `LIB_VERSION`. `make clean` removes it.
