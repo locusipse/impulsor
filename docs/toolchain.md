@@ -26,15 +26,14 @@ brew install llvm cmake ninja doxygen zig
 
 impulsor's own terminal backend emulates the terminal with
 [libghostty-vt](https://github.com/ghostty-org/ghostty) 1.0.2, which is written
-in Zig ([ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md),
-decision 4). The source and dependency release archives are vendored
+in Zig (ADR 0009, decision 4). The source and dependency release archives are vendored
 (`vendor/ghostty_vt/`, `vendor/ghostty_vt_deps/`, see
 [vendor/README.md](../vendor/README.md)), and CMake builds the static library
 with Zig at configure and build time. Nothing is fetched and nothing is written
 under `vendor/`.
 
-- **Zig 0.17.1, exactly.** It is the owner's pin, accepted on 2026-12-07
-  ([ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md)). Configure
+- **Zig 0.17.1, exactly.** It is the maintainers' pin, accepted on 2026-12-07
+  (ADR 0009). Configure
   fails with a message pointing here on any other version, so a Homebrew
   upgrade of Zig breaks configure until the pin (`IMPULSOR_ZIG_VERSION` in
   [cmake/dependencies.cmake](../cmake/dependencies.cmake)) is moved in a change
@@ -75,7 +74,7 @@ under `vendor/`.
 - **Distribution builds need Zig too.** The `dist` preset links the library
   into the release binary, so `scripts/release.sh` needs the same Zig, and the
   archive must carry the notices of the libraries linked in
-  ([architecture 3.12](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#312-packaging)).
+  (`scripts/release.sh` installs them).
 
 ## Building the session library in a consumer
 

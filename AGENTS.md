@@ -1,65 +1,67 @@
 # impulsor
 
+This repository is public (MIT). Contributions follow
+[CONTRIBUTING.md](CONTRIBUTING.md); the code of conduct and security policy
+are the organization's, in its public `.github` repository. This guide routes
+only to documents in this repository or public ones.
+
 Scenario tests of the real interactive apps (Codex, Claude Code) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine),
-until the refactor ([ADR 0008](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0008-library-and-single-session-cli.md)):
+until the refactor (ADR 0008):
 impulsor becomes a terminal library and a single-session CLI without the
 engine, with its own terminal layer on libghostty-vt instead of herdr
-([ADR 0007](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0007-impulsor-owns-its-terminal-layer.md)).
+(ADR 0007).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
-Scope: interactive apps only; impulsor launches no headless run
-([spec](https://github.com/locusipse/products/blob/main/impulsor/specs/spec.md#what-impulsor-does)). Why, for whom and the scope
-boundary are the owning product's
-([products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md)).
+Scope: interactive apps only; impulsor launches no headless run (`codex exec`,
+`claude -p`). It watches and records the apps as a person meets them, and
+never answers an approval.
+
+The decision records cited by number here and in the code (ADR 0002, 0006,
+0007, 0008, 0009) and the design notes that "architecture N" comments
+refer to are kept by the maintainers outside this repository. The behaviour
+that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
+[docs/scenario-api.md](docs/scenario-api.md); the code's contracts are the
+`///` comments of each `.cppm`.
 
 ## Context routing table
 
 | If the work is about… | Read first |
 |---|---|
-| What impulsor does: its behaviour, requirements R1–R24 and their acceptance tests | [the spec](https://github.com/locusipse/products/blob/main/impulsor/specs/spec.md), in products (its's anchor; it links the documents below that hold one area each) |
 | The commands, outcomes and exit codes, the export envelope and the reference grader (the CLI contract) | [docs/cli.md](docs/cli.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
 | Running the live campaigns in `scenarios/` (T-071, the Claude probe, T-071 on Claude Code): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
 | The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
-| How it is built: components, host readers, activities, evidence, packaging, campaigns | [the architecture](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md), in products |
-| The target and the refactor: the terminal library, what stays, what is recut, what moves to Centurion, the five steps | [the spec, Direction](https://github.com/locusipse/products/blob/main/impulsor/specs/spec.md#direction), [architecture 5](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#5-target-the-terminal-library); the steps' order and status in [products/impulsor/prd.md](https://github.com/locusipse/products/blob/main/impulsor/prd.md) |
-| Why a choice was made (herdr backend, safety rules, the engine and its history, Lua bundles, distribution, the engine submodule, the own terminal layer on libghostty-vt in ADR 0007, the library and single-session CLI without the engine in ADR 0008, the session interface, local backend and Zig build in ADR 0009); adding a decision | [docs/adr/README.md](https://github.com/locusipse/products/blob/main/impulsor/adrs/README.md) |
-| How the product is tested and verified | [impulsor/verification](https://github.com/locusipse/products/tree/main/impulsor/verification) |
-| History: the original build brief (workstreams, safety rules, early decisions) | [the build brief](https://github.com/locusipse/product-workbench/blob/main/records/impulsor/2026-11-30-handoff.md), kept in product-workbench's records |
-| Why impulsor exists, for whom, its scope, positioning and prior art, open product questions | The owning product in the private products repository: [products/impulsor/](https://github.com/locusipse/products/tree/main/impulsor) (`prd.md`, `positioning.md`, `open-questions.md`) |
-| The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), [architecture 3.3](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#33-terminal-backend-herdr), [ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md) |
+| The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), ADR 0009 |
 | The libghostty-vt wrapper (the local backend's terminal emulation), its vendoring and Zig build | [src/session/vt/vt.cppm](src/session/vt/vt.cppm), [docs/toolchain.md](docs/toolchain.md), [vendor/README.md](vendor/README.md) |
-| The pseudo-terminal layer of the local backend (a program on a pty: spawn, read, write, resize, signal, reap) and the scripted probe its tests start | [src/session/pty/pty.cppm](src/session/pty/pty.cppm), [src/tools/session_probe/main.cpp](src/tools/session_probe/main.cpp), [ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md) |
-| The local host (`session::host` on a pseudo-terminal and libghostty-vt): sessions, the I/O thread, events and subscriptions, derived status, processes, signals | [src/session/local/local.cppm](src/session/local/local.cppm), [ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md) |
-| Recording a local session and replaying an asciicast | [src/session/recording/recording.cppm](src/session/recording/recording.cppm), [architecture 5.2](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#52-construction-plan) |
+| The pseudo-terminal layer of the local backend (a program on a pty: spawn, read, write, resize, signal, reap) and the scripted probe its tests start | [src/session/pty/pty.cppm](src/session/pty/pty.cppm), [src/tools/session_probe/main.cpp](src/tools/session_probe/main.cpp), ADR 0009 |
+| The local host (`session::host` on a pseudo-terminal and libghostty-vt): sessions, the I/O thread, events and subscriptions, derived status, processes, signals | [src/session/local/local.cppm](src/session/local/local.cppm), ADR 0009 |
+| Recording a local session and replaying an asciicast | [src/session/recording/recording.cppm](src/session/recording/recording.cppm) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
-| Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh), [architecture 3.12](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#312-packaging) |
+| Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh) |
 | Building and testing on Linux (the Docker image, `scripts/linux/run.sh`) | [scripts/linux/README.md](scripts/linux/README.md) |
-| The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm), [architecture 3.10](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#310-viewer) |
-| The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm), [architecture 3.4](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#34-host-readers) |
-| The terminal library: its modules, the driver's operations, the engine-free rule | [src/driver/driver.cppm](src/driver/driver.cppm), [cmake/architecture.cmake](cmake/architecture.cmake), [architecture 5](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#5-target-the-terminal-library) |
-| The work of the activities (launch, send, await_turn, capture): outcomes, watching, evidence | [src/driver/driver.cppm](src/driver/driver.cppm), [architecture 3.2](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#32-activities) |
-| The engine wrappers of the activities: registration, contracts, grants, the adapter, `decide`, `stop`, `precondition` | [src/activities/activities.cppm](src/activities/activities.cppm), [architecture 3.2](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#32-activities) |
-| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [architecture 3.13](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#313-campaign-setup-and-teardown), [src/driver/machine.cpp](src/driver/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
+| The run viewer (`impulsor view`): overview, lanes, countdown, replay | [src/viewer/viewer.cppm](src/viewer/viewer.cppm) |
+| The Claude Code reader: hook spool, test settings, transcript turns | [src/host/claude/claude.cppm](src/host/claude/claude.cppm) |
+| The terminal library: its modules, the driver's operations, the engine-free rule | [src/driver/driver.cppm](src/driver/driver.cppm), [cmake/architecture.cmake](cmake/architecture.cmake) |
+| The work of the activities (launch, send, await_turn, capture): outcomes, watching, evidence | [src/driver/driver.cppm](src/driver/driver.cppm) |
+| The engine wrappers of the activities: registration, contracts, grants, the adapter, `decide`, `stop`, `precondition` | [src/activities/activities.cppm](src/activities/activities.cppm) |
+| Campaigns: setup and teardown steps (fixture, host_config, release), `impulsor campaign`, and the machine module (process table, agent settings, fixture snapshots) | [docs/guides/campaigns.md](docs/guides/campaigns.md), [src/driver/machine.cpp](src/driver/machine.cpp), [src/host/machine/machine.cppm](src/host/machine/machine.cppm) |
 | The scenario library and bundle builder; writing scenarios | [lua/impulsor.lua](lua/impulsor.lua), [src/scenario/scenario.cppm](src/scenario/scenario.cppm), [docs/scenario-api.md](docs/scenario-api.md) |
-| The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [docs/cli.md](docs/cli.md), [architecture 3.6](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#36-evidence) and [3.11](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#311-cli) |
+| The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [docs/cli.md](docs/cli.md) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
+| Contributing: prerequisites, build and test, pull requests, reporting bugs | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Third-party packages | [vendor/README.md](vendor/README.md) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |
 | Toolchain and CMake consumption, including the Zig compiler pin, `IMPULSOR_VT` and `IMPULSOR_LIBRARY_ONLY` | [Local toolchain](docs/toolchain.md), [shared Zig toolchain rules](https://github.com/locusipse/project-standards/blob/main/zig/README.md#toolchain-and-builds) |
-| Raising a need, handing off work, or items addressed to this repository | [Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox), per [the inbox pattern](https://github.com/locusipse/workspace/blob/main/docs/inbox.md) |
 
-## Owning product and inbox
+## Raising a need
 
-Impulsor owns this repository ([product map](https://github.com/locusipse/products/blob/main/AGENTS.md#product-map)).
-To raise a need or hand off work, add a file to
-[Impulsor's inbox](https://github.com/locusipse/products/tree/main/impulsor/inbox) in the products repository.
-Before starting work, check that inbox for items addressed to this
-repository. How it works: [the inbox pattern](https://github.com/locusipse/workspace/blob/main/docs/inbox.md).
+Open an issue or a pull request in this repository
+([CONTRIBUTING.md](CONTRIBUTING.md)). Maintainers who track a change in their
+own planning give it a change ID, `P-<number>`; a contributor needs none.
 
 ## Rules
 
@@ -74,25 +76,23 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/works
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,
-  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
-  [ADR 0006](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0006-engine-as-a-git-submodule.md)).
+  a git submodule until the engine publishes releases ([docs/engine.md](docs/engine.md),
+  ADR 0006).
 - **Engine-free library.** Modules marked `ENGINE_FREE` in
   `impulsor_add_module()` (backend, backend.herdr, session, session.vt, session.pty, session.local, host.*, digest, driver)
   must not link or import centurion-engine, directly or through a module
   that does; configure fails otherwise
-  ([architecture 5.2](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#52-construction-plan)). Engine
+  ([cmake/architecture.cmake](cmake/architecture.cmake)). Engine
   code goes in `src/activities/` and above.
 - Tests live next to the code as `*.t.cpp` (Catch2).
-- Docs: the [spec](https://github.com/locusipse/products/blob/main/impulsor/specs/spec.md)
-  states behaviour, the architecture how it is built, ADRs why. They moved
-  to products in change P-53 (2026-12-10); this repository keeps none of its
-  own. A change to behaviour, a command or the export updates the spec there,
-  as its own pull request with the same change ID, or
-  [docs/cli.md](docs/cli.md) here in the same change; a lasting decision gets
-  an ADR there.
-- **Safety** ([ADR 0002](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0002-safety-rules.md), from handoff
-  section 9): no live codex, claude or herdr runs without
-  the owner's go-ahead in that session; never read credentials; never answer
+- Docs: a change to a command, an outcome or the export updates
+  [docs/cli.md](docs/cli.md) in the same change; a change to the scenario
+  library updates [docs/scenario-api.md](docs/scenario-api.md). A lasting
+  decision is described in the pull request, and the maintainers record it as
+  an ADR. This repository keeps no spec, architecture document or ADR of its
+  own.
+- **Safety** (ADR 0002): no live codex, claude or herdr runs without
+  the maintainer's go-ahead in that session; never read credentials; never answer
   an approval; fixtures with real content are redacted (quote structure, not
   text).
 
@@ -100,12 +100,10 @@ repository. How it works: [the inbox pattern](https://github.com/locusipse/works
 
 - Name branches as [git.md](https://github.com/locusipse/project-standards/blob/main/general/git.md#branches) says; never commit to
   `main`. Open a draft PR with [the template](.github/pull_request_template.md);
-  the owner reviews and merges.
-- Every change starts with a proposal in products: a pull request that adds
-  a file under its `proposals/`. That pull request's number is the change ID
-  `P-<number>`. Every branch and pull request of the change carries it: the branch
-  description starts `p-<number>-` and the PR title starts `P-<number> `
-  ([changes](https://github.com/locusipse/workspace/blob/main/docs/changes.md)).
+  a maintainer reviews and merges.
+- A change the maintainers track carries its change ID `P-<number>` in the
+  branch description (`p-<number>-`) and the PR title (`P-<number> `). A
+  contributor's change needs no ID.
 - Conventional commit subjects (`feat(host): …`), signed off (`git commit -s`).
 - Bug fixes: commit a failing test first with a subject starting
   `Red test:`, then the fix ([git rules](https://github.com/locusipse/project-standards/blob/main/general/git.md)).
