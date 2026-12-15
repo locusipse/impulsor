@@ -1,7 +1,7 @@
 # The engine dependency
 
 impulsor runs on [centurion-engine](https://github.com/locusipse/centurion-engine).
-Until the engine publishes releases, it is a **git submodule** at
+Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in
 [cmake/dependencies.cmake](../cmake/dependencies.cmake), which otherwise

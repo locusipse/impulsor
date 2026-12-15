@@ -76,7 +76,7 @@ own planning give it a change ID, `P-<number>`; a contributor needs none.
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,
-  a git submodule until the engine publishes releases ([docs/engine.md](docs/engine.md),
+  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
   ADR 0006).
 - **Engine-free library.** Modules marked `ENGINE_FREE` in
   `impulsor_add_module()` (backend, backend.herdr, session, session.vt, session.pty, session.local, host.*, digest, driver)

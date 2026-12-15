@@ -13,6 +13,7 @@ sandboxed Lua, SQLite event history): every interaction with an agent is a
 recorded activity, so any run can be graded and replayed from its history.
 It drives interactive apps only and launches no headless run (`codex exec`,
 `claude -p`): the point is to test the apps as a person meets them.
+This repository is public, and its code is under the MIT licence.
 
 ## Status
 
