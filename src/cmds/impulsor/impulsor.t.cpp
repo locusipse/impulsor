@@ -52,7 +52,7 @@ class workspace {
   std::shared_ptr<std::map<std::string, std::string>> _threads = std::make_shared<std::map<std::string, std::string>>();
 
 public:
-  std::shared_ptr<backend::fake> fake = std::make_shared<backend::fake>();
+  std::shared_ptr<backend::fake> fake_ = std::make_shared<backend::fake>();
 
   workspace()
       : _root(std::filesystem::temp_directory_path() /
@@ -103,7 +103,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
 
   [[nodiscard]] auto environment() const -> app::environment {
     auto env              = app::environment{};
-    env.open_terminal_    = [fake = fake]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return fake; };
+    env.open_terminal_    = [fake = fake_]() -> std::expected<std::shared_ptr<backend::terminal>, std::string> { return fake; };
     env.sessions_         = _root / "sessions";
     env.sessions_max_age_ = std::nullopt;
     env.timing_.poll_     = std::chrono::milliseconds{10};
@@ -120,28 +120,28 @@ workflow.complete(json.encode({ outcome = "completed" }))
   // launched, and opens a turn starting a moment later when it is sent a prompt, so a run may launch and send any
   // time after this.
   auto ready_chat(std::string_view pane, bool overlay = false, std::string_view directory = "/FIXTURE") const -> void {
-    fake->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
-    fake->script_screens(pane, backend::read_source::visible,
-                         {overlay ? "Would you like to run the following command?\n› 1. Yes, just this once" : "› "});
-    fake->script_processes(backend::processes{
+    fake_->script_agent(pane, "codex", {backend::agent_status::working, backend::agent_status::idle});
+    fake_->script_screens(pane, backend::read_source::visible,
+                          {overlay ? "Would you like to run the following command?\n› 1. Yes, just this once" : "› "});
+    fake_->script_processes(backend::processes{
         .pane_id_    = std::string(pane),
         .shell_pid_  = 100,
         .foreground_ = {backend::process{.pid_ = 4242, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = std::string(directory)}}});
     auto const rollout = std::make_shared<std::filesystem::path>();
-    fake->on_call("run", pane, [this, pane = std::string(pane), directory = std::string(directory), rollout] {
+    fake_->on_call("run", pane, [this, pane = std::string(pane), directory = std::string(directory), rollout] {
       auto const thread = thread_now();
       _threads->insert_or_assign(pane, thread);
-      fake->script_screens(pane, backend::read_source::recent,
-                           {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
-                                        "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
-                                        directory, thread)});
+      fake_->script_screens(pane, backend::read_source::recent,
+                            {std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
+                                         "  Directory:    {}\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
+                                         directory, thread)});
       *rollout = _root / std::format("sessions/2026/11/29/rollout-2026-11-29T05-00-00-{}.jsonl", thread);
       std::ofstream(*rollout, std::ios::binary) << std::format(
           R"({{"timestamp":"{}","type":"session_meta","payload":{{"id":"{}","source":"vscode","originator":"codex-tui","cli_version":"0.172.0","cwd":"{}"}}}}
 )",
           stamp(std::chrono::system_clock::now()), thread, directory);
     });
-    fake->on_call("prompt", pane, [rollout] {
+    fake_->on_call("prompt", pane, [rollout] {
       auto const wall = std::chrono::system_clock::now();
       std::ofstream(*rollout, std::ios::binary | std::ios::app) << std::format(
           R"({{"timestamp":"{}","type":"event_msg","payload":{{"type":"task_started","turn_id":"t1"}}}}
@@ -254,7 +254,7 @@ TEST_CASE("impulsor run drives a scenario on the fake backend, records it, and e
     CHECK(chats->front().pid_ == 4242);
   }
   // R8: the chat is left running.
-  CHECK(std::ranges::none_of(space.fake->calls(), [](auto const& call) { return call.starts_with("close"); }));
+  CHECK(std::ranges::none_of(space.fake_->calls(), [](auto const& call) { return call.starts_with("close"); }));
 
   // A scenario that requires it runs (R22).
   auto const [second, second_out, second_err] = space.run("e2e/second.lua", "c1");
@@ -282,7 +282,7 @@ TEST_CASE("a local run drives a fresh scenario through its selected host and lea
     FAIL("the local command opened herdr");
     return std::unexpected("herdr should be unused");
   };
-  env.open_local_             = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  env.open_local_             = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake_); };
   auto const [code, out, err] = run_app(
       env, {"--database", space.database(), "run", space.path("e2e/first.lua"), "--backend", "local", "--set", "CAMPAIGN=local"});
   INFO(out << err);
@@ -328,7 +328,7 @@ TEST_CASE("local selections refuse unavailable or incompatible work before openi
   auto       words     = std::vector<std::string>{"--database", space.database(), "run",   space.path("e2e/first.lua"),
                                                   "--backend",  "local",          "--set", "CAMPAIGN=local"};
   auto const use_fake  = [&] {
-    env.open_local_ = [&] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+    env.open_local_ = [&] { return std::make_unique<impulsor::session::terminal_host>(*space.fake_); };
   };
 
   SECTION("unknown backend") {
@@ -365,7 +365,7 @@ TEST_CASE("a local run leaves an existing or interrupted database untouched", "[
   auto const space    = workspace{};
   auto       env      = space.environment();
   env.database_       = space.path("fixture-registry.db");
-  env.open_local_     = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  env.open_local_     = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake_); };
   auto protected_file = std::string_view{"impulsor.db"};
   SECTION("a database already exists") {
   }
@@ -393,7 +393,7 @@ TEST_CASE("a local run respects a herdr campaign's lock in the shared registry",
   auto const space = workspace{};
   auto       env   = space.environment();
   env.database_    = space.database();
-  env.open_local_  = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake); };
+  env.open_local_  = [&space] { return std::make_unique<impulsor::session::terminal_host>(*space.fake_); };
   space.write("e2e/empty.lua", R"(workflow.complete(json.encode({ outcome = "completed" })))");
   auto const [herdr_code, herdr_out, herdr_err] =
       run_app(env, {"run", space.path("e2e/empty.lua"), "--set", "CAMPAIGN=existing-herdr"});
@@ -437,7 +437,7 @@ TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read 
   // After the launch's /status read, the scrollback holds a megabyte of output above the /status lines. The engine's
   // default budget reserves 256 KiB for each attempt's result and admits 1 MiB of results for the whole run.
   auto const filler = std::string(255, 'x') + "\n";
-  space.fake->on_call("run", "p2", [&space, &filler] {
+  space.fake_->on_call("run", "p2", [&space, &filler] {
     auto big = std::string{};
     for (auto line = 0; line < 4096; ++line) {
       big += filler;
@@ -445,7 +445,7 @@ TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read 
     big += std::format("› /status\n  >_ OpenAI Codex (v0.172.0)\n  Server:       Local background server\n"
                        "  Directory:    /FIXTURE\n  Permissions:  Workspace (Ask for approval)\n  Session:      {}\n",
                        space.thread("p2"));
-    space.fake->script_screens("p2", backend::read_source::recent, {std::move(big)});
+    space.fake_->script_screens("p2", backend::read_source::recent, {std::move(big)});
   });
   space.write("e2e/scrollback.lua", R"(local A = chat("A")
 A:launch()
@@ -529,7 +529,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   auto env          = space.environment();
   env.codex_config_ = root / "codex.toml";
   // The chat's agent is running until its workspace closes.
-  auto fake      = space.fake;
+  auto fake      = space.fake_;
   env.processes_ = [fake]() -> std::expected<std::vector<impulsor::host::machine::process>, std::string> {
     auto const calls = fake->calls();
     if (std::ranges::any_of(calls, [](auto const& call) { return call.starts_with("close_workspace"); })) {
@@ -570,7 +570,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   INFO(down_out << down_err);
   CHECK(down == 0);
   CHECK(down_out.contains("campaign torn down"));
-  CHECK(std::ranges::count(space.fake->calls(), std::string{"close_workspace w1"}) == 1);
+  CHECK(std::ranges::count(space.fake_->calls(), std::string{"close_workspace w1"}) == 1);
   auto const after = [&] {
     auto in = std::ifstream(root / "codex.toml");
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};

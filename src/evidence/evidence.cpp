@@ -82,13 +82,13 @@ auto shape_of(std::string_view type) -> std::optional<shape> {
 
 // What the export needs to know about the run's chats, read from the history.
 struct chats {
-  std::map<std::string, std::string, std::less<>> pane_to_chat;
-  std::set<std::string, std::less<>>              ungraded_chats;
-  std::set<std::string, std::less<>>              excluded_threads;
-  std::optional<std::string>                      backend_json;  // the first launch's backend record
-  std::optional<std::string>                      identity_json; // the first send's host identity
-  std::string                                     host{"codex"}; // the first launch's host: who observes the turns
-  std::string                                     backend{"herdr"};
+  std::map<std::string, std::string, std::less<>> pane_to_chat_;
+  std::set<std::string, std::less<>>              ungraded_chats_;
+  std::set<std::string, std::less<>>              excluded_threads_;
+  std::optional<std::string>                      backend_json_;  // the first launch's backend record
+  std::optional<std::string>                      identity_json_; // the first send's host identity
+  std::string                                     host_{"codex"}; // the first launch's host: who observes the turns
+  std::string                                     backend_{"herdr"};
 };
 
 auto json_of(glz::generic const* value) -> std::optional<std::string> {
@@ -108,26 +108,26 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
     if (activity.activity_type_ == "impulsor.launch@1") {
       auto const label = text_of(result, "label").value_or("");
       if (auto const pane = text_of(result, "pane_id")) {
-        found.pane_to_chat.insert_or_assign(*pane, label);
+        found.pane_to_chat_.insert_or_assign(*pane, label);
       }
       auto const* grade = member(result, "grade");
       if (grade != nullptr && grade->is_boolean() && !grade->get_boolean()) {
-        found.ungraded_chats.insert(label);
+        found.ungraded_chats_.insert(label);
         if (auto const thread = text_of(result, "thread_id")) {
-          found.excluded_threads.insert(*thread);
+          found.excluded_threads_.insert(*thread);
         }
       }
-      if (!found.backend_json) {
+      if (!found.backend_json_) {
         auto const* backend = member(result, "backend");
-        found.backend_json  = json_of(backend);
+        found.backend_json_ = json_of(backend);
         if (backend != nullptr) {
-          found.backend = text_of(*backend, "name").value_or("herdr");
+          found.backend_ = text_of(*backend, "name").value_or("herdr");
         }
-        found.host =
+        found.host_ =
             text_of(result, "host").or_else([&] { return text_of(parse(activity.input_json_), "agent"); }).value_or("codex");
       }
-    } else if (activity.activity_type_ == "impulsor.send@1" && !found.identity_json) {
-      found.identity_json = json_of(member(result, "identity"));
+    } else if (activity.activity_type_ == "impulsor.send@1" && !found.identity_json_) {
+      found.identity_json_ = json_of(member(result, "identity"));
     }
   }
   // A probe's descendants, as its turns saw them, are excluded with it.
@@ -137,8 +137,8 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
     }
     auto const input = parse(activity.input_json_);
     auto const pane  = text_of(input, "pane_id").value_or("");
-    auto const chat  = found.pane_to_chat.find(pane);
-    if (chat == found.pane_to_chat.end() || !found.ungraded_chats.contains(chat->second)) {
+    auto const chat  = found.pane_to_chat_.find(pane);
+    if (chat == found.pane_to_chat_.end() || !found.ungraded_chats_.contains(chat->second)) {
       continue;
     }
     auto const result = parse(*activity.result_json_);
@@ -148,7 +148,7 @@ auto collect(std::vector<engine::activity> const& run_activities) -> chats {
       }
       for (auto const& entry : list->get_array()) {
         if (auto const thread = text_of(entry, "thread_id")) {
-          found.excluded_threads.insert(*thread);
+          found.excluded_threads_.insert(*thread);
         }
       }
     }
@@ -219,7 +219,7 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
   {
     auto const& def      = **definition;
     auto        excluded = std::string{};
-    for (auto const& thread : known.excluded_threads) {
+    for (auto const& thread : known.excluded_threads_) {
       excluded += excluded.empty() ? "" : ",";
       excluded += quote(thread);
     }
@@ -234,8 +234,8 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
                     quote_or_null(*record ? std::optional{(**record).campaign_} : std::nullopt), quote_or_null(outcome),
                     (**run).error_json_.value_or("null"), quote(def.name_), def.version_, quote(def.source_sha256_),
                     quote(def.engine_version_), quote_or_null(library_sha256(def.source_)),
-                    quote(centurion::engine::version::to_string(centurion::engine::version::current)), quote(known.host),
-                    known.identity_json.value_or("null"), known.backend_json.value_or("null"), quote(send_method), excluded));
+                    quote(centurion::engine::version::to_string(centurion::engine::version::current)), quote(known.host_),
+                    known.identity_json_.value_or("null"), known.backend_json_.value_or("null"), quote(send_method), excluded));
   }
 
   auto scheduled_at = std::map<std::string, std::uint64_t, std::less<>>{};
@@ -249,12 +249,12 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
       if (auto const label = text_of(input, "label")) {
         chat = label;
       } else if (auto const pane = text_of(input, "pane_id")) {
-        if (auto const found = known.pane_to_chat.find(*pane); found != known.pane_to_chat.end()) {
+        if (auto const found = known.pane_to_chat_.find(*pane); found != known.pane_to_chat_.end()) {
           chat = found->second;
         }
       }
     }
-    auto const excluded = chat && known.ungraded_chats.contains(*chat);
+    auto const excluded = chat && known.ungraded_chats_.contains(*chat);
     if (event.event_type_ == "activity.scheduled" && event.activity_id_) {
       scheduled_at.insert_or_assign(*event.activity_id_, event.sequence_);
     }
@@ -271,9 +271,9 @@ auto export_run(engine::workflow_repository const& workflows, engine::activity_r
                                       activity->result_json_.value_or("null"), activity->error_json_.value_or("null"));
       auto       author = std::string(shaped->author_);
       if (shaped->author_ == "host") {
-        author = "host:" + known.host;
+        author = "host:" + known.host_;
       } else if (shaped->author_ == "backend") {
-        author = "backend:" + known.backend;
+        author = "backend:" + known.backend_;
       }
       lines.push_back(
           line(seq, event.created_at_, run_id, chat, author, shaped->kind_, event.command_key_, refs, data, excluded));

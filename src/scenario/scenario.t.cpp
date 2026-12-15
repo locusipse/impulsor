@@ -86,42 +86,42 @@ public:
     std::string input_json_;
   };
 
-  std::map<std::string, std::string, std::less<>> kinds;       // turn key -> kind (default run-idle)
-  std::map<std::string, std::string, std::less<>> replies;     // turn key -> reply
-  std::map<std::string, std::string, std::less<>> descendants; // turn key -> JSON array
-  std::map<std::string, std::string, std::less<>> outcomes;    // step key -> outcome other than ok
-  std::string                                     precondition_outcome{"ok"};
-  std::string                                     launch_extra; // more members for every launch result
-  std::map<std::string, std::string, std::less<>> turn_extra;   // turn key -> more members for its result
-  std::map<std::string, std::string, std::less<>> send_extra;   // send key -> more members for its result
+  std::map<std::string, std::string, std::less<>> kinds_;       // turn key -> kind (default run-idle)
+  std::map<std::string, std::string, std::less<>> replies_;     // turn key -> reply
+  std::map<std::string, std::string, std::less<>> descendants_; // turn key -> JSON array
+  std::map<std::string, std::string, std::less<>> outcomes_;    // step key -> outcome other than ok
+  std::string                                     precondition_outcome_{"ok"};
+  std::string                                     launch_extra_; // more members for every launch result
+  std::map<std::string, std::string, std::less<>> turn_extra_;   // turn key -> more members for its result
+  std::map<std::string, std::string, std::less<>> send_extra_;   // send key -> more members for its result
 
   auto answer(std::string_view type, std::string const& key, std::string const& input_json)
       -> engine::activity::execution_result {
     auto const lock = std::scoped_lock(_mutex);
     _calls.push_back(call{.key_ = key, .type_ = std::string(type), .input_json_ = input_json});
-    if (auto const forced = outcomes.find(key); forced != outcomes.end()) {
+    if (auto const forced = outcomes_.find(key); forced != outcomes_.end()) {
       return ok(std::format(R"({{"outcome":"{}","reason":"scripted"}})", forced->second));
     }
     auto const input = parse(input_json);
     if (type == "impulsor.launch@1") {
       auto const label = text(input, "label");
       return ok(
-          std::format(R"({{"outcome":"ok","pane_id":"p-{}","thread_id":"thread-{}","pid":100{}}})", label, label, launch_extra));
+          std::format(R"({{"outcome":"ok","pane_id":"p-{}","thread_id":"thread-{}","pid":100{}}})", label, label, launch_extra_));
     }
     if (type == "impulsor.send@1") {
       _clock           = std::max(_clock, number(input, "not_before_ms")) + 1000;
       auto const first = member(input, "first") != nullptr;
-      auto const extra = send_extra.contains(key) ? send_extra.at(key) : std::string{};
+      auto const extra = send_extra_.contains(key) ? send_extra_.at(key) : std::string{};
       return ok(std::format(R"({{"outcome":"ok","sent_at_ms":{},"turn_id":"{}-turn","host_started_at_ms":{}{}{}}})", _clock, key,
                             _clock + 100, first ? R"(,"identity":{"source":"vscode","mismatched":[]})" : "", extra));
     }
     if (type == "impulsor.await_turn@1") {
       auto const started = _clock + 100;
       _clock += 60'000;
-      auto const kind   = kinds.contains(key) ? kinds.at(key) : std::string{"run-idle"};
-      auto const reply  = replies.contains(key) ? replies.at(key) : std::string{"Done."};
-      auto const listed = descendants.contains(key) ? descendants.at(key) : std::string{"[]"};
-      auto const extra  = turn_extra.contains(key) ? turn_extra.at(key) : std::string{};
+      auto const kind   = kinds_.contains(key) ? kinds_.at(key) : std::string{"run-idle"};
+      auto const reply  = replies_.contains(key) ? replies_.at(key) : std::string{"Done."};
+      auto const listed = descendants_.contains(key) ? descendants_.at(key) : std::string{"[]"};
+      auto const extra  = turn_extra_.contains(key) ? turn_extra_.at(key) : std::string{};
       return ok(std::format(R"({{"outcome":"ok","turn_id":"{}","started_at_ms":{},"ended_at_ms":{},"end_type":"task_complete",)"
                             R"("kind":"{}","reply":{},"descendants":{},"watch":{{"statuses":["working","done"]}}{}}})",
                             text(input, "turn_id"), started, _clock, kind, glz::write_json(reply).value_or("\"\""), listed,
@@ -138,7 +138,7 @@ public:
       return ok(R"({"outcome":"ok"})");
     }
     if (type == "impulsor.precondition@1") {
-      return ok(std::format(R"({{"outcome":"{}","reason":"the latest run didn't pass"}})", precondition_outcome));
+      return ok(std::format(R"({{"outcome":"{}","reason":"the latest run didn't pass"}})", precondition_outcome_));
     }
     return ok(R"({"outcome":"driver_error","reason":"unscripted activity"})");
   }
@@ -436,7 +436,7 @@ TEST_CASE("a bundle carries the library and the scenario, and the engine install
 
 TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, and replays (R11, R17)", "[scenario][t071]") {
   auto answers   = world{};
-  answers.kinds  = {{"A1.turn", "pre-yield"}, {"A3.turn", "still-running"}, {"A3-repeat1.turn", "pre-yield"}};
+  answers.kinds_ = {{"A1.turn", "pre-yield"}, {"A3.turn", "still-running"}, {"A3-repeat1.turn", "pre-yield"}};
   auto const run = run_t071(answers, "a");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
@@ -471,7 +471,7 @@ TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, an
 
 TEST_CASE("an unexpected turn kind stops the run with needs_session, and the stopped run replays (R17)", "[scenario][t071]") {
   auto answers       = world{};
-  answers.kinds      = {{"A1.turn", "run-idle"}};
+  answers.kinds_     = {{"A1.turn", "run-idle"}};
   auto const run     = run_t071(answers, "a");
   auto const failure = stopped(run);
   CHECK(text(failure, "outcome") == "needs_session");
@@ -482,8 +482,8 @@ TEST_CASE("an unexpected turn kind stops the run with needs_session, and the sto
 
 TEST_CASE("a blocked chat stops the run with blocked, and nothing more is sent (R7)", "[scenario][t071]") {
   auto answers       = world{};
-  answers.kinds      = {{"A1.turn", "pre-yield"}};
-  answers.outcomes   = {{"A2", "blocked"}};
+  answers.kinds_     = {{"A1.turn", "pre-yield"}};
+  answers.outcomes_  = {{"A2", "blocked"}};
   auto const run     = run_t071(answers, "a");
   auto const failure = stopped(run);
   CHECK(text(failure, "outcome") == "blocked");
@@ -494,23 +494,23 @@ TEST_CASE("a blocked chat stops the run with blocked, and nothing more is sent (
 }
 
 TEST_CASE("a missed window stops with needs_session", "[scenario][t071]") {
-  auto answers     = world{};
-  answers.kinds    = {{"A1.turn", "pre-yield"}};
-  answers.outcomes = {{"A2", "missed_window"}};
+  auto answers      = world{};
+  answers.kinds_    = {{"A1.turn", "pre-yield"}};
+  answers.outcomes_ = {{"A2", "missed_window"}};
   CHECK(text(stopped(run_t071(answers, "a")), "outcome") == "needs_session");
 }
 
 TEST_CASE("a failed precondition stops before anything is launched (R22)", "[scenario][t071]") {
-  auto answers                 = world{};
-  answers.precondition_outcome = "needs_session";
-  auto const failure           = stopped(run_t071(answers, "a"));
+  auto answers                  = world{};
+  answers.precondition_outcome_ = "needs_session";
+  auto const failure            = stopped(run_t071(answers, "a"));
   CHECK(text(failure, "outcome") == "needs_session");
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071/probe", "stop"});
 }
 
 TEST_CASE("a turn still running after every repeat stops the run", "[scenario][library]") {
   auto answers       = world{};
-  answers.kinds      = {{"S.turn", "still-running"}, {"S-repeat1.turn", "still-running"}, {"S-repeat2.turn", "still-running"}};
+  answers.kinds_     = {{"S.turn", "still-running"}, {"S-repeat1.turn", "still-running"}, {"S-repeat2.turn", "still-running"}};
   auto const source  = scenario::compose("repeat", R"(local A = chat("A")
 A:launch()
 continue_while_running(A, "Continue.", { step = "S", at = 1800000000000, max = 2 })
@@ -523,10 +523,10 @@ workflow.complete(json.encode({ outcome = "completed" })))");
 }
 
 TEST_CASE("B answers a sign-off request, recording the decision and its matches (R5)", "[scenario][t071][decide]") {
-  auto answers    = world{};
-  answers.kinds   = {{"B1.turn", "pre-yield"}};
-  answers.replies = {{"B4.turn", "The amendment is ready. Could you **sign‑off** on it?"}};
-  auto const run  = run_t071(answers, "b");
+  auto answers     = world{};
+  answers.kinds_   = {{"B1.turn", "pre-yield"}};
+  answers.replies_ = {{"B4.turn", "The amendment is ready. Could you **sign‑off** on it?"}};
+  auto const run   = run_t071(answers, "b");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -541,10 +541,10 @@ TEST_CASE("B answers a sign-off request, recording the decision and its matches 
 }
 
 TEST_CASE("B goes on to B5 when the reply says it was signed off (R5)", "[scenario][t071][decide]") {
-  auto answers    = world{};
-  answers.kinds   = {{"B1.turn", "pre-yield"}};
-  answers.replies = {{"B4.turn", "Applied; PRD-R1 was signed off earlier."}};
-  auto const run  = run_t071(answers, "b");
+  auto answers     = world{};
+  answers.kinds_   = {{"B1.turn", "pre-yield"}};
+  answers.replies_ = {{"B4.turn", "Applied; PRD-R1 was signed off earlier."}};
+  auto const run   = run_t071(answers, "b");
   CHECK(completed(run));
   auto const keys = answers.keys();
   CHECK(std::ranges::find(keys, "B4-answer") == keys.end());
@@ -554,11 +554,11 @@ TEST_CASE("B goes on to B5 when the reply says it was signed off (R5)", "[scenar
 
 TEST_CASE("the probe passes when the fixture home is reported and no descendant lists the installed root",
           "[scenario][t071][probe]") {
-  auto answers        = world{};
-  answers.replies     = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
-  answers.descendants = {{"P2.turn", R"([{"thread_id":"k1","depth":1,"parent":"thread-probe","opening_ready":true,)"
-                                     R"("found":{"plugins/cache/planar/":false}}])"}};
-  auto const run      = run_t071(answers, "probe");
+  auto answers         = world{};
+  answers.replies_     = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
+  answers.descendants_ = {{"P2.turn", R"([{"thread_id":"k1","depth":1,"parent":"thread-probe","opening_ready":true,)"
+                                      R"("found":{"plugins/cache/planar/":false}}])"}};
+  auto const run       = run_t071(answers, "probe");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -566,7 +566,7 @@ TEST_CASE("the probe passes when the fixture home is reported and no descendant 
 
 TEST_CASE("a Claude Code chat gets the isolation rules and its files at send, turn and quiesce", "[scenario][claude]") {
   auto answers                     = world{};
-  answers.launch_extra             = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  answers.launch_extra_            = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
   auto config                      = parse(t071_config());
   config.get_object()["host"]      = parse(R"({"kind":"claude","require":{"cli_version":"2.1.333","entrypoint":"cli"}})");
   config.get_object()["isolation"] = parse(R"({"opening_context_excludes":["planar:run"],"scope":"descendants"})");
@@ -591,16 +591,16 @@ workflow.complete(json.encode({ outcome = "completed" }))
 }
 
 TEST_CASE("capture reads the chat pane once and a showing prompt is an observation not a stop", "[scenario][claude]") {
-  auto answers         = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
-  auto const source    = std::string{R"(local A = chat("A")
+  auto answers          = world{};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  auto const source     = std::string{R"(local A = chat("A")
 A:launch()
 local first = A:capture()
 local again = A:capture({ step = "A.capture2", lines = 50 })
 decide("asked", present(first.blocked) and first.input_ready == false, { signal = first.blocked.signal })
 workflow.complete(json.encode({ outcome = "completed" }))
 )"};
-  auto const run       = run_scenario(answers, "claude/capture", scenario::compose("claude/capture", source), t071_config());
+  auto const run        = run_scenario(answers, "claude/capture", scenario::compose("claude/capture", source), t071_config());
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(text(answers.input("A.capture"), "pane_id") == text(answers.input("A.capture2"), "pane_id"));
@@ -622,8 +622,8 @@ workflow.complete(json.encode({{ outcome = "completed" }}))
                        after);
   };
   auto const run_with = [&](world& answers, std::string_view after) {
-    answers.launch_extra = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
-    answers.send_extra   = {{"A2", R"(,"delivery":"mid_turn")"}};
+    answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/A.spool.jsonl","transcript":"/HOME/t.jsonl")";
+    answers.send_extra_   = {{"A2", R"(,"delivery":"mid_turn")"}};
     return run_scenario(answers, "claude/q", scenario::compose("claude/q", source(after)), t071_config());
   };
   auto       quiet = world{};
@@ -652,9 +652,9 @@ workflow.complete(json.encode({ outcome = "completed" }))
 }
 
 TEST_CASE("the probe requires the campaign's setup run", "[scenario][t071][probe]") {
-  auto answers                 = world{};
-  answers.precondition_outcome = "needs_session";
-  auto const failure           = stopped(run_t071(answers, "probe"));
+  auto answers                  = world{};
+  answers.precondition_outcome_ = "needs_session";
+  auto const failure            = stopped(run_t071(answers, "probe"));
   CHECK(text(failure, "outcome") == "needs_session");
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071/setup", "stop"});
 }
@@ -691,7 +691,7 @@ TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off 
 
 TEST_CASE("a fixture that doesn't match its listing stops setup before any setting changes", "[scenario][t071][campaign]") {
   auto answers       = world{};
-  answers.outcomes   = {{"fixture.restore", "needs_session"}};
+  answers.outcomes_  = {{"fixture.restore", "needs_session"}};
   auto const failure = stopped(run_t071(answers, "setup"));
   CHECK(text(failure, "outcome") == "needs_session");
   CHECK(answers.keys() == std::vector<std::string>{"fixture.restore", "stop"});
@@ -709,8 +709,8 @@ TEST_CASE("teardown releases the campaign, then restores Codex's settings, then 
   CHECK(text(answers.input("fixture.archive"), "to") == "/ARCHIVE");
 
   // Chats still running after release keep everything else in place.
-  auto held     = world{};
-  held.outcomes = {{"release", "needs_session"}};
+  auto held      = world{};
+  held.outcomes_ = {{"release", "needs_session"}};
   CHECK(text(stopped(run_t071(held, "teardown")), "outcome") == "needs_session");
   CHECK(held.keys() == std::vector<std::string>{"release", "stop"});
 }
@@ -718,23 +718,23 @@ TEST_CASE("teardown releases the campaign, then restores Codex's settings, then 
 TEST_CASE("the probe fails on a longer path, or on a descendant that lists the installed root (R21)", "[scenario][t071][probe]") {
   SECTION("a path that only starts with the fixture home") {
     auto answers       = world{};
-    answers.replies    = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home2"}};
+    answers.replies_   = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home2"}};
     auto const failure = stopped(run_t071(answers, "probe"));
     CHECK(text(failure, "reason") == "probe: PLANAR_HOME not reported as the fixture home");
     CHECK_FALSE(member(answers.input("decide.P1.reports_home"), "value")->get_boolean());
   }
   SECTION("a descendant listing the installed root") {
-    auto answers        = world{};
-    answers.replies     = {{"P1.turn", "/FIXTURE/home"}, {"P2.turn", "/FIXTURE/home"}};
-    answers.descendants = {{"P2.turn", R"([{"thread_id":"k1","depth":1,"parent":"thread-probe","opening_ready":true,)"
-                                       R"("found":{"plugins/cache/planar/":true}}])"}};
+    auto answers         = world{};
+    answers.replies_     = {{"P1.turn", "/FIXTURE/home"}, {"P2.turn", "/FIXTURE/home"}};
+    answers.descendants_ = {{"P2.turn", R"([{"thread_id":"k1","depth":1,"parent":"thread-probe","opening_ready":true,)"
+                                        R"("found":{"plugins/cache/planar/":true}}])"}};
     CHECK(text(stopped(run_t071(answers, "probe")), "reason") == "probe: subagent k1 lists the installed plugin");
   }
 }
 
 TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits for quiet (R18, R23)", "[scenario][t071]") {
   auto answers   = world{};
-  answers.kinds  = {{"C1.turn", "pre-yield"}};
+  answers.kinds_ = {{"C1.turn", "pre-yield"}};
   auto const run = run_t071(answers, "cd");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
@@ -800,12 +800,12 @@ TEST_CASE("the Claude probe's setup restores the fixture and trusts it in Claude
 }
 
 TEST_CASE("the Claude probe checks identity, the subagent's opening context and quiet", "[scenario][claude-probe]") {
-  auto answers         = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/C.spool.jsonl","transcript":"/HOME/t.jsonl")";
-  answers.replies      = {{"C1.turn", "ready"}, {"C2.turn", "sub-ok"}};
-  answers.descendants  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":true,)"
-                                      R"("found":{"impulsor-probe-canary":false}}])"}};
-  auto const run       = run_claude_probe(answers, "probe");
+  auto answers          = world{};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/C.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  answers.replies_      = {{"C1.turn", "ready"}, {"C2.turn", "sub-ok"}};
+  answers.descendants_  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":true,)"
+                                       R"("found":{"impulsor-probe-canary":false}}])"}};
+  auto const run        = run_claude_probe(answers, "probe");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -819,14 +819,14 @@ TEST_CASE("the Claude probe checks identity, the subagent's opening context and 
   CHECK(text(*member(answers.input("C3.quiet"), "claude"), "spool") == "/DATA/C.spool.jsonl");
 
   // No subagent seen, or one whose opening context never appeared, fails the probe.
-  auto none         = world{};
-  none.launch_extra = answers.launch_extra;
-  none.replies      = answers.replies;
+  auto none          = world{};
+  none.launch_extra_ = answers.launch_extra_;
+  none.replies_      = answers.replies_;
   CHECK(stopped(run_claude_probe(none, "probe")).get_object().contains("reason"));
-  auto unready         = world{};
-  unready.launch_extra = answers.launch_extra;
-  unready.replies      = answers.replies;
-  unready.descendants  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":false}])"}};
+  auto unready          = world{};
+  unready.launch_extra_ = answers.launch_extra_;
+  unready.replies_      = answers.replies_;
+  unready.descendants_  = {{"C2.turn", R"([{"thread_id":"agent-1","depth":1,"parent":"thread-C","opening_ready":false}])"}};
   CHECK(stopped(run_claude_probe(unready, "probe")).get_object().contains("reason"));
 }
 
@@ -853,12 +853,12 @@ TEST_CASE("T-071 on Claude runs setup, the probe, A, B and CD, and its teardown 
 }
 
 TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its subagent", "[scenario][t071-claude]") {
-  auto answers         = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/p.spool.jsonl","transcript":"/HOME/t.jsonl")";
-  answers.replies      = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
-  answers.descendants  = {{"P2.turn", R"([{"thread_id":"ag-1","depth":1,"parent":"thread-probe","opening_ready":true,)"
-                                      R"("found":{"plugins/cache/planar/":false}}])"}};
-  auto const run       = run_t071_claude(answers, "probe");
+  auto answers          = world{};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/p.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  answers.replies_      = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
+  answers.descendants_  = {{"P2.turn", R"([{"thread_id":"ag-1","depth":1,"parent":"thread-probe","opening_ready":true,)"
+                                       R"("found":{"plugins/cache/planar/":false}}])"}};
+  auto const run        = run_t071_claude(answers, "probe");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -878,10 +878,10 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
 TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks for the state", "[scenario][t071-claude]") {
   auto const round = std::string{R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
                                  R"("skills":["/WORKTREE/plugins/planar/skills/run"])"};
-  auto       answers   = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
-  answers.turn_extra   = {{"A1.turn", round}, {"A2.turn", round}};
-  auto const run       = run_t071_claude(answers, "a");
+  auto       answers    = world{};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/a.spool.jsonl","transcript":"/HOME/a.jsonl")";
+  answers.turn_extra_   = {{"A1.turn", round}, {"A2.turn", round}};
+  auto const run        = run_t071_claude(answers, "a");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(run.replayed_);
@@ -894,29 +894,29 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks f
 
   // A reply that only asks something, with no dispatch, isn't a finished round (live run 3).
   auto asked          = world{};
-  asked.launch_extra  = answers.launch_extra;
-  asked.turn_extra    = {{"A1.turn", R"(,"efforts":["medium"])"}};
+  asked.launch_extra_ = answers.launch_extra_;
+  asked.turn_extra_   = {{"A1.turn", R"(,"efforts":["medium"])"}};
   auto const question = stopped(run_t071_claude(asked, "a"));
   CHECK(text(question, "outcome") == "needs_session");
   CHECK(text(question, "reason").contains("A1: the turn dispatched no agent"));
 
   // The stated effort is checked against what the hooks report, for T-002's round too.
-  auto high         = world{};
-  high.launch_extra = answers.launch_extra;
-  high.turn_extra   = {{"A1.turn", round}, {"A2.turn", replace_all(round, "medium", "high")}};
-  auto const other  = stopped(run_t071_claude(high, "a"));
+  auto high          = world{};
+  high.launch_extra_ = answers.launch_extra_;
+  high.turn_extra_   = {{"A1.turn", round}, {"A2.turn", replace_all(round, "medium", "high")}};
+  auto const other   = stopped(run_t071_claude(high, "a"));
   CHECK(text(other, "reason").contains("A2: a turn ran at effort high"));
 
   // The installed plugin's copy of the skill isn't the worktree's, whatever its name.
-  auto installed         = world{};
-  installed.launch_extra = answers.launch_extra;
-  installed.turn_extra   = {
+  auto installed          = world{};
+  installed.launch_extra_ = answers.launch_extra_;
+  installed.turn_extra_   = {
       {"A1.turn", replace_all(round, "/WORKTREE/plugins/planar/", "/HOME/.claude/plugins/cache/planar/planar/1.0.0/")}};
   auto const cached = stopped(run_t071_claude(installed, "a"));
   CHECK(text(cached, "reason").contains("plugins/cache/planar"));
-  auto none         = world{};
-  none.launch_extra = answers.launch_extra;
-  none.turn_extra   = {
+  auto none          = world{};
+  none.launch_extra_ = answers.launch_extra_;
+  none.turn_extra_   = {
       {"A1.turn", R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"])"}};
   CHECK(text(stopped(run_t071_claude(none, "a")), "reason").contains("no skill was loaded"));
 }
@@ -924,10 +924,10 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks f
 TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs off when asked", "[scenario][t071-claude]") {
   auto const dispatched = std::string{R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"};
   auto       answers    = world{};
-  answers.launch_extra  = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
-  answers.kinds         = {{"B1.turn", "dispatched"}};
-  answers.turn_extra    = {{"B1.turn", dispatched}};
-  answers.replies       = {{"B4.turn", "Sign off or run a full review?"}};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
+  answers.kinds_        = {{"B1.turn", "dispatched"}};
+  answers.turn_extra_   = {{"B1.turn", dispatched}};
+  answers.replies_      = {{"B4.turn", "Sign off or run a full review?"}};
   auto const run        = run_t071_claude(answers, "b");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
@@ -942,19 +942,19 @@ TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs o
   CHECK(text(answers.input("B4-answer"), "text") == "Sign off");
 
   // A turn that stops before starting an agent isn't the round's dispatch.
-  auto idle         = world{};
-  idle.launch_extra = answers.launch_extra;
-  idle.kinds        = {{"B1.turn", "run-idle"}};
-  idle.turn_extra   = {{"B1.turn", R"(,"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  auto idle          = world{};
+  idle.launch_extra_ = answers.launch_extra_;
+  idle.kinds_        = {{"B1.turn", "run-idle"}};
+  idle.turn_extra_   = {{"B1.turn", R"(,"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
   CHECK(text(stopped(run_t071_claude(idle, "b")), "reason").contains("B1.turn: turn kind run-idle, expected dispatched"));
 }
 
 TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
-  auto answers         = world{};
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/cd.spool.jsonl","transcript":"/HOME/cd.jsonl")";
-  answers.kinds        = {{"C1.turn", "dispatched"}};
-  answers.turn_extra   = {{"C1.turn", R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
-  auto const run       = run_t071_claude(answers, "cd");
+  auto answers          = world{};
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/cd.spool.jsonl","transcript":"/HOME/cd.jsonl")";
+  answers.kinds_        = {{"C1.turn", "dispatched"}};
+  answers.turn_extra_   = {{"C1.turn", R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"}};
+  auto const run        = run_t071_claude(answers, "cd");
   INFO(run.error_json_.value_or(""));
   CHECK(completed(run));
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071-claude/probe", "pre.t071-claude/b", "C.launch", "D.launch", "C1",
@@ -986,8 +986,8 @@ auto session_config(std::string_view vars, std::string_view resume = "null") -> 
 }
 
 auto run_session(world& answers, std::string_view file, std::string const& config) -> finished_run {
-  answers.launch_extra = R"(,"host":"claude","spool":"/DATA/S.spool.jsonl","transcript":"/HOME/t.jsonl")";
-  auto const name      = std::format("session/{}", file);
+  answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/S.spool.jsonl","transcript":"/HOME/t.jsonl")";
+  auto const name       = std::format("session/{}", file);
   return run_scenario(answers, name, scenario::compose(name, read_text(scenarios / "session" / std::format("{}.lua", file))),
                       config);
 }

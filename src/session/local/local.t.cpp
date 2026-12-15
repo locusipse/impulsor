@@ -40,22 +40,22 @@ auto settings() -> local::options {
 
 // A host with one group, for the tests that need a session.
 struct bench {
-  local::local_host host;
-  session::group    group;
+  local::local_host host_;
+  session::group    group_;
 
-  explicit bench(local::options given = settings()) : host(std::move(given)) {
-    auto opened = host.open_group("impulsor-test", std::filesystem::temp_directory_path());
+  explicit bench(local::options given = settings()) : host_(std::move(given)) {
+    auto opened = host_.open_group("impulsor-test", std::filesystem::temp_directory_path());
     REQUIRE(opened.has_value());
-    group = *opened;
+    group_ = *opened;
   }
 
   auto start(std::string command, std::vector<std::pair<std::string, std::string>> env = {}) -> std::string {
-    auto const made = host.spawn({.group_id_ = group.group_id_,
-                                  .label_    = "A",
-                                  .cwd_      = {},
-                                  .command_  = std::move(command),
-                                  .env_      = std::move(env),
-                                  .size_     = std::nullopt});
+    auto const made = host_.spawn({.group_id_ = group_.group_id_,
+                                   .label_    = "A",
+                                   .cwd_      = {},
+                                   .command_  = std::move(command),
+                                   .env_      = std::move(env),
+                                   .size_     = std::nullopt});
     REQUIRE(made.has_value());
     return made->session_id_;
   }
@@ -187,17 +187,17 @@ TEST_CASE("a spawn in a group this host did not open opens nothing", "[local]") 
 
 TEST_CASE("a spawn that cannot start fails with a value and opens nothing", "[local]") {
   auto bench = ::bench{};
-  auto empty = bench.host.spawn(
-      {.group_id_ = bench.group.group_id_, .label_ = "A", .cwd_ = {}, .command_ = "", .env_ = {}, .size_ = std::nullopt});
+  auto empty = bench.host_.spawn(
+      {.group_id_ = bench.group_.group_id_, .label_ = "A", .cwd_ = {}, .command_ = "", .env_ = {}, .size_ = std::nullopt});
   REQUIRE_FALSE(empty.has_value());
   CHECK(empty.error().error_.kind_ == session::error_kind::rejected);
   CHECK_FALSE(empty.error().opened_.has_value());
-  auto no_dir = bench.host.spawn({.group_id_ = bench.group.group_id_,
-                                  .label_    = "A",
-                                  .cwd_      = "/nonexistent/directory",
-                                  .command_  = "true",
-                                  .env_      = {},
-                                  .size_     = std::nullopt});
+  auto no_dir = bench.host_.spawn({.group_id_ = bench.group_.group_id_,
+                                   .label_    = "A",
+                                   .cwd_      = "/nonexistent/directory",
+                                   .command_  = "true",
+                                   .env_      = {},
+                                   .size_     = std::nullopt});
   REQUIRE_FALSE(no_dir.has_value());
   CHECK(no_dir.error().error_.kind_ == session::error_kind::rejected);
   CHECK_FALSE(no_dir.error().opened_.has_value());
@@ -208,12 +208,12 @@ TEST_CASE("a spawn that cannot start fails with a value and opens nothing", "[lo
 TEST_CASE("a program's output is the screen, and its exit is reported", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "hello", "say", "world", "exit", "3"});
-  CHECK(screen_shows(bench.host, id, "hello\nworld"));
-  CHECK(exit_of(bench.host, id).code_ == 3);
-  CHECK_FALSE(exit_of(bench.host, id).signal_.has_value());
-  CHECK(screen_of(bench.host, id) == "hello\nworld"); // the screen stays readable after the program ended
-  CHECK(has_event(bench.host, id, session::event_kind::exited));
-  auto const log = events_of(bench.host, id);
+  CHECK(screen_shows(bench.host_, id, "hello\nworld"));
+  CHECK(exit_of(bench.host_, id).code_ == 3);
+  CHECK_FALSE(exit_of(bench.host_, id).signal_.has_value());
+  CHECK(screen_of(bench.host_, id) == "hello\nworld"); // the screen stays readable after the program ended
+  CHECK(has_event(bench.host_, id, session::event_kind::exited));
+  auto const log = events_of(bench.host_, id);
   CHECK(log.back().kind_ == session::event_kind::exited);
   CHECK(log.back().data_ == "exit 3");
 }
@@ -221,21 +221,21 @@ TEST_CASE("a program's output is the screen, and its exit is reported", "[local]
 TEST_CASE("a direct launch passes literal arguments to an absolute executable", "[local]") {
   auto       bench   = ::bench{};
   auto const literal = std::string{"$(echo expanded); * \" and '"};
-  auto const started = bench.host.spawn({.group_id_ = bench.group.group_id_,
-                                         .label_    = "direct",
-                                         .cwd_      = {},
-                                         .command_  = {},
-                                         .env_      = {},
-                                         .size_     = std::nullopt,
-                                         .argv_     = {IMPULSOR_SESSION_PROBE, "say", literal, "exit", "7"}});
+  auto const started = bench.host_.spawn({.group_id_ = bench.group_.group_id_,
+                                          .label_    = "direct",
+                                          .cwd_      = {},
+                                          .command_  = {},
+                                          .env_      = {},
+                                          .size_     = std::nullopt,
+                                          .argv_     = {IMPULSOR_SESSION_PROBE, "say", literal, "exit", "7"}});
   REQUIRE(started.has_value());
-  CHECK(exit_of(bench.host, started->session_id_).code_ == 7);
-  CHECK(screen_of(bench.host, started->session_id_) == literal);
+  CHECK(exit_of(bench.host_, started->session_id_).code_ == 7);
+  CHECK(screen_of(bench.host_, started->session_id_) == literal);
 }
 
 TEST_CASE("an invalid direct launch opens no session", "[local]") {
   auto bench   = ::bench{};
-  auto request = session::spawn_request{.group_id_ = bench.group.group_id_,
+  auto request = session::spawn_request{.group_id_ = bench.group_.group_id_,
                                         .label_    = "direct",
                                         .cwd_      = {},
                                         .command_  = {},
@@ -252,7 +252,7 @@ TEST_CASE("an invalid direct launch opens no session", "[local]") {
     request.argv_.back() = std::string{"before\0after", 12};
   }
 
-  auto const started = bench.host.spawn(request);
+  auto const started = bench.host_.spawn(request);
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == session::error_kind::rejected);
   CHECK_FALSE(started.error().opened_.has_value());
@@ -271,38 +271,38 @@ TEST_CASE("a direct launch captures bounded stdout without sending it to the scr
   auto const cast  = cast_directory{};
   auto       bench = ::bench{};
   auto const started =
-      bench.host.spawn({.group_id_       = bench.group.group_id_,
-                        .label_          = "direct",
-                        .cwd_            = {},
-                        .command_        = {},
-                        .env_            = {},
-                        .size_           = std::nullopt,
-                        .recording_path_ = cast.path(),
-                        .argv_           = {IMPULSOR_SESSION_PROBE, "put", "first", "nul", "err", "ready", "line", "flood",
-                                            std::to_string(flood_bytes), "say", "second", "err", "diagnostic", "exit", "7"},
-                        .stdout_limit_   = expected.size()});
+      bench.host_.spawn({.group_id_       = bench.group_.group_id_,
+                         .label_          = "direct",
+                         .cwd_            = {},
+                         .command_        = {},
+                         .env_            = {},
+                         .size_           = std::nullopt,
+                         .recording_path_ = cast.path(),
+                         .argv_           = {IMPULSOR_SESSION_PROBE, "put", "first", "nul", "err", "ready", "line", "flood",
+                                             std::to_string(flood_bytes), "say", "second", "err", "diagnostic", "exit", "7"},
+                         .stdout_limit_   = expected.size()});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "ready"));
-  auto const pending = bench.host.take_stdout(id);
+  REQUIRE(screen_shows(bench.host_, id, "ready"));
+  auto const pending = bench.host_.take_stdout(id);
   REQUIRE(pending.has_value());
   CHECK(pending->state_ == session::stdout_state::running);
   CHECK(pending->bytes_.empty());
-  REQUIRE(bench.host.send_text(id, "release\n").has_value());
+  REQUIRE(bench.host_.send_text(id, "release\n").has_value());
 
-  auto const captured = take_finished_stdout(bench.host, id);
+  auto const captured = take_finished_stdout(bench.host_, id);
   CHECK(captured.state_ == session::stdout_state::complete);
   CHECK(captured.bytes_.size() == expected.size());
   CHECK(std::ranges::equal(captured.bytes_, expected));
-  CHECK(exit_of(bench.host, id).code_ == 7);
-  CHECK_FALSE(bench.host.take_stdout(id).has_value());
+  CHECK(exit_of(bench.host_, id).code_ == 7);
+  CHECK_FALSE(bench.host_.take_stdout(id).has_value());
 
-  auto const screen = screen_of(bench.host, id);
+  auto const screen = screen_of(bench.host_, id);
   CHECK(screen.contains("diagnostic"));
   CHECK_FALSE(screen.contains("first"));
   CHECK_FALSE(screen.contains("line:release"));
   CHECK_FALSE(screen.contains("second"));
-  REQUIRE(bench.host.close(id).has_value());
+  REQUIRE(bench.host_.close(id).has_value());
   auto const replayed = recording::replay(cast.path());
   REQUIRE(replayed.has_value());
   CHECK(replayed->text_ == screen);
@@ -310,7 +310,7 @@ TEST_CASE("a direct launch captures bounded stdout without sending it to the scr
 
 TEST_CASE("stdout capture distinguishes complete, oversized, and unfinished streams", "[local][stdout]") {
   auto bench    = ::bench{};
-  auto request  = session::spawn_request{.group_id_     = bench.group.group_id_,
+  auto request  = session::spawn_request{.group_id_     = bench.group_.group_id_,
                                          .label_        = "direct",
                                          .cwd_          = {},
                                          .command_      = {},
@@ -329,9 +329,9 @@ TEST_CASE("stdout capture distinguishes complete, oversized, and unfinished stre
     request.argv_ = {IMPULSOR_SESSION_PROBE, "say", "partial", "keep-stdout", "3000", "exit", "0"};
     expected      = session::stdout_state::incomplete;
   }
-  auto const started = bench.host.spawn(request);
+  auto const started = bench.host_.spawn(request);
   REQUIRE(started.has_value());
-  auto const captured = take_finished_stdout(bench.host, started->session_id_);
+  auto const captured = take_finished_stdout(bench.host_, started->session_id_);
   CHECK(captured.state_ == expected);
   CHECK(captured.bytes_.empty());
 }
@@ -339,23 +339,23 @@ TEST_CASE("stdout capture distinguishes complete, oversized, and unfinished stre
 TEST_CASE("closing stdout does not complete capture while its program still runs", "[local][stdout]") {
   auto       bench = ::bench{};
   auto const started =
-      bench.host.spawn({.group_id_     = bench.group.group_id_,
-                        .label_        = "direct",
-                        .cwd_          = {},
-                        .command_      = {},
-                        .env_          = {},
-                        .size_         = std::nullopt,
-                        .argv_         = {IMPULSOR_SESSION_PROBE, "put", "prefix", "close-stdout", "err", "waiting", "hold"},
-                        .stdout_limit_ = 64});
+      bench.host_.spawn({.group_id_     = bench.group_.group_id_,
+                         .label_        = "direct",
+                         .cwd_          = {},
+                         .command_      = {},
+                         .env_          = {},
+                         .size_         = std::nullopt,
+                         .argv_         = {IMPULSOR_SESSION_PROBE, "put", "prefix", "close-stdout", "err", "waiting", "hold"},
+                         .stdout_limit_ = 64});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "waiting"));
-  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
-  auto const capture = bench.host.take_stdout(id);
+  REQUIRE(screen_shows(bench.host_, id, "waiting"));
+  REQUIRE(has_event(bench.host_, id, session::event_kind::idle));
+  auto const capture = bench.host_.take_stdout(id);
   REQUIRE(capture.has_value());
   CHECK(capture->state_ == session::stdout_state::running);
   CHECK(capture->bytes_.empty());
-  REQUIRE(bench.host.close(id).has_value());
+  REQUIRE(bench.host_.close(id).has_value());
 }
 
 TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[local][stdout]") {
@@ -368,9 +368,9 @@ TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[
   auto       was_pending = std::atomic<bool>{};
   auto       bench       = ::bench{};
   auto const ticker      = bench.start_probe({"say", "ticker", "hold"});
-  REQUIRE(screen_shows(bench.host, ticker, "ticker"));
-  auto const started = bench.host.spawn(
-      {.group_id_ = bench.group.group_id_,
+  REQUIRE(screen_shows(bench.host_, ticker, "ticker"));
+  auto const started = bench.host_.spawn(
+      {.group_id_ = bench.group_.group_id_,
        .label_    = "direct",
        .cwd_      = {},
        .command_  = {},
@@ -380,26 +380,26 @@ TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[
        .stdout_limit_ = 64});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "armed"));
-  auto const processes = bench.host.list_processes(id);
+  REQUIRE(screen_shows(bench.host_, id, "armed"));
+  auto const processes = bench.host_.list_processes(id);
   REQUIRE(processes.has_value());
   REQUIRE(processes->shell_pid_.has_value());
   auto const leader = static_cast<int>(*processes->shell_pid_);
   REQUIRE(alive(leader));
 
   // A match callback runs immediately after the pump. Requeue until the pump reaps the leader, then stall that thread.
-  auto const subscribed = bench.host.subscribe(ticker, [&, ticker, id, leader](session::event const& event) {
+  auto const subscribed = bench.host_.subscribe(ticker, [&, ticker, id, leader](session::event const& event) {
     if (event.kind_ != session::event_kind::matched || entered || resume) {
       return;
     }
     if (alive(leader)) {
       std::this_thread::sleep_for(1ms);
       if (!resume) {
-        static_cast<void>(bench.host.watch(ticker, "ticker"));
+        static_cast<void>(bench.host_.watch(ticker, "ticker"));
       }
       return;
     }
-    auto const capture = bench.host.take_stdout(id);
+    auto const capture = bench.host_.take_stdout(id);
     was_pending        = capture && capture->state_ == session::stdout_state::running;
     entered            = true;
     static_cast<void>(wait_until([&] { return resume.load(); }));
@@ -408,8 +408,8 @@ TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[
   // Release the callback before host destruction even if an assertion fails.
   auto const release_callback = [&resume](void const*) { resume = true; };
   auto const guard            = std::unique_ptr<void const, decltype(release_callback)>{&resume, release_callback};
-  REQUIRE(bench.host.send_text(id, "finish\n").has_value());
-  REQUIRE(bench.host.watch(ticker, "ticker").has_value());
+  REQUIRE(bench.host_.send_text(id, "finish\n").has_value());
+  REQUIRE(bench.host_.watch(ticker, "ticker").has_value());
   REQUIRE(wait_until([&] { return entered.load(); }));
   REQUIRE(was_pending);
 
@@ -418,26 +418,26 @@ TEST_CASE("stdout EOF after a stalled pump cannot satisfy the exit deadline", "[
   REQUIRE(std::ofstream{gate}.good());
   REQUIRE(wait_until([&] { return std::filesystem::exists(confirmation); }));
   resume             = true;
-  auto const capture = take_finished_stdout(bench.host, id);
+  auto const capture = take_finished_stdout(bench.host_, id);
   CHECK(capture.state_ == session::stdout_state::incomplete);
   CHECK(capture.bytes_.empty());
-  CHECK(exit_of(bench.host, id).code_ == 0);
-  REQUIRE(bench.host.unsubscribe(*subscribed).has_value());
+  CHECK(exit_of(bench.host_, id).code_ == 0);
+  REQUIRE(bench.host_.unsubscribe(*subscribed).has_value());
 }
 
 TEST_CASE("default terminal output is not available as a separate stdout capture", "[local][stdout]") {
   auto       bench = ::bench{};
   auto const id    = bench.start_probe({"say", "ordinary", "err", "diagnostic"});
-  CHECK(exit_of(bench.host, id).code_ == 0);
-  CHECK(screen_of(bench.host, id) == "ordinary\ndiagnostic");
-  auto const capture = bench.host.take_stdout(id);
+  CHECK(exit_of(bench.host_, id).code_ == 0);
+  CHECK(screen_of(bench.host_, id) == "ordinary\ndiagnostic");
+  auto const capture = bench.host_.take_stdout(id);
   REQUIRE_FALSE(capture.has_value());
   CHECK(capture.error().kind_ == session::error_kind::unsupported);
 }
 
 TEST_CASE("stdout capture requires a positive limit and a direct launch", "[local][stdout]") {
   auto bench   = ::bench{};
-  auto request = session::spawn_request{.group_id_     = bench.group.group_id_,
+  auto request = session::spawn_request{.group_id_     = bench.group_.group_id_,
                                         .label_        = "direct",
                                         .cwd_          = {},
                                         .command_      = {},
@@ -452,7 +452,7 @@ TEST_CASE("stdout capture requires a positive limit and a direct launch", "[loca
     request.argv_.clear();
     request.command_ = "true";
   }
-  auto const started = bench.host.spawn(request);
+  auto const started = bench.host_.spawn(request);
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == session::error_kind::rejected);
   CHECK_FALSE(started.error().opened_.has_value());
@@ -461,8 +461,8 @@ TEST_CASE("stdout capture requires a positive limit and a direct launch", "[loca
 TEST_CASE("a recorded local session replays the probe screen, title and size", "[local][recording]") {
   auto const cast    = cast_directory{};
   auto       bench   = ::bench{};
-  auto const started = bench.host.spawn(
-      {.group_id_       = bench.group.group_id_,
+  auto const started = bench.host_.spawn(
+      {.group_id_       = bench.group_.group_id_,
        .label_          = "recorded",
        .cwd_            = {},
        .command_        = probe({"put", "\x1b]2;recorded title\x07", "say", "before", "winch", "say", "after", "exit", "7"}),
@@ -471,14 +471,14 @@ TEST_CASE("a recorded local session replays the probe screen, title and size", "
        .recording_path_ = cast.path()});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "waiting"));
-  REQUIRE(bench.host.watch(id, "waiting").has_value());
-  REQUIRE(bench.host.resize(id, {.cols_ = 52, .rows_ = 12}).has_value());
-  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
-  CHECK(exit_of(bench.host, id).code_ == 7);
-  REQUIRE(bench.host.recording_status(id).has_value());
+  REQUIRE(screen_shows(bench.host_, id, "waiting"));
+  REQUIRE(bench.host_.watch(id, "waiting").has_value());
+  REQUIRE(bench.host_.resize(id, {.cols_ = 52, .rows_ = 12}).has_value());
+  REQUIRE(has_event(bench.host_, id, session::event_kind::exited));
+  CHECK(exit_of(bench.host_, id).code_ == 7);
+  REQUIRE(bench.host_.recording_status(id).has_value());
 
-  auto const live = bench.host.take_snapshot(id);
+  auto const live = bench.host_.take_snapshot(id);
   REQUIRE(live.has_value());
   auto const replayed = recording::replay(cast.path());
   REQUIRE(replayed.has_value());
@@ -502,17 +502,17 @@ TEST_CASE("a recorded local session replays the probe screen, title and size", "
 TEST_CASE("closing a recorded session flushes the cast with the process signal status", "[local][recording]") {
   auto const cast    = cast_directory{};
   auto       bench   = ::bench{};
-  auto const started = bench.host.spawn({.group_id_       = bench.group.group_id_,
-                                         .label_          = "recorded",
-                                         .cwd_            = {},
-                                         .command_        = "exec " + probe({"say", "before close", "hold"}),
-                                         .env_            = {},
-                                         .size_           = std::nullopt,
-                                         .recording_path_ = cast.path()});
+  auto const started = bench.host_.spawn({.group_id_       = bench.group_.group_id_,
+                                          .label_          = "recorded",
+                                          .cwd_            = {},
+                                          .command_        = "exec " + probe({"say", "before close", "hold"}),
+                                          .env_            = {},
+                                          .size_           = std::nullopt,
+                                          .recording_path_ = cast.path()});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  REQUIRE(bench.host.close(id).has_value());
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  REQUIRE(bench.host_.close(id).has_value());
 
   auto const replayed = recording::replay(cast.path());
   REQUIRE(replayed.has_value());
@@ -529,13 +529,13 @@ TEST_CASE("closing a recorded session flushes the cast with the process signal s
 TEST_CASE("a local spawn reports a recording destination it cannot open", "[local][recording]") {
   auto const cast    = cast_directory{};
   auto       bench   = ::bench{};
-  auto const started = bench.host.spawn({.group_id_       = bench.group.group_id_,
-                                         .label_          = "recorded",
-                                         .cwd_            = {},
-                                         .command_        = probe({"hold"}),
-                                         .env_            = {},
-                                         .size_           = std::nullopt,
-                                         .recording_path_ = cast.path() / "missing.cast"});
+  auto const started = bench.host_.spawn({.group_id_       = bench.group_.group_id_,
+                                          .label_          = "recorded",
+                                          .cwd_            = {},
+                                          .command_        = probe({"hold"}),
+                                          .env_            = {},
+                                          .size_           = std::nullopt,
+                                          .recording_path_ = cast.path() / "missing.cast"});
   REQUIRE_FALSE(started.has_value());
   CHECK_FALSE(started.error().opened_.has_value());
 }
@@ -543,25 +543,25 @@ TEST_CASE("a local spawn reports a recording destination it cannot open", "[loca
 TEST_CASE("a failed recorded spawn releases the path for a retry without replacing existing casts", "[local][recording]") {
   auto const cast    = cast_directory{};
   auto       bench   = ::bench{};
-  auto       request = session::spawn_request{.group_id_       = bench.group.group_id_,
+  auto       request = session::spawn_request{.group_id_       = bench.group_.group_id_,
                                               .label_          = "recorded",
                                               .cwd_            = cast.path().parent_path() / "missing-working-directory",
                                               .command_        = probe({"say", "retried", "exit", "0"}),
                                               .env_            = {},
                                               .size_           = std::nullopt,
                                               .recording_path_ = cast.path()};
-  auto const failed  = bench.host.spawn(request);
+  auto const failed  = bench.host_.spawn(request);
   REQUIRE_FALSE(failed.has_value());
   CHECK_FALSE(failed.error().opened_.has_value());
   CHECK_FALSE(std::filesystem::exists(cast.path()));
 
   request.cwd_.clear();
-  auto const started = bench.host.spawn(request);
+  auto const started = bench.host_.spawn(request);
   REQUIRE(started.has_value());
-  CHECK(exit_of(bench.host, started->session_id_).code_ == 0);
-  REQUIRE(bench.host.close(started->session_id_).has_value());
+  CHECK(exit_of(bench.host_, started->session_id_).code_ == 0);
+  REQUIRE(bench.host_.close(started->session_id_).has_value());
 
-  auto const collision = bench.host.spawn(request);
+  auto const collision = bench.host_.spawn(request);
   REQUIRE_FALSE(collision.has_value());
   CHECK_FALSE(collision.error().opened_.has_value());
 
@@ -573,32 +573,32 @@ TEST_CASE("a failed recorded spawn releases the path for a retry without replaci
 TEST_CASE("typed text and keys reach the program, and the terminal echoes them", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"line", "line"});
-  REQUIRE(bench.host.send_text(id, "hello there").has_value());
-  CHECK(screen_shows(bench.host, id, "hello there"));
-  CHECK_FALSE(screen_of(bench.host, id).contains("line:"));
+  REQUIRE(bench.host_.send_text(id, "hello there").has_value());
+  CHECK(screen_shows(bench.host_, id, "hello there"));
+  CHECK_FALSE(screen_of(bench.host_, id).contains("line:"));
   std::array<std::string, 1> const enter{"enter"};
-  REQUIRE(bench.host.send_keys(id, enter).has_value());
-  CHECK(screen_shows(bench.host, id, "line:hello there"));
+  REQUIRE(bench.host_.send_keys(id, enter).has_value());
+  CHECK(screen_shows(bench.host_, id, "line:hello there"));
   std::array<std::string, 2> const bad{"enter", "no-such-key"};
-  auto const                       refused = bench.host.send_keys(id, bad);
+  auto const                       refused = bench.host_.send_keys(id, bad);
   REQUIRE_FALSE(refused.has_value());
   CHECK(refused.error().kind_ == session::error_kind::rejected);
-  auto const inputs = events_of(bench.host, id);
+  auto const inputs = events_of(bench.host_, id);
   CHECK(count_of(inputs, session::event_kind::input) == 2); // the text, and the enter; nothing for the refused keys
 }
 
 TEST_CASE("a prompt is the text and Enter, as a paste when the program asked for one", "[local]") {
   auto bench = ::bench{};
   auto plain = bench.start_probe({"line"});
-  REQUIRE(bench.host.prompt(plain, "go on").has_value());
-  CHECK(screen_shows(bench.host, plain, "line:go on"));
+  REQUIRE(bench.host_.prompt(plain, "go on").has_value());
+  CHECK(screen_shows(bench.host_, plain, "line:go on"));
 
   // The program turns bracketed paste on first; the prompt then arrives between the paste markers.
   auto pasted = bench.start(std::format("printf '\\033[?2004h'; {}", probe({"line"})));
-  REQUIRE(has_event(bench.host, pasted, session::event_kind::output));
-  REQUIRE(bench.host.prompt(pasted, "inside \x1b[201~ marker").has_value());
+  REQUIRE(has_event(bench.host_, pasted, session::event_kind::output));
+  REQUIRE(bench.host_.prompt(pasted, "inside \x1b[201~ marker").has_value());
   CHECK(wait_until([&] {
-    auto const log = events_of(bench.host, pasted);
+    auto const log = events_of(bench.host_, pasted);
     return std::ranges::any_of(log, [](session::event const& record) {
       return record.kind_ == session::event_kind::input && record.data_ == "\x1b[200~inside  marker\x1b[201~";
     });
@@ -608,44 +608,44 @@ TEST_CASE("a prompt is the text and Enter, as a paste when the program asked for
 TEST_CASE("a resize reaches the program, the emulation and the snapshot", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"size", "winch"});
-  CHECK(screen_shows(bench.host, id, "size:80x24"));
-  REQUIRE(screen_shows(bench.host, id, "waiting"));
-  REQUIRE(bench.host.resize(id, {.cols_ = 132, .rows_ = 43}).has_value());
-  CHECK(screen_shows(bench.host, id, "size:132x43"));
-  auto const shot = bench.host.take_snapshot(id);
+  CHECK(screen_shows(bench.host_, id, "size:80x24"));
+  REQUIRE(screen_shows(bench.host_, id, "waiting"));
+  REQUIRE(bench.host_.resize(id, {.cols_ = 132, .rows_ = 43}).has_value());
+  CHECK(screen_shows(bench.host_, id, "size:132x43"));
+  auto const shot = bench.host_.take_snapshot(id);
   REQUIRE(shot.has_value());
   REQUIRE(shot->size_.has_value());
   CHECK(shot->size_->cols_ == 132);
   CHECK(shot->size_->rows_ == 43);
-  auto const log = events_of(bench.host, id);
+  auto const log = events_of(bench.host_, id);
   CHECK(std::ranges::any_of(log, [](session::event const& record) {
     return record.kind_ == session::event_kind::resized && record.data_ == "132x43";
   }));
-  CHECK_FALSE(bench.host.resize(id, {.cols_ = 0, .rows_ = 10}).has_value());
+  CHECK_FALSE(bench.host_.resize(id, {.cols_ = 0, .rows_ = 10}).has_value());
 }
 
 TEST_CASE("the size of a spawn is the terminal's size", "[local]") {
   auto bench = ::bench{};
-  auto made  = bench.host.spawn({.group_id_ = bench.group.group_id_,
-                                 .label_    = "A",
-                                 .cwd_      = {},
-                                 .command_  = probe({"size"}),
-                                 .env_      = {},
-                                 .size_     = session::size{.cols_ = 100, .rows_ = 30}});
+  auto made  = bench.host_.spawn({.group_id_ = bench.group_.group_id_,
+                                  .label_    = "A",
+                                  .cwd_      = {},
+                                  .command_  = probe({"size"}),
+                                  .env_      = {},
+                                  .size_     = session::size{.cols_ = 100, .rows_ = 30}});
   REQUIRE(made.has_value());
-  CHECK(screen_shows(bench.host, made->session_id_, "size:100x30"));
+  CHECK(screen_shows(bench.host_, made->session_id_, "size:100x30"));
 }
 
 TEST_CASE("a read takes the last lines and says when it cut", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "one", "say", "two", "say", "three", "hold"});
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const all = bench.host.read(id, session::read_source::visible, std::nullopt);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const all = bench.host_.read(id, session::read_source::visible, std::nullopt);
   REQUIRE(all.has_value());
   CHECK(all->text_ == "one\ntwo\nthree\nholding");
   CHECK_FALSE(all->truncated_);
   CHECK(all->pane_id_ == id);
-  auto const last = bench.host.read(id, session::read_source::recent, 2U);
+  auto const last = bench.host_.read(id, session::read_source::recent, 2U);
   REQUIRE(last.has_value());
   CHECK(last->text_ == "three\nholding");
   CHECK(last->truncated_);
@@ -656,8 +656,8 @@ TEST_CASE("a read takes the last lines and says when it cut", "[local]") {
 TEST_CASE("a snapshot carries the screen, cursor, title and screen mode", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start(std::format("printf 'ab\\033]2;the title\\007\\033[?1049hxy'; {}", probe({"hold"})));
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const shot = bench.host.take_snapshot(id);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const shot = bench.host_.take_snapshot(id);
   REQUIRE(shot.has_value());
   CHECK(shot->session_id_ == id);
   CHECK(shot->text_.contains("xy"));
@@ -668,7 +668,7 @@ TEST_CASE("a snapshot carries the screen, cursor, title and screen mode", "[loca
   CHECK(shot->cursor_->visible_);
   CHECK(shot->size_->cols_ == 80);
   CHECK(shot->revision_ > 0);
-  auto const log = events_of(bench.host, id);
+  auto const log = events_of(bench.host_, id);
   CHECK(std::ranges::any_of(log, [](session::event const& record) {
     return record.kind_ == session::event_kind::title && record.data_ == "the title";
   }));
@@ -677,14 +677,14 @@ TEST_CASE("a snapshot carries the screen, cursor, title and screen mode", "[loca
 TEST_CASE("the bell is an event", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start(std::format("printf '\\007'; {}", probe({"hold"})));
-  CHECK(has_event(bench.host, id, session::event_kind::bell));
+  CHECK(has_event(bench.host_, id, session::event_kind::bell));
 }
 
 TEST_CASE("the log numbers its events from 1 and gives the later ones", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "hi"});
-  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
-  auto const log = events_of(bench.host, id);
+  REQUIRE(has_event(bench.host_, id, session::event_kind::exited));
+  auto const log = events_of(bench.host_, id);
   REQUIRE(log.size() >= 3);
   for (std::size_t at = 0; at < log.size(); ++at) {
     CHECK(log[at].seq_ == at + 1);
@@ -693,21 +693,21 @@ TEST_CASE("the log numbers its events from 1 and gives the later ones", "[local]
   CHECK(log.front().kind_ == session::event_kind::output);
   CHECK(count_of(log, session::event_kind::screen_changed) >= 1);
   CHECK(count_of(log, session::event_kind::exited) == 1);
-  auto const later = bench.host.events(id, 1);
+  auto const later = bench.host_.events(id, 1);
   REQUIRE(later.has_value());
   CHECK(later->size() == log.size() - 1);
   CHECK(later->front().seq_ == 2);
-  CHECK(bench.host.events(id, log.back().seq_).value().empty());
+  CHECK(bench.host_.events(id, log.back().seq_).value().empty());
 }
 
 TEST_CASE("a session that goes quiet is idle once, and again after more output", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "ready", "line", "hold"});
-  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
-  auto const first = count_of(events_of(bench.host, id), session::event_kind::idle);
+  REQUIRE(has_event(bench.host_, id, session::event_kind::idle));
+  auto const first = count_of(events_of(bench.host_, id), session::event_kind::idle);
   CHECK(first == 1);
-  REQUIRE(bench.host.prompt(id, "more").has_value());
-  CHECK(wait_until([&] { return count_of(events_of(bench.host, id), session::event_kind::idle) == 2; }));
+  REQUIRE(bench.host_.prompt(id, "more").has_value());
+  CHECK(wait_until([&] { return count_of(events_of(bench.host_, id), session::event_kind::idle) == 2; }));
 }
 
 TEST_CASE("a sink gets the later events in order, on the host's thread, and may call the host", "[local]") {
@@ -718,23 +718,23 @@ TEST_CASE("a sink gets the later events in order, on the host's thread, and may 
   auto       reads   = std::atomic<int>{0};
   auto const caller  = std::this_thread::get_id();
   auto       foreign = std::atomic<bool>{true};
-  auto const token   = bench.host.subscribe(id, [&](session::event const& record) {
+  auto const token   = bench.host_.subscribe(id, [&](session::event const& record) {
     if (std::this_thread::get_id() == caller) {
       foreign = false;
     }
-    if (bench.host.read(id, session::read_source::visible, std::nullopt).has_value()) { // no lock is held in a sink
+    if (bench.host_.read(id, session::read_source::visible, std::nullopt).has_value()) { // no lock is held in a sink
       reads++;
     }
     auto const lock = std::lock_guard{mutex};
     seen.push_back(record);
   });
   REQUIRE(token.has_value());
-  REQUIRE(bench.host.send_text(id, "x\n").has_value());
+  REQUIRE(bench.host_.send_text(id, "x\n").has_value());
   REQUIRE(wait_until([&] {
     auto const lock = std::lock_guard{mutex};
     return std::ranges::any_of(seen, [](session::event const& record) { return record.kind_ == session::event_kind::exited; });
   }));
-  REQUIRE(bench.host.unsubscribe(*token).has_value());
+  REQUIRE(bench.host_.unsubscribe(*token).has_value());
   auto const lock = std::lock_guard{mutex};
   CHECK(foreign.load());
   CHECK(reads.load() > 0);
@@ -743,9 +743,9 @@ TEST_CASE("a sink gets the later events in order, on the host's thread, and may 
   for (std::size_t at = 1; at < seen.size(); ++at) {
     CHECK(seen[at].seq_ == seen[at - 1].seq_ + 1);
   }
-  CHECK_FALSE(bench.host.unsubscribe(*token).has_value());
-  CHECK(bench.host.unsubscribe(9999).error().kind_ == session::error_kind::rejected);
-  CHECK(bench.host.subscribe("s-99", [](session::event const&) {}).error().kind_ == session::error_kind::not_owned);
+  CHECK_FALSE(bench.host_.unsubscribe(*token).has_value());
+  CHECK(bench.host_.unsubscribe(9999).error().kind_ == session::error_kind::rejected);
+  CHECK(bench.host_.subscribe("s-99", [](session::event const&) {}).error().kind_ == session::error_kind::not_owned);
 }
 
 TEST_CASE("a watched text emits matched when it appears, at once if it is there, and again after it went away", "[local]") {
@@ -754,27 +754,27 @@ TEST_CASE("a watched text emits matched when it appears, at once if it is there,
   auto           bench   = ::bench{};
   auto           id      = bench.start_probe(
       {"line", "say", std::string{overlay}, "line", "put", "\x1b[2J\x1b[H", "line", "say", std::string{overlay}, "hold"});
-  REQUIRE(bench.host.watch(id, overlay).has_value());
-  CHECK(count_of(events_of(bench.host, id), session::event_kind::matched) == 0);
-  CHECK_FALSE(bench.host.watch(id, "").has_value());
-  CHECK(bench.host.watch("s-99", "x").error().kind_ == session::error_kind::not_owned);
+  REQUIRE(bench.host_.watch(id, overlay).has_value());
+  CHECK(count_of(events_of(bench.host_, id), session::event_kind::matched) == 0);
+  CHECK_FALSE(bench.host_.watch(id, "").has_value());
+  CHECK(bench.host_.watch("s-99", "x").error().kind_ == session::error_kind::not_owned);
 
-  auto const matches = [&] { return count_of(events_of(bench.host, id), session::event_kind::matched); };
-  REQUIRE(bench.host.send_text(id, "a\n").has_value());
+  auto const matches = [&] { return count_of(events_of(bench.host_, id), session::event_kind::matched); };
+  REQUIRE(bench.host_.send_text(id, "a\n").has_value());
   REQUIRE(wait_until([&] { return matches() == 1; }));
-  REQUIRE(bench.host.send_text(id, "b\n").has_value()); // the next step clears the screen: the text goes away
-  REQUIRE(wait_until([&] { return !screen_of(bench.host, id).contains(overlay); }));
-  REQUIRE(bench.host.send_text(id, "c\n").has_value()); // and the last prints it again
+  REQUIRE(bench.host_.send_text(id, "b\n").has_value()); // the next step clears the screen: the text goes away
+  REQUIRE(wait_until([&] { return !screen_of(bench.host_, id).contains(overlay); }));
+  REQUIRE(bench.host_.send_text(id, "c\n").has_value()); // and the last prints it again
   CHECK(wait_until([&] { return matches() == 2; }));
-  auto const log = events_of(bench.host, id);
+  auto const log = events_of(bench.host_, id);
   CHECK(std::ranges::all_of(log, [&](session::event const& record) {
     return record.kind_ != session::event_kind::matched || record.data_ == overlay;
   }));
 
-  auto const there = bench.host.watch(id, "holding");
+  auto const there = bench.host_.watch(id, "holding");
   REQUIRE(there.has_value());
   CHECK(wait_until([&] {
-    return std::ranges::count_if(events_of(bench.host, id), [](session::event const& record) {
+    return std::ranges::count_if(events_of(bench.host_, id), [](session::event const& record) {
              return record.kind_ == session::event_kind::matched && record.data_ == "holding";
            }) == 1;
   }));
@@ -784,8 +784,8 @@ TEST_CASE("the terminal answers a program's questions, and those answers are not
   auto bench = ::bench{};
   // Raw mode first, so the cursor-position report arrives as bytes: the program asked at column 3 of row 1.
   auto id = bench.start(std::format("stty raw -echo; printf 'ab\\033[6n'; {}", probe({"bytes", "6"})));
-  REQUIRE(screen_shows(bench.host, id, "bytes:1b5b313b3352"));
-  auto const log = events_of(bench.host, id);
+  REQUIRE(screen_shows(bench.host_, id, "bytes:1b5b313b3352"));
+  auto const log = events_of(bench.host_, id);
   CHECK(std::ranges::any_of(log, [](session::event const& record) {
     return record.kind_ == session::event_kind::query && record.data_ == "\x1b[1;3R";
   }));
@@ -797,36 +797,36 @@ TEST_CASE("an approval prompt on the screen is only output: nothing is sent and 
   constexpr auto overlay = std::string_view{"Would you like to run the following command?"};
   auto           bench   = ::bench{};
   auto           id      = bench.start_probe({"say", std::string{overlay}, "line"});
-  REQUIRE(screen_shows(bench.host, id, overlay));
-  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
-  auto const state = bench.host.status(id);
+  REQUIRE(screen_shows(bench.host_, id, overlay));
+  REQUIRE(has_event(bench.host_, id, session::event_kind::idle));
+  auto const state = bench.host_.status(id);
   REQUIRE(state.has_value());
   CHECK(state->status_ == session::agent_status::idle);
   CHECK(state->status_ != session::agent_status::blocked);
-  auto const log = events_of(bench.host, id);
+  auto const log = events_of(bench.host_, id);
   CHECK(count_of(log, session::event_kind::input) == 0);
-  CHECK_FALSE(screen_of(bench.host, id).contains("line:"));
-  CHECK_FALSE(screen_of(bench.host, id).contains("eof"));
-  CHECK_FALSE(bench.host.exit_status_of(id).value().has_value());
+  CHECK_FALSE(screen_of(bench.host_, id).contains("line:"));
+  CHECK_FALSE(screen_of(bench.host_, id).contains("eof"));
+  CHECK_FALSE(bench.host_.exit_status_of(id).value().has_value());
 }
 
 TEST_CASE("the agent is the foreground process named in agent_names_, working while it prints and idle after", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "ready", "hold"});
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const early = bench.host.status(id);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const early = bench.host_.status(id);
   REQUIRE(early.has_value());
   CHECK(early->pane_id_ == id);
   CHECK(early->agent_ == probe_name);
-  CHECK(wait_until([&] { return bench.host.status(id).value().status_ == session::agent_status::idle; }));
-  CHECK(bench.host.status(id).value().agent_ == probe_name);
+  CHECK(wait_until([&] { return bench.host_.status(id).value().status_ == session::agent_status::idle; }));
+  CHECK(bench.host_.status(id).value().agent_ == probe_name);
 }
 
 TEST_CASE("a process that is not in agent_names_ is no agent, and the default names are codex and claude", "[local]") {
   auto other = ::bench{{.quiet_ = quiet, .shell_ = "/bin/sh", .agent_names_ = {"codex"}}};
   auto id    = other.start_probe({"say", "ready", "hold"});
-  REQUIRE(screen_shows(other.host, id, "holding"));
-  auto const state = other.host.status(id);
+  REQUIRE(screen_shows(other.host_, id, "holding"));
+  auto const state = other.host_.status(id);
   REQUIRE(state.has_value());
   CHECK_FALSE(state->agent_.has_value());
   CHECK(state->status_ == session::agent_status::unknown);
@@ -838,8 +838,8 @@ TEST_CASE("a process that is not in agent_names_ is no agent, and the default na
 TEST_CASE("an agent is matched by the file name of argv[0] too", "[local]") {
   auto bench = ::bench{{.quiet_ = quiet, .shell_ = "/bin/sh", .agent_names_ = {"renamed-agent"}}};
   auto id    = bench.start(std::format("exec -a renamed-agent '{}' say ready hold", IMPULSOR_SESSION_PROBE));
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const state = bench.host.status(id);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const state = bench.host_.status(id);
   REQUIRE(state.has_value());
   CHECK(state->agent_ == "renamed-agent");
 }
@@ -847,12 +847,12 @@ TEST_CASE("an agent is matched by the file name of argv[0] too", "[local]") {
 TEST_CASE("a session whose program ended has no agent and no processes", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "bye"});
-  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
-  auto const state = bench.host.status(id);
+  REQUIRE(has_event(bench.host_, id, session::event_kind::exited));
+  auto const state = bench.host_.status(id);
   REQUIRE(state.has_value());
   CHECK_FALSE(state->agent_.has_value());
   CHECK(state->status_ == session::agent_status::unknown);
-  auto const info = bench.host.list_processes(id);
+  auto const info = bench.host_.list_processes(id);
   REQUIRE(info.has_value());
   CHECK(info->foreground_.empty());
   CHECK_FALSE(info->shell_pid_.has_value());
@@ -861,8 +861,8 @@ TEST_CASE("a session whose program ended has no agent and no processes", "[local
 TEST_CASE("the foreground process list names the running program with its arguments", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "ready", "hold"});
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const info = bench.host.list_processes(id);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const info = bench.host_.list_processes(id);
   REQUIRE(info.has_value());
   CHECK(info->pane_id_ == id);
   REQUIRE(info->shell_pid_.has_value());
@@ -883,9 +883,9 @@ TEST_CASE("the environment is the parent's with TERM forced and the request's va
   auto bench = ::bench{};
   auto id    = bench.start(probe({"env", "TERM", "env", "IMPULSOR_LOCAL_VAR", "env", "PATH", "env", "IMPULSOR_LOCAL_ABSENT"}),
                            {{"TERM", "dumb"}, {"IMPULSOR_LOCAL_VAR", "first"}, {"IMPULSOR_LOCAL_VAR", "second"}});
-  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
+  REQUIRE(has_event(bench.host_, id, session::event_kind::exited));
   auto text = std::string{};
-  for (auto const& event : events_of(bench.host, id)) {
+  for (auto const& event : events_of(bench.host_, id)) {
     if (event.kind_ == session::event_kind::output) {
       text += event.data_;
     }
@@ -899,56 +899,56 @@ TEST_CASE("the environment is the parent's with TERM forced and the request's va
 TEST_CASE("the command runs in the requested directory", "[local]") {
   auto       bench = ::bench{};
   auto const dir   = std::filesystem::canonical(std::filesystem::temp_directory_path());
-  auto       made  = bench.host.spawn({.group_id_ = bench.group.group_id_,
-                                       .label_    = "A",
-                                       .cwd_      = dir,
-                                       .command_  = probe({"cwd"}),
-                                       .env_      = {},
-                                       .size_     = std::nullopt});
+  auto       made  = bench.host_.spawn({.group_id_ = bench.group_.group_id_,
+                                        .label_    = "A",
+                                        .cwd_      = dir,
+                                        .command_  = probe({"cwd"}),
+                                        .env_      = {},
+                                        .size_     = std::nullopt});
   REQUIRE(made.has_value());
-  CHECK(screen_shows(bench.host, made->session_id_, std::format("cwd:{}", dir.string())));
+  CHECK(screen_shows(bench.host_, made->session_id_, std::format("cwd:{}", dir.string())));
 }
 
 TEST_CASE("Ctrl-C typed into a session interrupts its foreground program", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"catch"});
-  REQUIRE(screen_shows(bench.host, id, "catching"));
-  REQUIRE(bench.host.kill(id, session::stop_signal::interrupt).has_value());
-  CHECK(screen_shows(bench.host, id, "signal:SIGINT"));
-  CHECK(exit_of(bench.host, id).code_ == 0);
-  CHECK(count_of(events_of(bench.host, id), session::event_kind::input) == 1);
+  REQUIRE(screen_shows(bench.host_, id, "catching"));
+  REQUIRE(bench.host_.kill(id, session::stop_signal::interrupt).has_value());
+  CHECK(screen_shows(bench.host_, id, "signal:SIGINT"));
+  CHECK(exit_of(bench.host_, id).code_ == 0);
+  CHECK(count_of(events_of(bench.host_, id), session::event_kind::input) == 1);
 }
 
 TEST_CASE("terminate and kill end a program with the signal", "[local]") {
   auto bench  = ::bench{};
   auto polite = bench.start_probe({"hold"});
   auto rude   = bench.start_probe({"hold"});
-  REQUIRE(screen_shows(bench.host, polite, "holding"));
-  REQUIRE(screen_shows(bench.host, rude, "holding"));
-  REQUIRE(bench.host.kill(polite, session::stop_signal::terminate).has_value());
-  REQUIRE(bench.host.kill(rude, session::stop_signal::kill).has_value());
-  CHECK(exit_of(bench.host, polite).signal_ == SIGTERM);
-  CHECK(exit_of(bench.host, rude).signal_ == SIGKILL);
-  CHECK(has_event(bench.host, rude, session::event_kind::exited));
-  CHECK(events_of(bench.host, rude).back().data_ == std::format("signal {}", SIGKILL));
-  CHECK(bench.host.kill(polite, session::stop_signal::kill).error().kind_ == session::error_kind::rejected);
+  REQUIRE(screen_shows(bench.host_, polite, "holding"));
+  REQUIRE(screen_shows(bench.host_, rude, "holding"));
+  REQUIRE(bench.host_.kill(polite, session::stop_signal::terminate).has_value());
+  REQUIRE(bench.host_.kill(rude, session::stop_signal::kill).has_value());
+  CHECK(exit_of(bench.host_, polite).signal_ == SIGTERM);
+  CHECK(exit_of(bench.host_, rude).signal_ == SIGKILL);
+  CHECK(has_event(bench.host_, rude, session::event_kind::exited));
+  CHECK(events_of(bench.host_, rude).back().data_ == std::format("signal {}", SIGKILL));
+  CHECK(bench.host_.kill(polite, session::stop_signal::kill).error().kind_ == session::error_kind::rejected);
 }
 
 TEST_CASE("input to a session that ended is refused", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"say", "bye"});
-  REQUIRE(has_event(bench.host, id, session::event_kind::exited));
-  CHECK(bench.host.send_text(id, "x").error().kind_ == session::error_kind::rejected);
-  CHECK(bench.host.prompt(id, "x").error().kind_ == session::error_kind::rejected);
-  CHECK(bench.host.resize(id, {.cols_ = 10, .rows_ = 10}).error().kind_ == session::error_kind::rejected);
+  REQUIRE(has_event(bench.host_, id, session::event_kind::exited));
+  CHECK(bench.host_.send_text(id, "x").error().kind_ == session::error_kind::rejected);
+  CHECK(bench.host_.prompt(id, "x").error().kind_ == session::error_kind::rejected);
+  CHECK(bench.host_.resize(id, {.cols_ = 10, .rows_ = 10}).error().kind_ == session::error_kind::rejected);
 }
 
 TEST_CASE("a flood of output is drained and shown", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"flood", "300000", "say", "end"});
-  REQUIRE(screen_shows(bench.host, id, "end"));
-  CHECK(exit_of(bench.host, id).code_ == 0);
-  auto const recent = bench.host.read(id, session::read_source::recent, std::nullopt);
+  REQUIRE(screen_shows(bench.host_, id, "end"));
+  CHECK(exit_of(bench.host_, id).code_ == 0);
+  auto const recent = bench.host_.read(id, session::read_source::recent, std::nullopt);
   REQUIRE(recent.has_value());
   CHECK(recent->text_.size() > 24 * 64);
 }
@@ -956,17 +956,17 @@ TEST_CASE("a flood of output is drained and shown", "[local]") {
 TEST_CASE("closing a session kills its program and forgets it", "[local]") {
   auto bench = ::bench{};
   auto id    = bench.start_probe({"hold"});
-  REQUIRE(screen_shows(bench.host, id, "holding"));
-  auto const info = bench.host.list_processes(id);
+  REQUIRE(screen_shows(bench.host_, id, "holding"));
+  auto const info = bench.host_.list_processes(id);
   REQUIRE(info.has_value());
   REQUIRE(info->shell_pid_.has_value());
   auto const pid = static_cast<int>(*info->shell_pid_);
   REQUIRE(alive(pid));
-  REQUIRE(bench.host.close(id).has_value());
+  REQUIRE(bench.host_.close(id).has_value());
   CHECK_FALSE(alive(pid));
-  CHECK(bench.host.read(id, session::read_source::visible, std::nullopt).error().kind_ == session::error_kind::not_owned);
-  CHECK(bench.host.close(id).error().kind_ == session::error_kind::not_owned);
-  CHECK(bench.host.group_label(bench.group.group_id_).has_value());
+  CHECK(bench.host_.read(id, session::read_source::visible, std::nullopt).error().kind_ == session::error_kind::not_owned);
+  CHECK(bench.host_.close(id).error().kind_ == session::error_kind::not_owned);
+  CHECK(bench.host_.group_label(bench.group_.group_id_).has_value());
 }
 
 TEST_CASE("closing a group closes every session in it, a job in a shell included", "[local]") {
@@ -1003,8 +1003,8 @@ TEST_CASE("destroying the host kills and reaps what runs", "[local]") {
   {
     auto bench = ::bench{};
     auto id    = bench.start_probe({"hold"});
-    REQUIRE(screen_shows(bench.host, id, "holding"));
-    pid = static_cast<int>(*bench.host.list_processes(id).value().shell_pid_);
+    REQUIRE(screen_shows(bench.host_, id, "holding"));
+    pid = static_cast<int>(*bench.host_.list_processes(id).value().shell_pid_);
     REQUIRE(alive(pid));
   }
   CHECK_FALSE(alive(pid));
@@ -1078,20 +1078,20 @@ TEST_CASE("an empty group records guarded PTY output separately from captured st
 TEST_CASE("automatic terminal query replies can be switched off at spawn", "[local][safety]") {
   auto       bench   = ::bench{};
   auto const command = std::format("stty raw -echo; printf 'ab\\033[6n'; {}", probe({"bytes", "6"}));
-  auto       started = bench.host.spawn({.group_id_         = bench.group.group_id_,
-                                         .label_            = "no terminal replies",
-                                         .cwd_              = {},
-                                         .command_          = command,
-                                         .env_              = {},
-                                         .size_             = {},
-                                         .terminal_replies_ = false});
+  auto       started = bench.host_.spawn({.group_id_         = bench.group_.group_id_,
+                                          .label_            = "no terminal replies",
+                                          .cwd_              = {},
+                                          .command_          = command,
+                                          .env_              = {},
+                                          .size_             = {},
+                                          .terminal_replies_ = false});
   REQUIRE(started.has_value());
   auto const& id = started->session_id_;
-  REQUIRE(screen_shows(bench.host, id, "raw"));
-  REQUIRE(has_event(bench.host, id, session::event_kind::idle));
-  CHECK_FALSE(screen_of(bench.host, id).contains("bytes:"));
-  CHECK(count_of(events_of(bench.host, id), session::event_kind::query) == 0);
-  REQUIRE(bench.host.send_text(id, "ABCDEF").has_value());
-  REQUIRE(screen_shows(bench.host, id, "bytes:414243444546"));
-  CHECK(exit_of(bench.host, id).code_ == 0);
+  REQUIRE(screen_shows(bench.host_, id, "raw"));
+  REQUIRE(has_event(bench.host_, id, session::event_kind::idle));
+  CHECK_FALSE(screen_of(bench.host_, id).contains("bytes:"));
+  CHECK(count_of(events_of(bench.host_, id), session::event_kind::query) == 0);
+  REQUIRE(bench.host_.send_text(id, "ABCDEF").has_value());
+  REQUIRE(screen_shows(bench.host_, id, "bytes:414243444546"));
+  CHECK(exit_of(bench.host_, id).code_ == 0);
 }

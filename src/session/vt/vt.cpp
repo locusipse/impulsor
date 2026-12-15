@@ -73,16 +73,16 @@ auto library_version() -> std::string {
 }
 
 struct terminal::impl {
-  GhosttyTerminal     handle{};
-  size                dimensions{};
-  std::uint64_t       revision{};
-  bool                replies_enabled{true};
-  std::string         replies;
-  std::vector<signal> signals;
+  GhosttyTerminal     handle_{};
+  size                dimensions_{};
+  std::uint64_t       revision_{};
+  bool                replies_enabled_{true};
+  std::string         replies_;
+  std::vector<signal> signals_;
 
   impl() = default;
   ~impl() {
-    ghostty_terminal_free(handle);
+    ghostty_terminal_free(handle_);
   }
   impl(impl const&)                    = delete;
   auto operator=(impl const&) -> impl& = delete;
@@ -91,22 +91,22 @@ struct terminal::impl {
   // into the terminal from them is not allowed.
   static void on_write_pty(GhosttyTerminal /*handle*/, void* userdata, std::uint8_t const* data, std::size_t length) {
     auto& self = *static_cast<impl*>(userdata);
-    if (!self.replies_enabled || data == nullptr || length == 0) {
+    if (!self.replies_enabled_ || data == nullptr || length == 0) {
       return;
     }
     auto const bytes = std::string_view{reinterpret_cast<char const*>(data), length};
-    self.replies.append(bytes);
-    self.signals.push_back({.kind_ = event_kind::query, .data_ = std::string{bytes}});
+    self.replies_.append(bytes);
+    self.signals_.push_back({.kind_ = event_kind::query, .data_ = std::string{bytes}});
   }
 
   static void on_bell(GhosttyTerminal /*handle*/, void* userdata) {
-    static_cast<impl*>(userdata)->signals.push_back({.kind_ = event_kind::bell, .data_ = {}});
+    static_cast<impl*>(userdata)->signals_.push_back({.kind_ = event_kind::bell, .data_ = {}});
   }
 
   static void on_title_changed(GhosttyTerminal handle, void* userdata) {
     auto title = GhosttyString{};
     ghostty_terminal_get(handle, GHOSTTY_TERMINAL_DATA_TITLE, &title);
-    static_cast<impl*>(userdata)->signals.push_back(
+    static_cast<impl*>(userdata)->signals_.push_back(
         {.kind_ = event_kind::title,
          .data_ = title.ptr == nullptr ? std::string{} : std::string{reinterpret_cast<char const*>(title.ptr), title.len}});
   }
@@ -123,19 +123,19 @@ auto terminal::create(size terminal_size) -> result<terminal> {
   if (!valid(terminal_size)) {
     return std::unexpected(rejected("a terminal needs at least one column and one row"));
   }
-  auto state        = std::make_unique<impl>();
-  state->dimensions = terminal_size;
-  if (auto const code = ghostty_terminal_new(nullptr, &state->handle, terminal_size.cols_, terminal_size.rows_);
+  auto state         = std::make_unique<impl>();
+  state->dimensions_ = terminal_size;
+  if (auto const code = ghostty_terminal_new(nullptr, &state->handle_, terminal_size.cols_, terminal_size.rows_);
       code != GHOSTTY_SUCCESS) {
     return std::unexpected(failure("ghostty_terminal_new", code));
   }
   // Only these three callbacks are set. DEVICE_ATTRIBUTES stays unset, so the library answers with its defaults;
   // PROGRAM_STATUS stays unset, so the OSC 7501 query gets no answer (ADR 0009).
   auto* const self = state.get();
-  ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_USERDATA, self);
-  ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_WRITE_PTY, reinterpret_cast<void const*>(&impl::on_write_pty));
-  ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_BELL, reinterpret_cast<void const*>(&impl::on_bell));
-  ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, reinterpret_cast<void const*>(&impl::on_title_changed));
+  ghostty_terminal_set(self->handle_, GHOSTTY_TERMINAL_OPT_USERDATA, self);
+  ghostty_terminal_set(self->handle_, GHOSTTY_TERMINAL_OPT_WRITE_PTY, reinterpret_cast<void const*>(&impl::on_write_pty));
+  ghostty_terminal_set(self->handle_, GHOSTTY_TERMINAL_OPT_BELL, reinterpret_cast<void const*>(&impl::on_bell));
+  ghostty_terminal_set(self->handle_, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, reinterpret_cast<void const*>(&impl::on_title_changed));
   return terminal{std::move(state)};
 }
 
@@ -143,8 +143,8 @@ void terminal::write(std::string_view bytes) {
   if (bytes.empty()) {
     return;
   }
-  ++_impl->revision;
-  ghostty_terminal_vt_write(_impl->handle, reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size());
+  ++_impl->revision_;
+  ghostty_terminal_vt_write(_impl->handle_, reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size());
 }
 
 auto terminal::resize(size terminal_size) -> result<void> {
@@ -152,18 +152,18 @@ auto terminal::resize(size terminal_size) -> result<void> {
     return std::unexpected(rejected("a terminal needs at least one column and one row"));
   }
   if (auto const code =
-          ghostty_terminal_resize(_impl->handle, terminal_size.cols_, terminal_size.rows_, cell_width_px, cell_height_px);
+          ghostty_terminal_resize(_impl->handle_, terminal_size.cols_, terminal_size.rows_, cell_width_px, cell_height_px);
       code != GHOSTTY_SUCCESS) {
     return std::unexpected(failure("ghostty_terminal_resize", code));
   }
-  _impl->dimensions = terminal_size;
-  ++_impl->revision;
+  _impl->dimensions_ = terminal_size;
+  ++_impl->revision_;
   return {};
 }
 
 auto terminal::text(read_source source, std::optional<std::uint32_t> lines) const -> std::string {
   auto formatter = GhosttyFormatter{};
-  if (ghostty_formatter_terminal_new(nullptr, &formatter, _impl->handle) != GHOSTTY_SUCCESS) {
+  if (ghostty_formatter_terminal_new(nullptr, &formatter, _impl->handle_) != GHOSTTY_SUCCESS) {
     return {};
   }
   if (source == read_source::recent_unwrapped) {
@@ -175,11 +175,11 @@ auto terminal::text(read_source source, std::optional<std::uint32_t> lines) cons
     // its last narrows it to the rows a person sees.
     auto from     = GhosttyPoint{.tag = GHOSTTY_POINT_TAG_VIEWPORT, .value = {.coordinate = {.x = 0, .y = 0}}};
     auto to       = GhosttyPoint{.tag   = GHOSTTY_POINT_TAG_VIEWPORT,
-                                 .value = {.coordinate = {.x = static_cast<std::uint16_t>(_impl->dimensions.cols_ - 1),
-                                                          .y = static_cast<std::uint32_t>(_impl->dimensions.rows_ - 1)}}};
+                                 .value = {.coordinate = {.x = static_cast<std::uint16_t>(_impl->dimensions_.cols_ - 1),
+                                                          .y = static_cast<std::uint32_t>(_impl->dimensions_.rows_ - 1)}}};
     auto viewport = GhosttySelection{};
-    if (ghostty_terminal_grid_ref(_impl->handle, from, &viewport.start) == GHOSTTY_SUCCESS &&
-        ghostty_terminal_grid_ref(_impl->handle, to, &viewport.end) == GHOSTTY_SUCCESS) {
+    if (ghostty_terminal_grid_ref(_impl->handle_, from, &viewport.start) == GHOSTTY_SUCCESS &&
+        ghostty_terminal_grid_ref(_impl->handle_, to, &viewport.end) == GHOSTTY_SUCCESS) {
       ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &viewport);
     }
   }
@@ -208,15 +208,15 @@ auto terminal::text(read_source source, std::optional<std::uint32_t> lines) cons
 
 auto terminal::cursor() const -> session::cursor {
   auto out = session::cursor{};
-  ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_CURSOR_X, &out.x_);
-  ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &out.y_);
-  ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &out.visible_);
+  ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_CURSOR_X, &out.x_);
+  ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &out.y_);
+  ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &out.visible_);
   return out;
 }
 
 auto terminal::title() const -> std::string {
   auto title = GhosttyString{};
-  if (ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_TITLE, &title) != GHOSTTY_SUCCESS || title.ptr == nullptr) {
+  if (ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_TITLE, &title) != GHOSTTY_SUCCESS || title.ptr == nullptr) {
     return {};
   }
   return std::string{reinterpret_cast<char const*>(title.ptr), title.len};
@@ -224,17 +224,17 @@ auto terminal::title() const -> std::string {
 
 auto terminal::alternate_screen() const -> bool {
   auto screen = GHOSTTY_TERMINAL_SCREEN_PRIMARY;
-  ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+  ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
   return screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
 }
 
 auto terminal::revision() const -> std::uint64_t {
-  return _impl->revision;
+  return _impl->revision_;
 }
 
 auto terminal::bracketed_paste() const -> bool {
   auto config = GhosttyTerminalModeConfig{.mode = GHOSTTY_MODE_BRACKETED_PASTE, .value = false};
-  ghostty_terminal_get(_impl->handle, GHOSTTY_TERMINAL_DATA_MODE, &config);
+  ghostty_terminal_get(_impl->handle_, GHOSTTY_TERMINAL_DATA_MODE, &config);
   return config.value;
 }
 
@@ -296,7 +296,7 @@ auto terminal::encode_key(std::string_view key) const -> result<std::string> {
     ghostty_key_encoder_free(encoder);
     return std::unexpected(rejected("libghostty-vt: ghostty_key_event_new failed"));
   }
-  ghostty_key_encoder_set_from_terminal(encoder, _impl->handle);
+  ghostty_key_encoder_set_from_terminal(encoder, _impl->handle_);
   // Alt sends an escape prefix, as xterm-style terminals do by default; the library's own default is off.
   auto const alt_prefix = true;
   ghostty_key_encoder_set(encoder, GHOSTTY_KEY_ENCODER_OPT_ALT_ESC_PREFIX, &alt_prefix);
@@ -332,15 +332,15 @@ auto terminal::encode_key(std::string_view key) const -> result<std::string> {
 }
 
 auto terminal::take_replies() -> std::string {
-  return std::exchange(_impl->replies, {});
+  return std::exchange(_impl->replies_, {});
 }
 
 auto terminal::take_signals() -> std::vector<signal> {
-  return std::exchange(_impl->signals, {});
+  return std::exchange(_impl->signals_, {});
 }
 
 void terminal::set_replies_enabled(bool enabled) {
-  _impl->replies_enabled = enabled;
+  _impl->replies_enabled_ = enabled;
 }
 
 } // namespace impulsor::session::vt
