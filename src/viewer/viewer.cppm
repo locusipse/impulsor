@@ -1,5 +1,5 @@
 /// @file
-/// @brief The run viewer (architecture 3.10): runs at a glance, and one run as lanes per chat, with the window of the step
+/// @brief The run viewer: runs at a glance, and one run as lanes per chat, with the window of the step
 /// it waits on and the operator's notes, live or replayed step by step.
 ///
 /// It only reads: impulsor's tables and the engine's history, through the same export a grader reads

@@ -1,8 +1,8 @@
 /// @file
-/// @brief Scenarios: the impulsor Lua library and the bundle builder (architecture 3.1).
+/// @brief Scenarios: the impulsor Lua library and the bundle builder.
 ///
 /// A scenario is a Lua script written against the library in `lua/impulsor.lua` (docs/scenario-api.md). The
-/// builder puts the library in front of the scenario as one entry file (gap G2, option a), so a bundle's frozen
+/// builder puts the library in front of the scenario as one entry file, so a bundle's frozen
 /// source holds everything a run executes and a replay needs nothing else. The library is compiled into the binary,
 /// so a bundle is built from the library this build was tested with.
 export module impulsor.scenario;
@@ -11,7 +11,7 @@ import std;
 
 namespace impulsor::scenario {
 
-/// The engine's Lua surface scenarios are written for: the standard library subset, `json` and `regex` (G1, G8).
+/// The engine's Lua surface scenarios are written for: the standard library subset, `json` and `regex`.
 export inline constexpr std::string_view engine_version = "lua-5.5-v5";
 
 /// The run input every scenario bundle accepts (docs/scenario-api.md, "Configuration"), as an engine input contract.

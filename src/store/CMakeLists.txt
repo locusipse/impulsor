@@ -1,4 +1,4 @@
-# impulsor's own tables, as a migration series in the engine's database file (engine ADR-0005, gap G6).
+# impulsor's own tables, as a migration series in the engine's database file.
 impulsor_add_module(store
   LAYER domain
   DOMAIN store

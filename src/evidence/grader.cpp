@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements the reference grader (R14): it reads an export's lines and nothing else, and checks each step's
+ * @brief Implements the reference grader: it reads an export's lines and nothing else, and checks each step's
  * verdict against what the lines themselves record.
  * @see impulsor.evidence
  */
@@ -223,7 +223,7 @@ auto grade(std::span<std::string const> raw) -> std::expected<grade_report, std:
       auto const turn  = turns.find(name.substr(0, name.find('.')) + ".turn");
       auto const reply = turn == turns.end() ? std::nullopt : text(*turn->second, {"reply"});
       if (auto const* recorded = at(*input, {"detail", "signoff_matches"}); recorded != nullptr && recorded->is_array()) {
-        // T-071 B4: the request form in the normalized reply.
+        // The t071 campaign's B4: the request form in the normalized reply.
         auto const matches = signoff_matches(normalize(reply.value_or("")));
         auto       listed  = std::vector<std::string>{};
         for (auto const& item : recorded->get_array()) {
