@@ -1,9 +1,9 @@
 /// @file
-/// @brief The terminal backend: workspaces, tabs and panes, prompts, screens, agent status and processes (architecture 3.3).
+/// @brief The terminal backend: workspaces, tabs and panes, prompts, screens, agent status and processes.
 ///
 /// Activities reach the terminal only through `terminal`. `herdr` (impulsor.backend.herdr) is the real one; `fake`
-/// here is scripted for tests. `owned` wraps either and refuses to touch anything the run didn't create (handoff
-/// section 9: never touch tabs or workspaces the tool didn't create). Every failure is a value: a backend that
+/// here is scripted for tests. `owned` wraps either and refuses to touch anything the run didn't create,
+/// so tabs and workspaces a person opened are never touched. Every failure is a value: a backend that
 /// can't be reached or answers wrongly is a `driver_error`, never an exception.
 ///
 /// Nothing here answers anything. A backend sends what an activity asks it to send; deciding never to answer an
@@ -15,7 +15,7 @@ import std;
 namespace impulsor::backend {
 
 /// An agent's status as herdr reports it. Advisory: it lagged the host once, and it reports `done`, not `idle`,
-/// after a turn (architecture 3.4); the host wins for timing.
+/// after a turn; the host wins for timing.
 export enum class agent_status : std::uint8_t {
   idle,    ///< Waiting for input.
   working, ///< Busy.
@@ -169,7 +169,7 @@ public:
   virtual auto workspace_label(std::string_view workspace_id) -> result<std::string> = 0;
 
   /// Types a command line into a pane's shell and presses Enter: how a chat is launched, with the exact command
-  /// line (prototype finding 1: never a launcher that may add arguments).
+  /// line, never through a launcher that may add arguments.
   /// @param pane_id The pane.
   /// @param command The command line.
   /// @return Success, or why not.
@@ -191,7 +191,7 @@ public:
   /// @param pane_id The pane.
   /// @param text The prompt.
   /// @return Success, or why not. Success means the backend accepted it, not that the host received it: the host
-  /// confirms a send (requirement R1).
+  /// confirms a send.
   virtual auto prompt(std::string_view pane_id, std::string_view text) -> result<void> = 0;
 
   /// Reads a pane's screen.
@@ -226,7 +226,7 @@ protected:
   auto operator=(terminal&&) -> terminal& = default;
 };
 
-/// Wraps a backend so that only what this run created can be touched (handoff section 9). Workspaces and tabs it
+/// Wraps a backend so that only what this run created can be touched. Workspaces and tabs it
 /// creates, and their panes, are recorded; every other call names a recorded target or fails `not_owned` without
 /// reaching the backend. `ping` is always allowed. Closing forgets what was closed.
 export class owned final : public terminal {
@@ -253,7 +253,7 @@ public:
   auto adopt(std::string_view workspace_id) -> void;
 
   /// Takes over one pane of a workspace an earlier run of the campaign created, after the workspace's label and the
-  /// pane's chat were checked against the run's records (architecture 3.9): the pane can then be read, typed into and
+  /// pane's chat were checked against the run's records: the pane can then be read, typed into and
   /// watched, as if this object had opened it. Nothing else in that workspace can be touched until it is adopted.
   /// @param workspace_id The workspace.
   /// @param pane_id The pane.

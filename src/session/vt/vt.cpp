@@ -1,5 +1,5 @@
 /// @file
-/// @brief Implements the libghostty-vt wrapper; the only unit that sees the C header (ADR 0009).
+/// @brief Implements the libghostty-vt wrapper; the only unit that sees the C header.
 module;
 
 // libghostty-vt is linked statically: GHOSTTY_STATIC (set by the ghostty::vt target) keeps the header from declaring
@@ -130,7 +130,7 @@ auto terminal::create(size terminal_size) -> result<terminal> {
     return std::unexpected(failure("ghostty_terminal_new", code));
   }
   // Only these three callbacks are set. DEVICE_ATTRIBUTES stays unset, so the library answers with its defaults;
-  // PROGRAM_STATUS stays unset, so the OSC 7501 query gets no answer (ADR 0009).
+  // PROGRAM_STATUS stays unset, so the OSC 7501 query gets no answer.
   auto* const self = state.get();
   ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_USERDATA, self);
   ghostty_terminal_set(self->handle, GHOSTTY_TERMINAL_OPT_WRITE_PTY, reinterpret_cast<void const*>(&impl::on_write_pty));

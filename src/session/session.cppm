@@ -1,5 +1,5 @@
 /// @file
-/// @brief The session interface: one terminal session at a time, as impulsor's library offers it (ADR 0009, architecture 5).
+/// @brief The session interface: one terminal session at a time, as impulsor's library offers it.
 ///
 /// A `host` opens groups of sessions, spawns a command in a session, sends input, reads the screen, reports a
 /// session's advisory status and processes, and, for a backend that can, resizes, snapshots, streams events, signals
@@ -9,7 +9,7 @@
 ///
 /// The value types of the backend that outlive step 2 are re-exported here, so a consumer of `host` imports this module
 /// alone; step 5 moves them. Nothing here answers anything: a host sends what it is asked to send, and the rule never
-/// to answer an approval stays with the activities (ADR 0002). Every failure is a value, never an exception.
+/// to answer an approval stays with the activities. Every failure is a value, never an exception.
 export module impulsor.session;
 
 import impulsor.backend;

@@ -326,8 +326,8 @@ TEST_CASE("a read with nothing to read waits for the deadline and says nothing",
   CHECK_FALSE(piece->closed_);
 }
 
-TEST_CASE("approval overlay text is only output: the layer sends nothing of its own (ADR 0002)", "[pty][safety]") {
-  // The text is copied from the driver's overlay list (R3); the probe prints it from its arguments.
+TEST_CASE("approval overlay text is only output: the layer sends nothing of its own", "[pty][safety]") {
+  // The text is copied from the driver's overlay list; the probe prints it from its arguments.
   constexpr auto overlay = std::string_view{"Would you like to run the following command?"};
   auto           running = start(probe({"say", std::string{overlay}, "line"}));
   auto           seen    = std::string{};

@@ -1,5 +1,5 @@
 /// @file
-/// @brief The pseudo-terminal layer of impulsor's own backend: a program on a pty (ADR 0007, ADR 0009).
+/// @brief The pseudo-terminal layer of impulsor's own backend: a program on a pty.
 ///
 /// A `process` is a child that runs with a pseudo-terminal as its controlling terminal, in a session and process
 /// group of its own. This layer starts it, reads what it writes, writes what a person would type, resizes the terminal,

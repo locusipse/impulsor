@@ -1,4 +1,4 @@
-// The backend's names, the ownership guard (handoff section 9: never touch tabs or workspaces the tool didn't
+// The backend's names, the ownership guard (never touch tabs or workspaces the tool didn't
 // create) and the scripted fake that activities are tested against.
 #include <catch2/catch_test_macros.hpp>
 
@@ -38,7 +38,7 @@ TEST_CASE("every error kind has its name, including unsupported", "[backend]") {
 TEST_CASE("the guard refuses a pane, tab or workspace this run didn't create, without reaching the backend", "[backend][owned]") {
   auto inner = backend::fake{};
   auto guard = backend::owned{inner};
-  // A tab left by someone else (`t071-*` in the handoff): the fake has one open, but the guard never created it.
+  // A tab left by someone else (such as a `t071-*` tab): the fake has one open, but the guard never created it.
   auto const foreign = inner.create_tab("w0", "t071-A", fixture);
   REQUIRE(foreign.has_value());
   auto const before = inner.calls().size();

@@ -1,5 +1,5 @@
 /// @file
-/// @brief Records terminal sessions as asciicast v3 and replays them through libghostty-vt (ADR 0009).
+/// @brief Records terminal sessions as asciicast v3 and replays them through libghostty-vt.
 export module impulsor.session.recording;
 
 import impulsor.session;
