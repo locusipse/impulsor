@@ -35,7 +35,7 @@ From a checkout (clone with `--recurse-submodules`; see
 
 ```sh
 make build
-build/debug/bin/impulsor doctor   # herdr, Codex and Claude versions, the sessions folder, the toolchain
+build/debug/bin/impulsor doctor   # the engine database, herdr, Codex's sessions folder
 ```
 
 Running a scenario needs herdr (0.8.2 or newer) for the agents' panes.
