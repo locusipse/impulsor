@@ -5,8 +5,8 @@ Until both repositories are public, the engine is a **git submodule** at
 `extern/centurion-engine`, built from source as a CMake subproject. That is
 an exception to the dependency policy in
 [cmake/dependencies.cmake](../cmake/dependencies.cmake), which otherwise
-allows only pinned release archives and never submodules. The owner chose it
-on 2026-11-30 so the two can change together while the engine is still being
+allows only pinned release archives and never submodules. The maintainers chose
+it on 2026-11-30 so the two can change together while the engine is still being
 extracted. Once the engine publishes releases, it moves to a pinned release
 archive like every other package.
 
@@ -22,15 +22,15 @@ What the bump from `24a7d9f` brought, as it touches impulsor:
   activities, child grants), which apply when impulsor opens its database.
 - Two new Lua surfaces: `lua-5.5-v10`, workflows that load Lua modules
   frozen with the definition
-  ([ADR-0029](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0029-lua-modules-frozen-with-the-run.md)),
+  (ADR-0029),
   and `lua-5.5-v11`, child runs that name the grants they keep
-  ([ADR-0030](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0030-capabilities-and-grants-on-the-run.md)
+  (ADR-0030
   §2). The scenarios use neither yet.
 - Lua activities over capabilities, retried call by call
-  ([ADR-0031](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0031-lua-activities-over-capabilities.md),
+  (ADR-0031,
   now built), and the effect log, which records every capability call beside
   the history
-  ([ADR-0032](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0032-the-effect-log.md)).
+  (ADR-0032).
   impulsor's activities are native and make no capability calls, so it uses
   neither yet.
 - A fix in the engine's async scopes: a scope's joiner is woken under its
@@ -42,7 +42,7 @@ What the bump from `24a7d9f` brought, as it touches impulsor:
 The bump from `65ba476` (ADR-0030) brought:
 
 - **Capability grants
-  ([ADR-0030](https://github.com/locusipse/products/blob/main/centurion/adrs/centurion-engine-0030-capabilities-and-grants-on-the-run.md)).**
+  (ADR-0030).**
   A run must hold a grant for every capability an activity's contract
   requires, or the activity fails with `capability_not_granted` without
   running. impulsor's activities require `impulsor.terminal`,
@@ -71,7 +71,7 @@ The bump from `cbdf7db` (ADR-0013) brought:
   Before, it committed and left the reservation held. The engine's default
   budget reserves 256 KiB for each attempt and 1 MiB of results for a
   run, less than one scrollback capture, so `impulsor run` now sets the
-  byte classes of its budget too ([architecture 3.1](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#31-scenarios-lua)).
+  byte classes of its budget too.
 
 ## Cloning and updating
 

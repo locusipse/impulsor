@@ -1,8 +1,8 @@
 # Running a campaign
 
 How to run the campaigns in `scenarios/` live. What a campaign does, and how
-setup and teardown work, is in
-[architecture 3.13](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#313-campaign-setup-and-teardown); the
+setup and teardown work, is below and in the
+[Scenario API](../scenario-api.md#campaign-setup-and-teardown); the
 commands are in the [CLI contract](../cli.md#commands). Running a campaign
 needs herdr (0.8.2 or newer) for the agents' panes.
 
