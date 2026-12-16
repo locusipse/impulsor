@@ -1,4 +1,4 @@
-# The `impulsor` binary: the engine's runtime with impulsor's activities and commands (architecture 3.11).
+# The `impulsor` binary: the engine's runtime with impulsor's activities and commands.
 if(IMPULSOR_VT)
   set(local_session_dependency impulsor::session_local)
 endif()

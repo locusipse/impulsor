@@ -1,4 +1,4 @@
--- T-071 campaign setup (architecture 3.13): a fresh fixture from its snapshot, checked against the snapshot and the
+-- The t071 campaign's setup: a fresh fixture from its snapshot, checked against the snapshot and the
 -- listing; Codex trusting it; and each plugin the precheck requires disabled switched off. Run it first: the probe
 -- requires it. teardown.lua undoes it.
 local cfg = config()

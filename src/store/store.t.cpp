@@ -1,5 +1,5 @@
-// impulsor's tables in an engine database file: runs by campaign (R22), chat bindings and fixture locks (R13),
-// releases (R23) and notes (R15).
+// impulsor's tables in an engine database file: runs by campaign, chat bindings and fixture locks,
+// releases and notes.
 #include <catch2/catch_test_macros.hpp>
 
 import centurion.engine.runtime;
@@ -117,7 +117,7 @@ TEST_CASE("each run's fixture is kept after its campaign is released, most recen
   CHECK(tables.run(file.run(2))->value().fixture_.empty());
 }
 
-TEST_CASE("the latest run of a scenario in a campaign decides a precondition, and a later failure revokes it (R22)", "[store]") {
+TEST_CASE("the latest run of a scenario in a campaign decides a precondition, and a later failure revokes it", "[store]") {
   auto const file   = engine_file(4);
   auto       tables = open(file);
   auto const start  = [&](std::size_t index, std::string_view campaign, std::string_view scenario, std::int64_t when) {
@@ -162,7 +162,7 @@ TEST_CASE("the latest run of a scenario in a campaign decides a precondition, an
   CHECK(tables.campaign_runs("none")->empty());
 }
 
-TEST_CASE("chats stay registered after their run until their campaign is released (R13, R23)", "[store]") {
+TEST_CASE("chats stay registered after their run until their campaign is released", "[store]") {
   auto const file   = engine_file(2);
   auto       tables = open(file);
   REQUIRE(
@@ -203,7 +203,7 @@ TEST_CASE("chats stay registered after their run until their campaign is release
   CHECK(tables.lock_fixture("/FIXTURE", "c2", at(10)).value() == std::optional<std::string>{});
 }
 
-TEST_CASE("notes are kept per run, apart from the engine's history (R15)", "[store]") {
+TEST_CASE("notes are kept per run, apart from the engine's history", "[store]") {
   auto const file   = engine_file(1);
   auto       tables = open(file);
   REQUIRE(tables.record_start(store::run_record{.run_id_ = file.run(0), .campaign_ = "c", .scenario_ = "s", .started_at_ = at(0)})

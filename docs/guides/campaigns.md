@@ -1,20 +1,25 @@
 # Running a campaign
 
 How to run the campaigns in `scenarios/` live. What a campaign does, and how
-setup and teardown work, is in
-[architecture 3.13](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#313-campaign-setup-and-teardown); the
+setup and teardown work, is below and in the
+[Scenario API](../scenario-api.md#campaign-setup-and-teardown); the
 commands are in the [CLI contract](../cli.md#commands). Running a campaign
 needs herdr (0.8.2 or newer) for the agents' panes.
 
 A campaign folder holds `campaign.json`, `config.json` and its scenarios.
-For T-071:
+For `t071`, a live test of Planar's run skill in five Codex chats (a probe,
+A, B, C and D) working in a fixture project:
 
 ```sh
-export T071_CAMPAIGN=t071-live-1 T071_FIXTURE=/private/tmp/t071-fixture \
+export T071_CAMPAIGN=t071-live-1 T071_FIXTURE=/path/to/t071-fixture \
        T071_SNAPSHOT=... T071_LISTING=... T071_ARCHIVE=... PLANAR_WORKTREE=...
 impulsor campaign scenarios/t071             # setup, probe, a, b, cd; stops at the first that doesn't complete
 impulsor campaign scenarios/t071 --teardown  # when done: close the chats, restore settings, archive the fixture
 ```
+
+`PLANAR_WORKTREE` is a checkout of [Planar](https://github.com/locusipse/planar)
+whose `plugins/planar/skills/run/SKILL.md` the chats follow. Planar has since
+removed that skill; its last version is at the tag `planar-plugin-v0.1.0`.
 
 Setup restores the fixture from its snapshot, trusts it in Codex and turns
 the installed plugin off; teardown undoes exactly that, back to the
@@ -29,9 +34,9 @@ one subagent, and quiet. Its config reads `CLAUDE_PROBE_CAMPAIGN`, `_FIXTURE`,
 `claude --version`). Its chat starts in the `default` permission mode, so
 auto mode's own first-use dialog doesn't take over the input box.
 
-`scenarios/t071-claude` runs T-071 on Claude Code: setup, a probe, A
-(T-001 and T-003, then T-002), B and CD, with the same variables as T-071
-plus `CLAUDE_VERSION`. B types its amendment into the working chat once
+`scenarios/t071-claude` runs `t071` on Claude Code: setup, a probe, A
+(two of the fixture's tasks, then a third), B and CD, with the same
+variables as `t071` plus `CLAUDE_VERSION`. B types its amendment into the working chat once
 B's turn has dispatched the worker, and Claude queues it into that turn;
 CD sends D's request once C's turn has dispatched its first agent. Its fixture
 snapshot must say `driver: session` in `home/profiles/minimal.yaml`, the
@@ -48,8 +53,8 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 
 ## The scenario folders
 
-- [`scenarios/t071/`](../../scenarios/t071/): the Planar T-071 live test as scenarios.
+- [`scenarios/t071/`](../../scenarios/t071/): the Planar `t071` live test as scenarios.
 - [`scenarios/claude-probe/`](../../scenarios/claude-probe/): a live check of the Claude Code host.
-- [`scenarios/t071-claude/`](../../scenarios/t071-claude/): T-071 on Claude Code, under Planar's session driver.
+- [`scenarios/t071-claude/`](../../scenarios/t071-claude/): `t071` on Claude Code, under Planar's session driver.
 - [`scenarios/session/`](../../scenarios/session/README.md): generic launch, send and capture scenarios for a
   tool that supervises long sessions; they ship in the release archive.

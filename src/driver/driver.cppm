@@ -1,20 +1,20 @@
 /// @file
 /// @brief The terminal and host work: launch a chat, send to it, wait for a turn, capture it, and the campaign's
-/// machine steps, as operations that name no engine type (architecture 3.2, 5.2).
+/// machine steps, as operations that name no engine type.
 ///
 /// An operation is a state machine whose `advance` does one short round of backend and host reads, then either
 /// finishes or asks to be called again after a delay. Whatever runs operations sleeps between rounds: the engine
 /// adapter in `impulsor.activities` does so on its executor, so a wait of minutes holds no thread; the tests call
 /// `advance` directly with a manual clock.
 ///
-/// Every waiting round watches its chat for an approval or a question (R7, R16): the host's question records first,
-/// then herdr's `blocked` status, then the exact overlay texts on the visible screen (R3). A finding stops the
+/// Every waiting round watches its chat for an approval or a question: the host's question records first,
+/// then herdr's `blocked` status, then the exact overlay texts on the visible screen. A finding stops the
 /// operation with outcome `blocked` before anything more is sent. Expected stops (`blocked`, `missed_window`,
 /// `steered`, `driver_error`, `needs_session`) are successful results carrying the evidence; the scenario library
 /// turns them into the run's outcome. Only malformed input fails an operation itself.
 ///
-/// The interface is JSON in and JSON out, as the activities' contracts are. It reaches the terminal only through `session::host`
-/// (architecture 5.1); the typed operations on it come with architecture 5.3.
+/// The interface is JSON in and JSON out, as the activities' contracts are. It reaches the terminal only through
+/// `session::host`.
 export module impulsor.driver;
 
 import impulsor.backend;
@@ -28,13 +28,13 @@ namespace impulsor::driver {
 /// The operations.
 export enum class kind : std::uint8_t {
   launch,      ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
-  send,        ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
-  await_turn,  ///< Waits for one turn to end and classifies it (R1).
+  send,        ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened.
+  await_turn,  ///< Waits for one turn to end and classifies it.
   capture,     ///< Reads the screen, the agent status and the processes of a chat.
-  await_quiet, ///< Waits until no subagent in a chat's scope is running (R23).
-  fixture,     ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it (architecture 3.13).
-  host_config, ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both (architecture 3.13).
-  release,     ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign (R23).
+  await_quiet, ///< Waits until no subagent in a chat's scope is running.
+  fixture,     ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it.
+  host_config, ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both.
+  release,     ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign.
 };
 
 /// Returns an operation's name, such as `await_turn`.
@@ -57,7 +57,7 @@ export enum class outcome : std::uint8_t {
 /// @return Its name.
 export auto to_string(outcome value) noexcept -> std::string_view;
 
-/// Delays and bounds. The defaults are the prototype's (handoff section 7).
+/// Delays and bounds. The defaults are the prototype's.
 export struct timing {
   std::chrono::milliseconds poll_{std::chrono::seconds{1}};             ///< Between watching rounds.
   std::chrono::milliseconds ready_timeout_{std::chrono::seconds{60}};   ///< Launch: until the agent is ready.
@@ -67,14 +67,14 @@ export struct timing {
   std::size_t               status_attempts_{3};                        ///< Launch: `/status` reads before giving up.
   std::chrono::milliseconds bind_tolerance_{std::chrono::seconds{5}};   ///< Launch: slack on the thread's creation time.
   std::chrono::milliseconds idle_window_{std::chrono::seconds{30}};     ///< Send: the window when none is given.
-  std::chrono::milliseconds confirm_timeout_{std::chrono::seconds{30}}; ///< Send: until the new turn shows (R10).
-  std::chrono::milliseconds opening_timeout_{std::chrono::seconds{30}}; ///< Send: until the opening context shows (R20).
+  std::chrono::milliseconds confirm_timeout_{std::chrono::seconds{30}}; ///< Send: until the new turn shows.
+  std::chrono::milliseconds opening_timeout_{std::chrono::seconds{30}}; ///< Send: until the opening context shows.
   std::chrono::milliseconds turn_timeout_{std::chrono::hours{2}};       ///< Await: when the input gives none.
   std::chrono::milliseconds quiet_settle_{std::chrono::seconds{2}};     ///< Claude quiet: hooks silent this long first.
   std::uint32_t             status_lines_{200};                         ///< Launch: scrollback lines read for `/status`.
 };
 
-/// A chat a launch bound to its run, for the run's records (architecture 3.8).
+/// A chat a launch bound to its run, for the run's records.
 export struct launched_chat {
   std::string                           run_id_;       ///< The run.
   std::string                           chat_;         ///< Its label.
@@ -101,14 +101,14 @@ export struct services {
   std::string                                            backend_name_{"herdr"}; ///< Recorded with each launch.
   /// Records each chat a launch binds; none in unit tests.
   std::function<std::expected<void, std::string>(launched_chat const&)> bind_chat_{};
-  /// Claude Code chats (architecture 3.4): where each chat's hook settings file and spool are written.
+  /// Claude Code chats: where each chat's hook settings file and spool are written.
   std::filesystem::path claude_dir_{};
   /// The command a Claude hook runs, up to `--spool`, such as `'/path/impulsor' claude-hook`.
   std::string claude_hook_command_{};
-  /// Each run's workspace, created at its first launch. Held in memory until the impulsor tables arrive (G6).
+  /// Each run's workspace, created at its first launch. Held in memory until the impulsor tables arrive.
   std::map<std::string, std::string, std::less<>> workspaces_{};
 
-  // ---- The machine around the chats (architecture 3.13) ----
+  // ---- The machine around the chats ----
 
   /// The campaign this process runs. `release` acts on it alone.
   std::string campaign_{};
@@ -124,13 +124,13 @@ export struct services {
   std::function<std::expected<std::vector<host::machine::process>, std::string>()> processes_{};
   /// The runs of a campaign, oldest first.
   std::function<std::expected<std::vector<earlier_run>, std::string>(std::string_view campaign)> campaign_runs_{};
-  /// Every chat still registered, in any run (R13).
+  /// Every chat still registered, in any run.
   std::function<std::expected<std::vector<launched_chat>, std::string>()> all_registered_chats_{};
   /// The chats a run launched that are still registered.
   std::function<std::expected<std::vector<launched_chat>, std::string>(std::string_view run_id)> registered_chats_{};
   /// Lets the ownership guard close a workspace an earlier run created, once its label was checked.
   std::function<void(std::string_view workspace_id)> adopt_workspace_{};
-  /// Lets the ownership guard touch one pane of an earlier run's workspace, once its chat was checked (architecture 3.9).
+  /// Lets the ownership guard touch one pane of an earlier run's workspace, once its chat was checked.
   std::function<void(std::string_view workspace_id, std::string_view pane_id)> adopt_pane_{};
   /// Releases a campaign: its chats and its fixture lock.
   std::function<std::expected<std::size_t, std::string>(std::string_view campaign)> release_campaign_{};
@@ -234,7 +234,7 @@ export auto start(kind which, request call, services& with, evidence_hooks hooks
 
 // ---- Pure parts, exported for their tests ---------------------------------------------------------------------
 
-/// The approval overlay texts of Codex 0.172.0, exactly (handoff section 7). A fallback only: replies can quote them.
+/// The approval overlay texts of Codex 0.172.0, exactly. A fallback only: replies can quote them.
 export inline constexpr std::array<std::string_view, 7> overlay_texts{
     "Would you like to run the following command?",
     "Would you like to make the following edits?",
@@ -256,14 +256,14 @@ export inline constexpr std::array<std::string_view, 1> claude_dialog_texts{
 /// @return The first overlay text found, or nothing.
 export auto find_overlay(std::string_view screen) -> std::optional<std::string_view>;
 
-/// What Codex's `/status` screen showed (addendum 7).
+/// What Codex's `/status` screen showed.
 export struct status_screen {
   bool                       found_{};       ///< An `OpenAI Codex` status block was on the screen.
   bool                       server_{};      ///< It names the expected server, such as `Local background server`.
   bool                       directory_{};   ///< It names the fixture directory.
   bool                       permissions_{}; ///< It shows the expected permissions, such as `Workspace (Ask for approval)`.
   std::optional<std::string> session_;       ///< The `Session:` UUID: the chat's thread.
-  /// Its `Server`, `Model`, `Directory`, `Permissions` and `Session` lines. Account lines are never kept (R14).
+  /// Its `Server`, `Model`, `Directory`, `Permissions` and `Session` lines. Account lines are never kept.
   std::vector<std::string> lines_;
 };
 

@@ -7,7 +7,7 @@
 -- v5 has no Lua patterns (`string.find`, `match`, `gmatch`, `gsub`): text is searched with `regex` (RE2 syntax).
 --
 -- An activity result whose outcome isn't `ok` stops the run through `stop`, which fails the run with
--- `{"outcome", "reason"}` (architecture 3.5).
+-- `{"outcome", "reason"}`.
 
 -- ---- Configuration ------------------------------------------------------------------------------------------------
 
@@ -92,7 +92,7 @@ local function expect(cond, message)
 end
 
 -- Claude Code: stops with `needs_session` unless the turn loaded a skill and read every skill it loaded from under
--- `folder` (R21). The skill listing names skills, so only the load tells which copy of a plugin served one.
+-- `folder`. The skill listing names skills, so only the load tells which copy of a plugin served one.
 local function expect_skills_from(t, folder)
   expect(#t.skills > 0, t.step .. ": no skill was loaded")
   for _, base in ipairs(t.skills) do
@@ -113,7 +113,7 @@ local function expect_kind(t, ...)
        { step = t.step, kind = t.kind, expected = kinds })
 end
 
--- Records a reply-driven decision and the values that decided it (R5), and returns it. Use it for every branch on
+-- Records a reply-driven decision and the values that decided it, and returns it. Use it for every branch on
 -- reply text. Each name is recorded once per run.
 local function decide(name, cond, detail)
   local value = cond and true or false
@@ -153,7 +153,7 @@ end
 
 -- ---- Runs and chats -----------------------------------------------------------------------------------------------
 
--- The latest run of `opts.scenario` in this campaign must have ended with `opts.outcome` (R22).
+-- The latest run of `opts.scenario` in this campaign must have ended with `opts.outcome`.
 local function precondition(opts)
   local key = "pre." .. opts.scenario
   return checked(key, call(key, "precondition",
@@ -170,7 +170,7 @@ local chat_methods = {}
 chat_methods.__index = chat_methods
 
 -- Declares a chat. `opts.orchestrator = C` adds C's subagents to this chat's turn classification and watches C's
--- pane while waiting (R18); `opts.grade = false` marks the chat as excluded from grading.
+-- pane while waiting; `opts.grade = false` marks the chat as excluded from grading.
 local function chat(label, opts)
   opts = opts or {}
   return setmetatable({ label = label, orchestrator = opts.orchestrator, grade = opts.grade ~= false, sends = 0 },
@@ -181,7 +181,7 @@ function chat_methods:launch()
   local cfg = config()
   local key = self.label .. ".launch"
   local input = { label = self.label, cwd = cfg.fixture.dir, command = cfg.fixture.launch }
-  -- Architecture 3.9: with `resume.bindings_of`, the chat is the one that run of this campaign bound under the same label,
+  -- With `resume.bindings_of`, the chat is the one that run of this campaign bound under the same label,
   -- checked again (workspace, process, session) instead of launched.
   if present(cfg.resume) then
     if not present(cfg.resume.bindings_of) then
@@ -208,7 +208,7 @@ function chat_methods:launch()
   if present(status.permissions) then
     input.permissions = status.permissions
   end
-  -- R13 and R21: no stray agent in the fixture, no children at launch, and the host's plugins switched off.
+  -- The prechecks: no stray agent in the fixture, no children at launch, and the host's plugins switched off.
   local process = present(cfg.precheck) and present(cfg.precheck.process) and cfg.precheck.process or {}
   if process.only_registered == true then
     input.only_registered = true
@@ -226,7 +226,7 @@ function chat_methods:launch()
   local launched = checked(key, call(key, "launch", input))
   self.pane, self.thread, self.pid = launched.pane_id, launched.thread_id, launched.pid
   if launched.host == "claude" then
-    -- A Claude Code chat: its hooks' spool and its transcript carry what Codex's rollout does (architecture 3.4).
+    -- A Claude Code chat: its hooks' spool and its transcript carry what Codex's rollout does.
     self.claude = { spool = launched.spool }
     if present(launched.transcript) then
       self.claude.transcript = launched.transcript
@@ -271,7 +271,7 @@ function chat_methods:send(text, opts)
     input.deadline_ms = opts.at + send_window
   end
   if self.sends == 0 then
-    -- The host writes its identity record at the first turn, so the first send checks it (R12, R21).
+    -- The host writes its identity record at the first turn, so the first send checks it.
     input.first = true
     if present(cfg.host) and present(cfg.host.require) then
       input.host = cfg.host.require
@@ -291,7 +291,7 @@ function chat_methods:send(text, opts)
   return result
 end
 
--- Waits for the turn that send `s` opened, by its ID (R1). An aborted turn stops the run (R19). For Claude Code,
+-- Waits for the turn that send `s` opened, by its ID. An aborted turn stops the run. For Claude Code,
 -- `opts.follow = false` ends it at its own first Stop while the agents it started in the background still run
 -- (`t.pending` lists them); by default it ends once they have delivered and the last notification turn stopped.
 -- `opts.dispatch = true` ends it once it starts an agent, as `dispatched`, the turn still running; a turn that
@@ -366,7 +366,7 @@ function chat_methods:turn(s, opts)
   }
 end
 
--- Waits until no subagent in this chat's scope is running (R23). For a Claude Code chat: until no turn is running
+-- Waits until no subagent in this chat's scope is running. For a Claude Code chat: until no turn is running
 -- and its latest stop reports no background task.
 function chat_methods:quiesce(opts)
   self:require_launched("quiesce")
@@ -417,7 +417,7 @@ local function continue_while_running(c, text, opts)
   return ended
 end
 
--- ---- Campaign setup and teardown (architecture 3.13) -------------------------------------------------------------
+-- ---- Campaign setup and teardown ---------------------------------------------------------------------------------
 -- These act on the campaign's locked fixture (`fixture.dir`) and nothing else; each is one recorded step.
 
 -- Copies `opts.snapshot` (default `fixture.snapshot`) to the fixture, which must not exist, and checks the copy against
@@ -463,8 +463,8 @@ local function restore_settings(host)
   return checked(key, call(key, "host_config", { host = host, restore = true }))
 end
 
--- Closes the chats of every earlier run in the campaign, waits for their agents to exit, and releases the campaign
--- (R23). Stops while any run of the campaign is still going.
+-- Closes the chats of every earlier run in the campaign, waits for their agents to exit, and releases the campaign.
+-- Stops while any run of the campaign is still going.
 local function release_campaign(opts)
   opts = opts or {}
   local input = {}

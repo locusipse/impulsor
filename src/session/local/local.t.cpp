@@ -749,7 +749,7 @@ TEST_CASE("a sink gets the later events in order, on the host's thread, and may 
 }
 
 TEST_CASE("a watched text emits matched when it appears, at once if it is there, and again after it went away", "[local]") {
-  // The text is copied from the driver's overlay list (R3); the probe prints it from its arguments.
+  // The text is copied from the driver's overlay list; the probe prints it from its arguments.
   constexpr auto overlay = std::string_view{"Would you like to run the following command?"};
   auto           bench   = ::bench{};
   auto           id      = bench.start_probe(
@@ -780,7 +780,7 @@ TEST_CASE("a watched text emits matched when it appears, at once if it is there,
   }));
 }
 
-TEST_CASE("the terminal answers a program's questions, and those answers are not input (ADR 0002)", "[local][safety]") {
+TEST_CASE("the terminal answers a program's questions, and those answers are not input", "[local][safety]") {
   auto bench = ::bench{};
   // Raw mode first, so the cursor-position report arrives as bytes: the program asked at column 3 of row 1.
   auto id = bench.start(std::format("stty raw -echo; printf 'ab\\033[6n'; {}", probe({"bytes", "6"})));
@@ -792,8 +792,7 @@ TEST_CASE("the terminal answers a program's questions, and those answers are not
   CHECK(count_of(log, session::event_kind::input) == 0);
 }
 
-TEST_CASE("an approval prompt on the screen is only output: nothing is sent and the status is never blocked (ADR 0002)",
-          "[local][safety]") {
+TEST_CASE("an approval prompt on the screen is only output: nothing is sent and the status is never blocked", "[local][safety]") {
   constexpr auto overlay = std::string_view{"Would you like to run the following command?"};
   auto           bench   = ::bench{};
   auto           id      = bench.start_probe({"say", std::string{overlay}, "line"});

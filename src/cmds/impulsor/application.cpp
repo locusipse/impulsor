@@ -313,7 +313,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   auto guard    = std::optional<backend::owned>{};
   auto adapter  = std::optional<session::terminal_host>{};
   if (!local) {
-    // R13: a herdr fixture belongs to one campaign until that campaign is released.
+    // A herdr fixture belongs to one campaign until that campaign is released.
     auto const held = tables->lock_fixture(config->fixture_, config->campaign_, now());
     if (!held) {
       return fail(io, store::outcome::driver_error, std::format("cannot lock the fixture: {}", held.error().message()));
@@ -342,7 +342,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
   // The chats' files and the settings backups sit beside the database, as absolute paths: a chat starts in its
   // fixture, so a path relative to this working directory would name a file it can't find.
   auto const data_folder = std::filesystem::absolute(database).parent_path();
-  // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary (architecture 3.4).
+  // Claude Code chats: each gets a hook settings file and spool here, and its hooks run this binary.
   with.claude_dir_ = data_folder / "claude";
   if (auto const self = env.executable_ ? env.executable_() : std::nullopt) {
     with.claude_hook_command_ = std::format("{} claude-hook", quote_argument(self->string()));
@@ -362,7 +362,7 @@ auto run_scenario(environment const& env, run_request const& request, cli::strea
     }
     return {};
   };
-  // The campaign's setup and teardown steps act on this campaign and its locked fixture alone (architecture 3.13).
+  // The campaign's setup and teardown steps act on this campaign and its locked fixture alone.
   with.campaign_      = config->campaign_;
   with.fixture_       = config->fixture_;
   with.codex_config_  = env.codex_config_;
@@ -528,7 +528,7 @@ auto run_command(environment const& env, cli::arguments const& args, cli::stream
 
 // ---- impulsor campaign -------------------------------------------------------------------------------------------
 
-// A campaign folder's `campaign.json`: the scenarios to run in order, and the teardown (architecture 3.13).
+// A campaign folder's `campaign.json`: the scenarios to run in order, and the teardown.
 struct campaign_plan {
   std::vector<std::string> runs_;
   std::string              teardown_;
@@ -589,7 +589,7 @@ auto campaign_command(environment const& env, cli::arguments const& args, cli::s
     io.out_ << std::format("== {}\n", step);
     auto const code = run_scenario(env, run_request_from(env, args, folder / std::format("{}.lua", step)), io);
     if (code != 0) {
-      io.out_ << std::format("campaign stopped at {}; later runs weren't started. Its chats stay open (R8): {}\n", step,
+      io.out_ << std::format("campaign stopped at {}; later runs weren't started. Its chats stay open: {}\n", step,
                              plan->teardown_.empty() ? "release them with impulsor release"
                                                      : "run the teardown with --teardown when you're done with them");
       return code;
@@ -606,7 +606,7 @@ auto campaign_command(environment const& env, cli::arguments const& args, cli::s
 
 // ---- impulsor doctor ---------------------------------------------------------------------------------------------
 
-// Looks for processes still working in the fixtures this database's runs used (architecture 3.13). A registered chat's agent
+// Looks for processes still working in the fixtures this database's runs used. A registered chat's agent
 // is expected there. Anything else is reported as a warning, not a failure: an agent a campaign didn't release, or
 // a helper the shared Codex app-server started in a chat's folder and kept after the chat exited. impulsor never
 // signals them; the owner decides. Returns how many checks failed.
@@ -806,7 +806,7 @@ auto export_command(environment const& env, cli::arguments const& args, cli::str
   return 0;
 }
 
-// ---- impulsor view (architecture 3.10) ----------------------------------------------------------------------------
+// ---- impulsor view ------------------------------------------------------------------------------------------------
 
 auto view_command(environment const& env, cli::arguments const& args, cli::streams& io) -> int {
   auto const database = database_path(env, args);
@@ -851,7 +851,7 @@ auto view_command(environment const& env, cli::arguments const& args, cli::strea
   return 0;
 }
 
-// ---- impulsor grade (R14) -----------------------------------------------------------------------------------------
+// ---- impulsor grade -----------------------------------------------------------------------------------------------
 
 // Grades an export from the file alone. Exit 0: every check held and the history shows the recorded outcome; 1: a
 // check failed; 2: the file isn't an export.
@@ -882,7 +882,7 @@ auto grade_command(cli::arguments const& args, cli::streams& io) -> int {
   return report->agrees() ? 0 : 1;
 }
 
-// ---- impulsor setup (architecture 3.12) ---------------------------------------------------------------------------
+// ---- impulsor setup -----------------------------------------------------------------------------------------------
 
 // The herdr plugin's second build step: link `impulsor` onto PATH and create the data folder. It never replaces a
 // file it didn't make.
@@ -956,7 +956,7 @@ auto executable_path() -> std::optional<std::filesystem::path> {
 #endif
 }
 
-// ---- Claude Code hooks (architecture 3.4) ------------------------------------------------------------------------
+// ---- Claude Code hooks -------------------------------------------------------------------------------------------
 
 // Run by Claude Code for each hooked event, with the event on stdin. It appends one spool line and prints nothing:
 // its exit status and output must never change what Claude does, so it always exits 0.
@@ -1276,20 +1276,20 @@ auto make_application(environment env) -> std::expected<cli::application, std::s
                .handler_ = [shared](cli::arguments const&, cli::streams& io) { return setup_command(*shared, io); }}),
            app.add(
                cli::command{.path_        = {"grade"},
-                            .help_        = "grade an export from the file alone (R14); exits 0 when it reproduces the outcome",
+                            .help_        = "grade an export from the file alone; exits 0 when it reproduces the outcome",
                             .positionals_ = {{.name_ = "export", .help_ = "the export's JSONL file"}},
                             .options_     = {{.name_ = "verbose", .help_ = "list every check, not only failures", .flag_ = true}},
                             .handler_ = [](cli::arguments const& args, cli::streams& io) { return grade_command(args, io); }}),
            app.add(cli::command{
                .path_        = {"note"},
-               .help_        = "add an operator's note to a run; notes never reach the run (R15)",
+               .help_        = "add an operator's note to a run; notes never reach the run",
                .positionals_ = {{.name_ = "run", .help_ = "the run"}, {.name_ = "text", .help_ = "the note"}},
                .options_     = {{.name_ = "ref", .help_ = "the seq of the event it is about"},
                                 {.name_ = "author", .help_ = "operator or human", .default_ = "operator"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return note_command(*shared, args, io); }}),
            app.add(cli::command{
                .path_        = {"export"},
-               .help_        = "write a run's evidence for graders as JSONL (architecture 3.6)",
+               .help_        = "write a run's evidence for graders as JSONL",
                .positionals_ = {{.name_ = "run", .help_ = "the run"}},
                .options_     = {{.name_ = "out", .help_ = "the file to write (default: standard output)"}},
                .handler_ = [shared](cli::arguments const& args, cli::streams& io) { return export_command(*shared, args, io); }}),

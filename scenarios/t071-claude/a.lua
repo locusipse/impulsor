@@ -1,8 +1,8 @@
--- T-071 on Claude Code, chat A: the colours-a round (T-001 and T-003) under Planar's session driver, the route
+-- The t071 campaign on Claude Code, chat A: the colours-a round (T-001 and T-003) under Planar's session driver, the route
 -- Planar supports on Claude Code's interactive CLI (hosts.md, "Waiting"). The fixture's profile says
--- `driver: session` (the Codex T-071 fixture says `orchestrator`, which the run skill refuses on this CLI).
+-- `driver: session` (the Codex t071 fixture says `orchestrator`, which the run skill refuses on this CLI).
 -- The session ends its turn after each dispatch and the completion notice starts the next, so A1's turn ends
--- once no dispatch is outstanding. Codex T-071's timed steps (A2 to A5) rest on pre-yield turns and don't apply.
+-- once no dispatch is outstanding. The Codex campaign's timed steps (A2 to A5) rest on pre-yield turns and don't apply.
 -- A2 then runs T-002, the last task, so the run reaches Planar's end-of-run check.
 local cfg = config()
 

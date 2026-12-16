@@ -1,4 +1,4 @@
-# The libghostty-vt wrapper: a byte stream in, a screen, a cursor and the terminal's own signals out (ADR 0009).
+# The libghostty-vt wrapper: a byte stream in, a screen, a cursor and the terminal's own signals out.
 impulsor_add_module(session_vt
   LAYER domain
   DOMAIN session

@@ -3,7 +3,7 @@
 ///
 /// An internal partition: the engine-bound implementation units import it; consumers never see it. It holds copies of
 /// the helpers `impulsor.activities:support` has, so that the units that stay engine-side don't import the support
-/// partition, which moves with the terminal work (architecture 5.2).
+/// partition, which moves with the terminal work.
 module;
 
 #include <glaze/json.hpp>

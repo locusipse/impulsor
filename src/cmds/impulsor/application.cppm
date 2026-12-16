@@ -19,17 +19,16 @@ import impulsor.store;
 
 namespace impulsor::cmd::impulsor {
 
-/// The Lua host surface scenarios are written against: the engine's safe standard library, `json` and `regex`
-/// (engine gap G1, ADR-0007 and ADR-0008).
+/// The Lua host surface scenarios are written against: the engine's safe standard library, `json` and `regex`.
 export inline constexpr std::string_view scenario_engine_version = "lua-5.5-v5";
 
 /// What this build offers a tool that drives sessions through it, by stable name, so the tool can refuse a build that
 /// lacks one. A name is never reused for another meaning; a release that adds one raises the minor version.
 ///
 /// - `chats-outlive-runs`: whatever a run's outcome, its chats stay open and registered until `impulsor release`
-///   closes the campaign; an ended run is never an ended chat (architecture 3.8).
+///   closes the campaign; an ended run is never an ended chat.
 /// - `reuse-chat`: a run with `resume.bindings_of` reuses a Claude Code chat an earlier run of the campaign left open,
-///   after checking it is still that chat (architecture 3.9).
+///   after checking it is still that chat.
 /// - `capture-input-ready`: `capture` says whether a Claude Code chat waits at its input box, and reports a showing
 ///   prompt as `blocked` without answering it.
 /// - `session-scenarios`: the generic launch, send and capture scenarios in `scenarios/session/`.
@@ -64,7 +63,7 @@ export struct environment {
   std::function<std::string()> read_input_{};
   /// Reads an environment variable, for `${NAME}` in a scenario's configuration.
   std::function<std::optional<std::string>(std::string_view)> variable_{};
-  /// Codex's settings (`$CODEX_HOME/config.toml`), which campaign steps may change (architecture 3.13).
+  /// Codex's settings (`$CODEX_HOME/config.toml`), which campaign steps may change.
   std::filesystem::path codex_config_{};
   /// Claude Code's settings (`$CLAUDE_CONFIG_DIR/.claude.json` or `~/.claude.json`).
   std::filesystem::path claude_config_{};
@@ -79,21 +78,21 @@ export struct environment {
 /// @return The environment.
 export auto production_environment() -> environment;
 
-/// How a run ended, from its engine record (architecture 3.5).
+/// How a run ended, from its engine record.
 /// @param run The engine run, once settled.
 /// @return The outcome and its reason.
 export auto run_outcome(centurion::engine::store::workflow_run const& run) -> std::pair<store::outcome, std::string>;
 
 /// The most result bytes one activity attempt may return: a capture reads the screen and the scrollback, two herdr
 /// answers of at most 16 MiB each, and its JSON result may escape them. The engine refuses a larger result as
-/// `result_exceeds_reservation` (engine ADR-0012 and ADR-0024).
+/// `result_exceeds_reservation`.
 export inline constexpr std::uint64_t largest_capture_bytes = std::uint64_t{64} << 20U;
 
 /// The live activity attempts a scenario run may hold. A run calls its activities one at a time, so this only leaves
 /// room for attempts a lost worker left uncertain.
 export inline constexpr std::uint64_t scenario_activity_concurrency = 4;
 
-/// The resource budget `impulsor run` gives each scenario run (engine ADR-0012). Each attempt reserves
+/// The resource budget `impulsor run` gives each scenario run. Each attempt reserves
 /// `result_bytes / activity_concurrency` for its result, which must hold `largest_capture_bytes`; the engine's
 /// compiled default (1 MiB of results for the whole run, 256 KiB an attempt) does not hold one scrollback read.
 /// Input bytes, the canonical inputs of every attempt, grow with the run's sends. Evidence keeps the engine's

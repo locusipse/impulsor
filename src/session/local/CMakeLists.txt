@@ -1,5 +1,5 @@
 # The local host: impulsor's own terminal backend, `session::host` over a pseudo-terminal and libghostty-vt, with one I/O
-# thread, an event log and a derived status (ADR 0009). macOS first; the tests run the session probe.
+# thread, an event log and a derived status. macOS first; the tests run the session probe.
 impulsor_add_module(session_local
   LAYER domain
   DOMAIN session

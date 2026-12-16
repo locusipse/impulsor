@@ -1,5 +1,5 @@
 /// @file
-/// @brief The impulsor activities: launch a chat, send to it, wait for a turn, and capture it (architecture 3.2).
+/// @brief The impulsor activities: launch a chat, send to it, wait for a turn, and capture it.
 ///
 /// Each activity is registered with the engine's extension registry under the `impulsor` namespace, with a frozen
 /// contract: an effect class, input and result schema digests and the capabilities it needs. A scenario calls one as
@@ -42,22 +42,22 @@ export inline constexpr std::string_view terminal_capability = "impulsor.termina
 export inline constexpr std::string_view host_capability = "impulsor.host.codex";
 
 /// The capability to change the machine around the chats: the campaign's fixture and the agents' trust and plugin
-/// settings (architecture 3.13).
+/// settings.
 export inline constexpr std::string_view machine_capability = "impulsor.machine";
 
 /// The activities.
 export enum class kind : std::uint8_t {
   launch,       ///< Opens a tab, starts the agent, waits for it to be ready, prechecks it and binds its thread.
-  send,         ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened (R10, R11).
-  await_turn,   ///< Waits for one turn to end and classifies it (R1).
+  send,         ///< Waits for the window and for the chat to be idle, sends, and confirms the turn it opened.
+  await_turn,   ///< Waits for one turn to end and classifies it.
   capture,      ///< Reads the screen, the agent status and the processes of a chat.
-  decide,       ///< Records a reply-driven decision and its deciding values in the history (R5). Touches nothing.
-  stop,         ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload (G7).
-  precondition, ///< Checks that the latest run of another scenario in the campaign ended as required (R22).
-  await_quiet,  ///< Waits until no subagent in a chat's scope is running (R23).
-  fixture,      ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it (architecture 3.13).
-  host_config,  ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both (architecture 3.13).
-  release,      ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign (R23).
+  decide,       ///< Records a reply-driven decision and its deciding values in the history. Touches nothing.
+  stop,         ///< Fails, carrying the run's outcome and reason, so a stopped run fails with that payload.
+  precondition, ///< Checks that the latest run of another scenario in the campaign ended as required.
+  await_quiet,  ///< Waits until no subagent in a chat's scope is running.
+  fixture,      ///< Restores the campaign's fixture from its snapshot and verifies it, or archives it.
+  host_config,  ///< Trusts the fixture in an agent's settings or switches a Codex plugin, or restores both.
+  release,      ///< Closes the campaign's chats, confirms their processes exited, and releases the campaign.
 };
 
 /// Every activity, in registration order.
@@ -179,7 +179,7 @@ export inline auto reconcile_send(std::string_view intent_json, host::codex::ses
 /// What the activities act on: the driver's services, and the engine's records. The handlers of one process share it,
 /// and the engine adapter runs them all on one executor thread, so none of it needs locking.
 export struct services : driver::services {
-  /// Finds the latest run of a scenario in a campaign, other than the asking run (R22).
+  /// Finds the latest run of a scenario in a campaign, other than the asking run.
   std::function<std::expected<std::optional<earlier_run>, std::string>(std::string_view campaign, std::string_view scenario,
                                                                        std::string_view excluding)>
       latest_run_{};
@@ -214,8 +214,8 @@ export auto register_activities(centurion::engine::extension::registry& into, se
                                 centurion::engine::async::executor& on)
     -> std::expected<void, centurion::engine::extension::error>;
 
-/// The grants a run must hold to call impulsor's activities: one for each capability they require, with no limits
-/// (engine ADR-0030 §5). The engine fails an activity whose run lacks one, without running it.
+/// The grants a run must hold to call impulsor's activities: one for each capability they require, with no limits.
+/// The engine fails an activity whose run lacks one, without running it.
 /// @return The terminal, host and machine grants.
 export [[nodiscard]] auto grants() -> std::vector<centurion::engine::store::capability_grant>;
 

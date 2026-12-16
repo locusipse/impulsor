@@ -60,7 +60,7 @@ endif()
 
 if(NOT IMPULSOR_LIBRARY_ONLY)
   # Zstandard 1.6.0: decompression of `.jsonl.zst` rollouts, which Codex writes
-  # once a session is old (validation report §7.5). https://github.com/facebook/zstd.
+  # once a session is old. https://github.com/facebook/zstd.
   # 1.6.0 fixes CVE-2026-124851 in streaming decompression, the path used here.
   # zstd's own CMake lives in build/cmake and builds the compressor, the CLI and
   # threading too, so the release is vendored DOWNLOAD_ONLY and only its
@@ -95,7 +95,7 @@ if(NOT IMPULSOR_LIBRARY_ONLY)
     message(FATAL_ERROR "zstd::zstd was not provided by vendor/.")
   endif()
 
-  # FTXUI: the terminal UI of `impulsor view` (architecture 3.10; the owner chose FTXUI over a Rust viewer).
+  # FTXUI: the terminal UI of `impulsor view` (chosen over a Rust viewer).
   CPMAddPackage(
     NAME ftxui
     VERSION 7.0.3
@@ -114,7 +114,7 @@ if(NOT IMPULSOR_LIBRARY_ONLY)
   endif()
 endif()
 
-# libghostty-vt 1.0.2: the terminal emulation of impulsor's own backend (ADR 0007, ADR 0009). It is written in Zig,
+# libghostty-vt 1.0.2: the terminal emulation of impulsor's own backend. It is written in Zig,
 # so it is built here with the pinned Zig from two vendored release archives: the source and the dependency
 # packages the build fetches (`zig build --system`). GitHub's tag archive is never used (it lacks LIB_VERSION).
 # Both archives are DOWNLOAD_ONLY and never add_subdirectory'd: the custom command below builds into

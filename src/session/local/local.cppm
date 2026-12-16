@@ -1,6 +1,5 @@
 /// @file
-/// @brief The local host: impulsor's own terminal backend, a pseudo-terminal plus libghostty-vt behind `session::host`
-/// (ADR 0007, ADR 0009).
+/// @brief The local host: impulsor's own terminal backend, a pseudo-terminal plus libghostty-vt behind `session::host`.
 ///
 /// Every session is a program on its own pseudo-terminal (`impulsor.session.pty`) whose output is emulated by its own
 /// libghostty-vt terminal (`impulsor.session.vt`), so a read is the screen a person would see. One I/O thread drains
@@ -19,9 +18,9 @@
 /// Status is derived and advisory. A session whose foreground processes include one of `agent_names_` (matched by the
 /// process name or the file name of its argv[0], as the launch check does) has that agent, `working` while the session
 /// printed something within the quiet window and `idle` after it; any other session has no agent and `unknown`.
-/// `blocked` is never reported: only the driver's checks on the screen detect an approval prompt (ADR 0002). The host
-/// sends nothing by itself except the terminal's replies, which are escape sequences and never answer an approval
-/// (ADR 0002). The caller can suppress them at spawn. The host logs each caller write as an `input` event before it happens, so
+/// `blocked` is never reported: only the driver's checks on the screen detect an approval prompt. The host
+/// sends nothing by itself except the terminal's replies, which are escape sequences and never answer an approval.
+/// The caller can suppress them at spawn. The host logs each caller write as an `input` event before it happens, so
 /// the event precedes whatever the bytes cause.
 ///
 /// Groups and sessions live in memory only and end with the host: nothing a different object spawned is ever adopted,

@@ -1,4 +1,4 @@
-# The terminal and host work as operations that name no engine type (architecture 3.2, 5.2): launch, send, await_turn,
+# The terminal and host work as operations that name no engine type: launch, send, await_turn,
 # capture, await_quiet and the campaign's fixture, host_config and release steps. The engine activities wrap it.
 impulsor_add_module(driver
   LAYER domain

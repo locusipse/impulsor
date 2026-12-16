@@ -387,8 +387,7 @@ TEST_CASE("decide echoes its decision, and stop always fails with the run's outc
 
 // ---- impulsor.precondition ---------------------------------------------------------------------------------------
 
-TEST_CASE("a precondition passes only when the latest run of the scenario ended as required (R22)",
-          "[activities][precondition]") {
+TEST_CASE("a precondition passes only when the latest run of the scenario ended as required", "[activities][precondition]") {
   auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
   auto const input  = R"({"campaign":"c1","scenario":"t071/probe","outcome":"completed"})";
   auto       latest = std::optional<activities::earlier_run>{};

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements SHA-256 as FIPS 180-4 section 6.2 describes it.
+ * @brief Implements SHA-256 as FIPS 180-4, section 6.2, describes it.
  * @see impulsor.digest
  */
 module impulsor.digest;

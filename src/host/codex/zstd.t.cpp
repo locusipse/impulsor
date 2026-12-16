@@ -1,4 +1,4 @@
-// Compressed `.jsonl.zst` rollouts (R4, validation report §7.5). The fixture is the prototype's `.zst` copy of K7-2,
+// Compressed `.jsonl.zst` rollouts. The fixture is the prototype's `.zst` copy of K7-2,
 // byte for byte; it decompresses to the plain K7-2 fixture in testdata/sessions.
 #include <catch2/catch_test_macros.hpp>
 

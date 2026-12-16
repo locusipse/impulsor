@@ -1,4 +1,4 @@
-// The run viewer's drawing (architecture 3.10) at a fixed size: the overview, one run's lanes, the countdown of the step it
+// The run viewer's drawing at a fixed size: the overview, one run's lanes, the countdown of the step it
 // waits on, and replay. Loading from a real run is covered through `impulsor view --once` in the command's tests.
 #include <catch2/catch_test_macros.hpp>
 

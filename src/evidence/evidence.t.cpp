@@ -1,5 +1,5 @@
-// The reference grader (R14) on synthetic exports in the envelope of docs/cli.md: a correct one agrees, and each
-// tampering it must catch fails exactly the check it should. Live exports (T-071, 2026-12-01) are graded by hand;
+// The reference grader on synthetic exports in the envelope of docs/cli.md: a correct one agrees, and each
+// tampering it must catch fails exactly the check it should. Live exports (the t071 campaign, 2026-12-01) are graded by hand;
 // they hold real replies and stay out of the repository.
 #include <catch2/catch_test_macros.hpp>
 
@@ -39,7 +39,7 @@ auto header(std::string_view outcome) -> std::string {
 constexpr auto completed =
     R"({"seq":9,"t":"x","run":"r","chat":null,"author":"engine","kind":"workflow.completed","step":null,"refs":[],"data":{"result":{"outcome":"completed"},"schema_version":1}})";
 
-// T-071 B's B4 and B6 with a repeat, as the live run went.
+// The t071 campaign's B4 and B6 with a repeat, as the live run went.
 auto b_run() -> std::vector<std::string> {
   return {header("completed"),
           send("B4", 1000, 1000, 31000, "t4", 1200),
@@ -77,7 +77,7 @@ TEST_CASE("the rules the grader recomputes are the scenario library's", "[eviden
   CHECK_FALSE(evidence::contains_path("/F/home.d", "/F/home"));
 }
 
-TEST_CASE("a correct export reproduces its outcome, every check holding (R14)", "[evidence][grader]") {
+TEST_CASE("a correct export reproduces its outcome, every check holding", "[evidence][grader]") {
   auto const report = evidence::grade(b_run());
   REQUIRE(report.has_value());
   CHECK(report->agrees());

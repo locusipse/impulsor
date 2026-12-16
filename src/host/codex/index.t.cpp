@@ -1,5 +1,5 @@
-// Incremental reading (R4): the offset-based rollout tail and the sessions index, with descendants at any depth
-// (findings 15, 16 and 31). Ported in part from the prototype's test_codex_reader.py `Descendants` cases.
+// Incremental reading: the offset-based rollout tail and the sessions index, with descendants at any depth.
+// Ported in part from the prototype's test_codex_reader.py `Descendants` cases.
 #include <catch2/catch_test_macros.hpp>
 
 import impulsor.host.codex;
@@ -72,7 +72,7 @@ auto append(std::filesystem::path const& path, std::string_view text) -> void {
 
 } // namespace
 
-// ---- Descendants at any depth (findings 15, 16, 31; R2, R21) -----------------------------------------------------
+// ---- Descendants at any depth -----------------------------------------------------------------------------------
 
 TEST_CASE("run 1 chat B's whole tree is found, and every thread in it lists the installed plugin", "[codex][index]") {
   auto       index = index_all();
@@ -134,7 +134,7 @@ TEST_CASE("a child the parent names but whose rollout is missing is listed as un
   CHECK_FALSE(gone->running_.has_value());
 }
 
-// ---- The index reads line 1 only of new or changed files (R4) ----------------------------------------------------
+// ---- The index reads line 1 only of new or changed files ---------------------------------------------------------
 
 TEST_CASE("a steady-state scan reads no file, and a new or grown file is read once", "[codex][index]") {
   auto const space = scratch{};
@@ -173,7 +173,7 @@ TEST_CASE("find locates a rollout by its file name without a scan", "[codex][ind
   CHECK_FALSE(index.find("00000000-0000-0000-0000-000000000000").has_value());
 }
 
-// ---- The tail reads only appended bytes (R4, R20) ----------------------------------------------------------------
+// ---- The tail reads only appended bytes --------------------------------------------------------------------------
 
 TEST_CASE("a tail reads what was appended and waits for the rest of a half-written line", "[codex][tail]") {
   auto const space = scratch{};
@@ -205,7 +205,7 @@ TEST_CASE("a tail reads what was appended and waits for the rest of a half-writt
   CHECK(tail.offset() == std::filesystem::file_size(path));
 }
 
-TEST_CASE("a tail keeps records in ordinal order across polls, since times tie (R6)", "[codex][tail][time]") {
+TEST_CASE("a tail keeps records in ordinal order across polls, since times tie", "[codex][tail][time]") {
   auto const space = scratch{};
   auto const path  = space.path() / "rollout.jsonl";
   append(

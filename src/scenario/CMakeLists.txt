@@ -1,4 +1,4 @@
-# The scenario library (lua/impulsor.lua, embedded) and the bundle builder (architecture 3.1, gap G2 option a).
+# The scenario library (lua/impulsor.lua, embedded) and the bundle builder.
 impulsor_add_module(scenario
   LAYER domain
   DOMAIN scenario
@@ -18,7 +18,7 @@ impulsor_add_module(scenario
 # scenario.cpp embeds the library with #embed; rebuild it when the library changes.
 set_property(SOURCE scenario.cpp APPEND PROPERTY OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/lua/impulsor.lua")
 
-# The T-071 scenarios the tests run.
+# The t071 campaign's scenarios the tests run.
 if(TARGET impulsor_scenario_tests)
   target_compile_definitions(impulsor_scenario_tests
     PRIVATE IMPULSOR_SCENARIOS="${PROJECT_SOURCE_DIR}/scenarios")

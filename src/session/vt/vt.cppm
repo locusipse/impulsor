@@ -1,13 +1,13 @@
 /// @file
-/// @brief The terminal emulation of impulsor's own backend: a wrapper over libghostty-vt (ADR 0007, ADR 0009).
+/// @brief The terminal emulation of impulsor's own backend: a wrapper over libghostty-vt.
 ///
 /// libghostty-vt is a C library that emulates a terminal and nothing else: it starts no process and draws nothing. A
 /// `terminal` is fed the bytes a program wrote and reports what a person would see: the screen's text and the cursor.
 /// It also reports what the terminal itself does: its title, whether the program switched to the alternate screen, the
 /// bell, bracketed paste, and the answers it gives to the questions a program asks it (device attributes, cursor
 /// position, mode queries). Those answers are escape sequences the host writes back to the program; they are replies of
-/// the terminal and never a person's input, so they are not approvals (ADR 0002). The program-status protocol
-/// (OSC 7501) is not answered: no callback is set for it, so a program that asks sees it as unsupported (ADR 0009).
+/// the terminal and never a person's input, so they are not approvals. The program-status protocol
+/// (OSC 7501) is not answered: no callback is set for it, so a program that asks sees it as unsupported.
 /// Keys are encoded the way the terminal's own state asks for them (cursor-key mode, the kitty keyboard protocol), so a
 /// full-screen program receives what it requested.
 /// The C header is included only in the implementation unit, so no consumer sees it. libghostty-vt is built with Zig

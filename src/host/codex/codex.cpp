@@ -447,7 +447,7 @@ auto read_opening_context(std::span<record const> records, std::span<std::string
     result.user_index_ = index;
     result.ready_      = result.skill_list_;
     if (!result.ready_) {
-      // Not ready: nothing found counts yet (R20).
+      // Not ready: nothing found counts yet.
       for (auto& [marker, found] : result.found_) {
         found = false;
       }

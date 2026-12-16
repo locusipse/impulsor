@@ -1,5 +1,5 @@
 /// @file
-/// @brief Implements the pseudo-terminal layer with forkpty on macOS (ADR 0009). Linux needs `<pty.h>` and `-lutil`.
+/// @brief Implements the pseudo-terminal layer with forkpty on macOS. Linux needs `<pty.h>` and `-lutil`.
 module;
 
 #include <cerrno>

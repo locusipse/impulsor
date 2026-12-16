@@ -1,6 +1,6 @@
-// The scenario library and the T-071 scenarios, run through the engine's runtime on scripted stand-ins for the
-// impulsor activities ("fake activities", handoff C4). `decide` and `stop` are the real activities. Each case names
-// the requirement it guards; every run is replayed against its frozen source (R17).
+// The scenario library and the t071 campaign's scenarios, run through the engine's runtime on scripted stand-ins for the
+// impulsor activities ("fake activities"). `decide` and `stop` are the real activities. Each case names
+// the behaviour it guards; every run is replayed against its frozen source.
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
@@ -37,7 +37,7 @@ auto replace_all(std::string text, std::string_view from, std::string_view to) -
   return text;
 }
 
-// The T-071 configuration with its placeholders filled in.
+// The t071 campaign's configuration with its placeholders filled in.
 auto t071_config() -> std::string {
   auto text  = read_text(scenarios / "t071" / "config.json");
   text       = replace_all(text, "${T071_CAMPAIGN}", "t071-test");
@@ -286,7 +286,7 @@ auto run_scenario(world& answers, std::string_view name, std::string const& sour
                               .principal_      = "local",
                               .auto_resume_    = true,
                               // The engine's default admits 16 attempts in 30 min;
-                              // a T-071 run needs more (engine ADR-0012).
+                              // a t071 run needs more.
                               .budget_ = rt::run_budget{.attempt_ceiling_ = 512, .run_deadline_ = std::chrono::hours{6}},
                               .grants_ = activities::grants()});
   REQUIRE(run.has_value());
@@ -333,7 +333,7 @@ auto run_claude_probe(world& answers, std::string_view file) -> finished_run {
                       claude_probe_config());
 }
 
-// T-071 on Claude Code: its configuration with the placeholders filled in.
+// The t071 campaign on Claude Code: its configuration with the placeholders filled in.
 auto t071_claude_config() -> std::string {
   auto text = read_text(scenarios / "t071-claude" / "config.json");
   for (auto const& [from, to] : {std::pair{"${T071_CAMPAIGN}", "t071-claude-test"}, std::pair{"${T071_FIXTURE}", "/FIXTURE"},
@@ -432,9 +432,9 @@ TEST_CASE("a bundle carries the library and the scenario, and the engine install
   CHECK(installed->front().qualified_name_ == "t071/probe@3");
 }
 
-// ---- T-071 on fake activities -------------------------------------------------------------------------------------
+// ---- The t071 campaign on fake activities ------------------------------------------------------------------------
 
-TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, and replays (R11, R17)", "[scenario][t071]") {
+TEST_CASE("t071's A runs its steps in order, with windows from recorded times, and replays", "[scenario][t071]") {
   auto answers   = world{};
   answers.kinds_ = {{"A1.turn", "pre-yield"}, {"A3.turn", "still-running"}, {"A3-repeat1.turn", "pre-yield"}};
   auto const run = run_t071(answers, "a");
@@ -448,13 +448,13 @@ TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, an
   CHECK(text(launch, "cwd") == "/FIXTURE");
   CHECK(text(launch, "command") == "codex -s workspace-write -a on-request");
   CHECK(text(launch, "permissions") == "Workspace (Ask for approval)");
-  // The process rule and the host's settings are checked at each launch (R13, R21).
+  // The process rule and the host's settings are checked at each launch.
   CHECK(member(launch, "only_registered")->get_boolean());
   CHECK(member(launch, "no_children")->get_boolean());
   REQUIRE(member(launch, "plugins_disabled") != nullptr);
   CHECK(member(launch, "plugins_disabled")->get_array().front().get_string() == "planar@planar");
 
-  // Only the first send checks host identity and isolation (R12, R21).
+  // Only the first send checks host identity and isolation.
   auto const a1 = answers.input("A1");
   CHECK(member(a1, "first") != nullptr);
   CHECK(text(*member(a1, "host"), "cli_version") == "0.172.0");
@@ -469,7 +469,7 @@ TEST_CASE("T-071 A runs its steps in order, with windows from recorded times, an
   CHECK(member(answers.input("A1.turn"), "isolation") != nullptr);
 }
 
-TEST_CASE("an unexpected turn kind stops the run with needs_session, and the stopped run replays (R17)", "[scenario][t071]") {
+TEST_CASE("an unexpected turn kind stops the run with needs_session, and the stopped run replays", "[scenario][t071]") {
   auto answers       = world{};
   answers.kinds_     = {{"A1.turn", "run-idle"}};
   auto const run     = run_t071(answers, "a");
@@ -480,7 +480,7 @@ TEST_CASE("an unexpected turn kind stops the run with needs_session, and the sto
   CHECK(run.replayed_);
 }
 
-TEST_CASE("a blocked chat stops the run with blocked, and nothing more is sent (R7)", "[scenario][t071]") {
+TEST_CASE("a blocked chat stops the run with blocked, and nothing more is sent", "[scenario][t071]") {
   auto answers       = world{};
   answers.kinds_     = {{"A1.turn", "pre-yield"}};
   answers.outcomes_  = {{"A2", "blocked"}};
@@ -500,7 +500,7 @@ TEST_CASE("a missed window stops with needs_session", "[scenario][t071]") {
   CHECK(text(stopped(run_t071(answers, "a")), "outcome") == "needs_session");
 }
 
-TEST_CASE("a failed precondition stops before anything is launched (R22)", "[scenario][t071]") {
+TEST_CASE("a failed precondition stops before anything is launched", "[scenario][t071]") {
   auto answers                  = world{};
   answers.precondition_outcome_ = "needs_session";
   auto const failure            = stopped(run_t071(answers, "a"));
@@ -522,7 +522,7 @@ workflow.complete(json.encode({ outcome = "completed" })))");
   CHECK(number(answers.input("S-repeat1"), "not_before_ms") - number(answers.input("S"), "not_before_ms") >= 300'000);
 }
 
-TEST_CASE("B answers a sign-off request, recording the decision and its matches (R5)", "[scenario][t071][decide]") {
+TEST_CASE("B answers a sign-off request, recording the decision and its matches", "[scenario][t071][decide]") {
   auto answers     = world{};
   answers.kinds_   = {{"B1.turn", "pre-yield"}};
   answers.replies_ = {{"B4.turn", "The amendment is ready. Could you **sign‑off** on it?"}};
@@ -540,7 +540,7 @@ TEST_CASE("B answers a sign-off request, recording the decision and its matches 
   CHECK(member(*detail, "has_question")->get_boolean());
 }
 
-TEST_CASE("B goes on to B5 when the reply says it was signed off (R5)", "[scenario][t071][decide]") {
+TEST_CASE("B goes on to B5 when the reply says it was signed off", "[scenario][t071][decide]") {
   auto answers     = world{};
   answers.kinds_   = {{"B1.turn", "pre-yield"}};
   answers.replies_ = {{"B4.turn", "Applied; PRD-R1 was signed off earlier."}};
@@ -659,7 +659,7 @@ TEST_CASE("the probe requires the campaign's setup run", "[scenario][t071][probe
   CHECK(answers.keys() == std::vector<std::string>{"pre.t071/setup", "stop"});
 }
 
-TEST_CASE("T-071's campaign runs setup first and names only scenarios that exist", "[scenario][t071][campaign]") {
+TEST_CASE("the t071 campaign runs setup first and names only scenarios that exist", "[scenario][t071][campaign]") {
   auto const  plan = parse(read_text(scenarios / "t071" / "campaign.json"));
   auto const* runs = member(plan, "runs");
   REQUIRE(runs != nullptr);
@@ -672,7 +672,7 @@ TEST_CASE("T-071's campaign runs setup first and names only scenarios that exist
   CHECK(std::filesystem::exists(scenarios / "t071" / std::format("{}.lua", text(plan, "teardown"))));
 }
 
-TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off the installed plugin (architecture 3.13)",
+TEST_CASE("setup restores the fixture, then trusts it in Codex and switches off the installed plugin",
           "[scenario][t071][campaign]") {
   auto       answers = world{};
   auto const run     = run_t071(answers, "setup");
@@ -697,7 +697,7 @@ TEST_CASE("a fixture that doesn't match its listing stops setup before any setti
   CHECK(answers.keys() == std::vector<std::string>{"fixture.restore", "stop"});
 }
 
-TEST_CASE("teardown releases the campaign, then restores Codex's settings, then archives the fixture (architecture 3.13)",
+TEST_CASE("teardown releases the campaign, then restores Codex's settings, then archives the fixture",
           "[scenario][t071][campaign]") {
   auto       answers = world{};
   auto const run     = run_t071(answers, "teardown");
@@ -715,7 +715,7 @@ TEST_CASE("teardown releases the campaign, then restores Codex's settings, then 
   CHECK(held.keys() == std::vector<std::string>{"release", "stop"});
 }
 
-TEST_CASE("the probe fails on a longer path, or on a descendant that lists the installed root (R21)", "[scenario][t071][probe]") {
+TEST_CASE("the probe fails on a longer path, or on a descendant that lists the installed root", "[scenario][t071][probe]") {
   SECTION("a path that only starts with the fixture home") {
     auto answers       = world{};
     answers.replies_   = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home2"}};
@@ -732,7 +732,7 @@ TEST_CASE("the probe fails on a longer path, or on a descendant that lists the i
   }
 }
 
-TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits for quiet (R18, R23)", "[scenario][t071]") {
+TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits for quiet", "[scenario][t071]") {
   auto answers   = world{};
   answers.kinds_ = {{"C1.turn", "pre-yield"}};
   auto const run = run_t071(answers, "cd");
@@ -748,7 +748,7 @@ TEST_CASE("CD classifies D's turns against C's subagents, watches C, and waits f
   CHECK(answers.keys().back() == "CD.quiet");
 }
 
-TEST_CASE("a resume reuses the earlier run's chat instead of launching one (architecture 3.9)", "[scenario][t071]") {
+TEST_CASE("a resume reuses the earlier run's chat instead of launching one", "[scenario][t071]") {
   auto answers      = world{};
   auto input        = t071_config();
   input             = replace_all(input, R"("resume":null)", R"("resume":{"from":"B5","bindings_of":"run-0"})");
@@ -830,9 +830,9 @@ TEST_CASE("the Claude probe checks identity, the subagent's opening context and 
   CHECK(stopped(run_claude_probe(unready, "probe")).get_object().contains("reason"));
 }
 
-// ---- T-071 on Claude Code -------------------------------------------------------------------------------------------
+// ---- The t071 campaign on Claude Code ---------------------------------------------------------------------------
 
-TEST_CASE("T-071 on Claude runs setup, the probe, A, B and CD, and its teardown exists", "[scenario][t071-claude]") {
+TEST_CASE("t071 on Claude runs setup, the probe, A, B and CD, and its teardown exists", "[scenario][t071-claude]") {
   auto const plan  = parse(read_text(scenarios / "t071-claude" / "campaign.json"));
   auto       names = std::vector<std::string>{};
   for (auto const& run : member(plan, "runs")->get_array()) {
@@ -852,7 +852,7 @@ TEST_CASE("T-071 on Claude runs setup, the probe, A, B and CD, and its teardown 
   CHECK(teardown.keys() == std::vector<std::string>{"release", "restore.claude", "fixture.archive"});
 }
 
-TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its subagent", "[scenario][t071-claude]") {
+TEST_CASE("t071 on Claude: the probe checks PLANAR_HOME in the chat and its subagent", "[scenario][t071-claude]") {
   auto answers          = world{};
   answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/p.spool.jsonl","transcript":"/HOME/t.jsonl")";
   answers.replies_      = {{"P1.turn", "PLANAR_HOME=/FIXTURE/home"}, {"P2.turn", "The subagent reported /FIXTURE/home."}};
@@ -875,7 +875,7 @@ TEST_CASE("T-071 on Claude: the probe checks PLANAR_HOME in the chat and its sub
                                    "--plugin-dir /WORKTREE/plugins/planar");
 }
 
-TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks for the state", "[scenario][t071-claude]") {
+TEST_CASE("t071 on Claude: A runs the round to its end, then T-002, then asks for the state", "[scenario][t071-claude]") {
   auto const round = std::string{R"(,"subagents":[{"thread_id":"w1","parent":"thread-A","running":false}],"efforts":["medium"],)"
                                  R"("skills":["/WORKTREE/plugins/planar/skills/run"])"};
   auto       answers    = world{};
@@ -921,7 +921,7 @@ TEST_CASE("T-071 on Claude: A runs the round to its end, then T-002, then asks f
   CHECK(text(stopped(run_t071_claude(none, "a")), "reason").contains("no skill was loaded"));
 }
 
-TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs off when asked", "[scenario][t071-claude]") {
+TEST_CASE("t071 on Claude: B amends the spec while the worker runs, and signs off when asked", "[scenario][t071-claude]") {
   auto const dispatched = std::string{R"(,"pending":["w1"],"skills":["/WORKTREE/plugins/planar/skills/run"])"};
   auto       answers    = world{};
   answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/b.spool.jsonl","transcript":"/HOME/b.jsonl")";
@@ -949,7 +949,7 @@ TEST_CASE("T-071 on Claude: B amends the spec while the worker runs, and signs o
   CHECK(text(stopped(run_t071_claude(idle, "b")), "reason").contains("B1.turn: turn kind run-idle, expected dispatched"));
 }
 
-TEST_CASE("T-071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
+TEST_CASE("t071 on Claude: D is asked to continue C's run while C's worker runs", "[scenario][t071-claude]") {
   auto answers          = world{};
   answers.launch_extra_ = R"(,"host":"claude","spool":"/DATA/cd.spool.jsonl","transcript":"/HOME/cd.jsonl")";
   answers.kinds_        = {{"C1.turn", "dispatched"}};

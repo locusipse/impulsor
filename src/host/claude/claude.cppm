@@ -1,13 +1,13 @@
 /// @file
-/// @brief The Claude Code reader (architecture 3.4, v2): hook events from a per-run spool, and turns from the transcript.
+/// @brief The Claude Code reader: hook events from a per-run spool, and turns from the transcript.
 ///
 /// Claude Code runs a command for each hook event it fires, with the event as JSON on stdin. A test-only settings
 /// file (`settings_json`) registers `impulsor claude-hook --spool <file>` for the events the driver needs, and that
 /// command appends each event, stamped with its arrival time, as one line of the spool. The reader tails the spool
-/// and the session's transcript JSONL by offset, as the Codex reader tails rollouts (R4).
+/// and the session's transcript JSONL by offset, as the Codex reader tails rollouts.
 ///
-/// Hooks are the host signal (R3): `PermissionRequest`, and a `Notification` of type `permission_prompt`, mean an
-/// approval is pending, with evidence `host`. `UserPromptSubmit` confirms a send opened a turn (R10), `Stop` ends it,
+/// Hooks are the host signal: `PermissionRequest`, and a `Notification` of type `permission_prompt`, mean an
+/// approval is pending, with evidence `host`. `UserPromptSubmit` confirms a send opened a turn, `Stop` ends it,
 /// and `SubagentStop` ends a subagent. The transcript carries what the hooks don't: the turn's reply and tool calls.
 ///
 /// Account fields (`session-owner` records, account IDs) are never read into a record.
@@ -32,7 +32,7 @@ export using timestamp = std::chrono::sys_time<std::chrono::milliseconds>;
 /// @return The time, or nothing when it doesn't parse.
 export auto parse_time(std::string_view text) -> std::optional<timestamp>;
 
-// ---- Lines read by offset (R4) ---------------------------------------------------------------------------------
+// ---- Lines read by offset --------------------------------------------------------------------------------------
 
 /// What one poll of a growing file found.
 export enum class poll_status : std::uint8_t {
@@ -120,7 +120,7 @@ export inline constexpr std::array<std::string_view, 8> hooked_events{"SessionSt
                                                                       "SubagentStart", "SubagentStop",     "PermissionRequest",
                                                                       "Notification",  "SessionEnd"};
 
-/// Builds the test-only settings file that registers @p command for every hooked event (architecture 3.4).
+/// Builds the test-only settings file that registers @p command for every hooked event.
 /// @param command The hook command, such as `impulsor claude-hook --spool /run/x/spool.jsonl`.
 /// @return The settings JSON.
 export auto settings_json(std::string_view command) -> std::string;
@@ -156,10 +156,10 @@ public:
 
 /// What the hooks say about one session since a time.
 export struct hook_state {
-  std::optional<hook_event> prompt_submitted_{}; ///< The first UserPromptSubmit since then that isn't a notification (R10).
+  std::optional<hook_event> prompt_submitted_{}; ///< The first UserPromptSubmit since then that isn't a notification.
   std::optional<hook_event> stopped_{};          ///< The first Stop after that submit, or since then.
   std::optional<hook_event>
-      approval_pending_{}; ///< A PermissionRequest or permission_prompt Notification not followed by a submit or Stop (R3).
+      approval_pending_{}; ///< A PermissionRequest or permission_prompt Notification not followed by a submit or Stop.
   std::vector<hook_event>   subagents_stopped_; ///< SubagentStop events since then.
   std::vector<hook_event>   subagents_started_; ///< SubagentStart events since then.
   std::optional<hook_event> session_end_{};     ///< SessionEnd, if the session ended.
@@ -245,7 +245,7 @@ export struct turn_progress {
 export auto follow_turn(std::span<hook_event const> events, std::string_view session, timestamp submitted,
                         std::span<transcript_record const> transcript) -> turn_progress;
 
-// ---- The opening context and identity (R12, R20, R21) ---------------------------------------------------------
+// ---- The opening context and identity -------------------------------------------------------------------------
 
 /// What a session's first turn carried before the model answered: the identity Claude Code records on every line,
 /// and whether any forbidden marker (an installed plugin's skills, say) was in front of the model.

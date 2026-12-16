@@ -1,28 +1,29 @@
 # The CLI
 
 The `impulsor` commands, the outcomes a run ends with and their exit codes,
-and the evidence export a grader reads. This is the part of the
-[spec](https://github.com/locusipse/products/blob/main/impulsor/specs/spec.md) that a script, CI job or grader depends on. How the
-commands are built is in [architecture 3.11](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#311-cli).
-
-Status (2026-12-07): moved from the design document's sections 3.5, 3.6
-and 3.11 (now [architecture](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md)).
+and the evidence export a grader reads. This is the part of impulsor's
+behaviour that a script, CI job or grader depends on. The commands are
+implemented in
+[src/cmds/impulsor/application.cppm](../src/cmds/impulsor/application.cppm).
 
 ## Commands
 
-`impulsor` is the engine CLI with impulsor's activities, bundles and
-commands added:
-
 | Command | Purpose |
 |---|---|
-| everything in `centurion-workflow` (the engine's CLI) | `db`, `bundle`, `script`, `run start/list/show/history/pause/resume/cancel/replay/export` |
-| `impulsor doctor` | herdr version and socket, Codex and Claude versions, the sessions folder, the toolchain |
-| `impulsor run <scenario> [--input JSON]` | builds the bundle (library + scenario), installs it, starts it and follows it; exits with the outcome's code |
-| `impulsor note` | add an operator note |
-| `impulsor export <run>` | the grader JSONL |
+| `impulsor version [--json]` | the versions this binary was built from, and its capabilities |
+| `impulsor run <scenario>` | runs one scenario and exits with its outcome's code |
+| `impulsor campaign <folder>` | runs a campaign's scenarios in order, or its teardown |
+| `impulsor doctor` | checks the engine database, impulsor's tables, the terminal backend, Codex's sessions folder and the processes left in the runs' fixtures |
+| `impulsor release <campaign>` | unregisters a campaign's chats and unlocks its fixtures |
+| `impulsor note <run> <text>` | adds an operator note to a run |
+| `impulsor export <run>` | writes the grader JSONL |
+| `impulsor grade <export>` | checks an export from the file alone |
 | `impulsor view [run]` | live view or replay |
+| `impulsor setup` | links `impulsor` onto `PATH` and creates its data folder |
+| `impulsor claude-settings`, `impulsor claude-hook` | print a test-only Claude Code settings file whose hooks append to a spool; the hook those settings run |
 
-**As built** (C5a):
+`--database FILE`, before the command, names the engine's database file.
+
 - **`impulsor version [--json]`** prints the release version, the engine's,
   the scenario surface (`lua-5.5-v5`), the Codex version the reader was
   checked against, and the **capabilities**: stable names a tool that
@@ -40,9 +41,9 @@ commands added:
   [--name N] [--backend herdr|local] [--attempts 1000] [--deadline-minutes 360]`** runs a
   scenario. It reads `config.json` beside the scenario unless `--config`
   names another, and fills `${NAME}` from `--set`, then the environment.
-  It locks the fixture for the campaign (R13): a fixture held by another
+  It locks the fixture for the campaign: a fixture held by another
   campaign exits 3. It then starts the composed source as a script run
-  with that budget (engine ADR-0012), with the activities over herdr and
+  with that budget, with the activities over herdr and
   Codex's sessions. It records the run in impulsor's tables, waits for it,
   and exits with its outcome's code. It doesn't follow the run live yet,
   and it doesn't install a bundle: the run's frozen source is the composed
@@ -59,7 +60,6 @@ commands added:
   If a crash leaves the fixture locked, a subsequent attempt reports the
   lock owner and registry path. After confirming the previous process is
   gone, use `impulsor --database REGISTRY release OWNER` to clear the lock.
-  [ADR 0009](https://github.com/locusipse/products/blob/main/impulsor/adrs/impulsor-0009-session-interface-and-local-backend.md)
 - **`impulsor doctor [--backend herdr|local]`** checks:
   - that the engine's database opens and serves `lua-5.5-v5`;
   - impulsor's tables and the chats still registered;
@@ -78,24 +78,24 @@ commands added:
   `--set`, `--attempts` and `--deadline-minutes`, and stops at the first
   run that doesn't complete, with its exit code. `--teardown` runs the
   teardown alone
-  ([architecture 3.13](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#313-campaign-setup-and-teardown)).
+  ([Running a campaign](guides/campaigns.md)).
   Campaigns use herdr.
 - **`impulsor release <campaign>`** unregisters the campaign's chats and
-  unlocks its fixtures. It closes no panes (R8); the `impulsor.release`
+  unlocks its fixtures. It closes no panes; the `impulsor.release`
   activity a teardown runs closes them first.
-- **`impulsor note`** and **`impulsor export`** (C5b):
-  [operator notes](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#37-operator-notes) and
+- **`impulsor note <run> <text> [--ref SEQ] [--author operator|human]`** and
+  **`impulsor export`**: operator notes, which a run's evidence records beside the scripted steps, and
   [the evidence export](#the-evidence-export) below.
 - **`impulsor view [run] [--once]`** shows the runs, or one run's lanes,
   live (`q` quits); `--once` prints one screen
-  ([architecture 3.10](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#310-viewer)).
-- **Not built yet:** the engine's own commands under `impulsor`.
+  ([src/viewer/viewer.cppm](../src/viewer/viewer.cppm)).
+- **Not built yet:** the engine's own commands (those of
+  `centurion-workflow`, the engine's CLI) under `impulsor`.
 
 ## Outcomes and exit codes
 
-A run ends with one outcome. The CLI maps outcomes to exit codes (matching
-the prototype). How a scenario stops is in
-[architecture 3.5](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#35-stops-and-outcomes).
+A run ends with one outcome. The CLI maps outcomes to exit codes. A scenario stops through the `stop` activity or the run's
+own limits ([Scenario API](scenario-api.md)).
 
 | Outcome | Exit | Meaning |
 |---|---:|---|
@@ -108,8 +108,7 @@ the prototype). How a scenario stops is in
 
 ## The evidence export
 
-The engine's history is the record of a run
-([architecture 3.6](https://github.com/locusipse/products/blob/main/impulsor/architecture/architecture.md#36-evidence)).
+The engine's history is the record of a run.
 `impulsor export <run>` turns a run's history into one JSONL file for
 graders, with this envelope:
 
@@ -123,9 +122,9 @@ graders, with this envelope:
   `host:claude`, `operator` or `human`. Observations are kept apart from
   notes.
 - Every decision appears: a window's `not_before` and `deadline`, the send,
-  the turn it opened, how it ended, every reply-driven branch (R5), and the
+  the turn it opened, how it ended, every reply-driven branch, and the
   stop with its reason and screen capture.
-- Grading needs only the export (R14). Replay needs only the history
+- Grading needs only the export. Replay needs only the history
   (`centurion-workflow run replay`).
 - The export's header names the bundle and its frozen source hash, the
   engine and activity contract versions, the host and herdr versions and the
@@ -135,7 +134,7 @@ graders, with this envelope:
 - Account fields (`creator_account_id`, `creator_user_id`, the account lines
   of `/status`) are never recorded.
 
-**As built** (`impulsor.evidence`, C5b): `impulsor export <run> [--out F]`
+**Format** (`impulsor.evidence`): `impulsor export <run> [--out F]`
 writes the JSONL. The header (`"kind": "header"`, format 1) names:
 - the scenario, campaign, outcome and engine failure;
 - the definition's name, version, source SHA-256 and engine version;
@@ -167,19 +166,20 @@ payload. Lines of an ungraded chat carry `"excluded": true`. Notes come
 last, with `seq: null`. Turn starts and ends aren't split out of the send
 and await results yet.
 
-**Reference grader** (R14): `impulsor grade <export.jsonl> [--verbose]` reads
+**Reference grader**: `impulsor grade <export.jsonl> [--verbose]` reads
 the export file and nothing else. It checks:
 - every send: inside its window, and confirmed by a turn the host started
   no earlier than the send;
 - every wait: for the turn its send opened, ending with a known kind (`dispatched` included);
 - every repeat: only after a `still-running` turn;
 - every decision whose rule it knows, recomputed from the recorded reply.
-  It knows T-071 B4's sign-off rule and the probe's home-path rule, with
+  It knows the sign-off rule of step B4 in `scenarios/t071/b.lua` and the
+  probe's home-path rule, with
   its own copies of the library's `normalize` and `contains_path`;
 - the outcome: the history's own (the stop's, or `completed`) must be the
   header's.
 
 It exits 0 when everything agrees, 1 when a check fails, and 2 for a file
-that isn't an export. On the live T-071 campaign of 2026-12-01, all four
+that isn't an export. On the live `t071` campaign of 2026-12-01, all four
 exports agreed (80 checks).
 

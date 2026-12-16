@@ -1,4 +1,4 @@
-# The grader's export of a run: one JSONL file from the engine's history and impulsor's records (docs/cli.md, R14).
+# The grader's export of a run: one JSONL file from the engine's history and impulsor's records (docs/cli.md).
 impulsor_add_module(evidence
   LAYER domain
   DOMAIN evidence
