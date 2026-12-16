@@ -1,4 +1,4 @@
-# The impulsor activities on the engine's extension registry (architecture 3.2, 3.13): their frozen contracts, the engine
+# The impulsor activities on the engine's extension registry: their frozen contracts, the engine
 # adapter over impulsor.driver, and the bookkeeping and precondition steps that touch only the engine's records.
 impulsor_add_module(activities
   LAYER domain

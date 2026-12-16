@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements `impulsor.precondition` (R22): the activity that looks past one turn, at the campaign's earlier
+ * @brief Implements `impulsor.precondition`: the activity that looks past one turn, at the campaign's earlier
  * runs, in impulsor's own records. It touches nothing outside them.
  * @see impulsor.activities
  */

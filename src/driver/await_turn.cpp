@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Implements `impulsor.await_turn`: wait for one turn, named by its ID, to end (R1), watching the chat and any
- * other panes in scope for an approval or a question (R16), then classify it (architecture 3.4).
+ * @brief Implements `impulsor.await_turn`: wait for one turn, named by its ID, to end, watching the chat and any
+ * other panes in scope for an approval or a question, then classify it.
  * @see impulsor.driver
  */
 module;
@@ -168,7 +168,7 @@ class await_operation final : public operation {
       });
     }
     if (_input.isolation_ && !_input.isolation_->absent_.empty()) {
-      // R21: every thread in scope, at any depth, is checked once its opening context is present.
+      // Every thread in scope, at any depth, is checked once its opening context is present.
       for (auto const& found : sessions.descendants(_input.thread_id_, _input.isolation_->absent_, finished.ended_time_)) {
         auto record = descendant_record{.thread_id_     = found.thread_id_,
                                         .depth_         = found.depth_,
@@ -191,7 +191,7 @@ class await_operation final : public operation {
         }
       }
     }
-    // An aborted turn is reported by its kind; the scenario decides what it means (architecture 3.5).
+    // An aborted turn is reported by its kind; the scenario decides what it means.
     return finish(outcome::ok);
   }
 
@@ -217,7 +217,7 @@ public:
       if (found->started_time_) {
         _result.started_at_ms_ = epoch_ms(*found->started_time_);
       }
-      // A question asked during this turn is pending until the turn ends (R3, host evidence).
+      // A question asked during this turn is pending until the turn ends (host evidence).
       if (auto const asked = codex::find_question(_rollout.records(), found->started_time_); asked && found->running()) {
         _result.blocked_ = blocked_info{.pane_id_  = _input.pane_id_,
                                         .evidence_ = "host",
@@ -248,7 +248,7 @@ public:
   }
 };
 
-// Waits for a Claude Code turn (architecture 3.4): the Stop after the UserPromptSubmit that opened it. The reply is the
+// Waits for a Claude Code turn: the Stop after the UserPromptSubmit that opened it. The reply is the
 // Stop's last message; tool calls come from the transcript's turn; SubagentStops are its subagents. Background tasks
 // still running at the Stop make the turn pre-yield: the parent yielded while work it started goes on.
 class claude_await_operation final : public operation {
@@ -291,7 +291,7 @@ class claude_await_operation final : public operation {
     return records;
   }
 
-  // R21: each subagent that stopped during the turn has its own transcript, read on its own chain. One that lists a
+  // Each subagent that stopped during the turn has its own transcript, read on its own chain. One that lists a
   // forbidden marker before its first answer stops the run; one Claude gave no transcript is recorded as unknown.
   auto check_subagents(std::span<host::claude::hook_event const> stopped) -> std::optional<step> {
     if (!_input.isolation_ || _input.isolation_->absent_.empty()) {
@@ -450,7 +450,7 @@ public:
         if (auto stopped = check_subagents(during)) {
           return std::move(*stopped);
         }
-        // The folder each skill was read from, the main conversation's and its subagents' (R21: which copy served it).
+        // The folder each skill was read from, the main conversation's and its subagents' (which copy served it).
         auto const note_skill = [&](host::claude::transcript_record const& record) {
           if (record.skill_base_ && !std::ranges::contains(_result.skills_, *record.skill_base_)) {
             _result.skills_.push_back(*record.skill_base_);

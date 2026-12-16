@@ -1,4 +1,4 @@
-// The campaign's setup and teardown steps (architecture 3.13): restore and archive the locked fixture, trust it in an
+// The campaign's setup and teardown steps: restore and archive the locked fixture, trust it in an
 // agent's settings and switch a Codex plugin, and release the campaign by closing its chats. Everything runs in a
 // temporary folder, on the fake backend and a scripted process table: nothing here touches the real settings files.
 #include <catch2/catch_test_macros.hpp>
@@ -151,8 +151,7 @@ auto number(node const& value, std::string_view key) -> double {
 
 TEST_CASE("a fixture is restored from its snapshot and checked against it and its listing", "[activities][fixture]") {
   auto stage = ::stage{};
-  write_text(stage.root / "listing.txt",
-             "# T-071\n6f6a3d4f0cd3d6a0a6c7e5f4b3b2a1908f7e6d5c4b3a29180706050403020100  home/a.md\n");
+  write_text(stage.root / "listing.txt", "# t071\n6f6a3d4f0cd3d6a0a6c7e5f4b3b2a1908f7e6d5c4b3a29180706050403020100  home/a.md\n");
   auto const wrong =
       stage.run(driver::kind::fixture, std::format(R"({{"action":"restore","snapshot":"{}","listing":"{}"}})",
                                                    (stage.root / "snapshot").string(), (stage.root / "listing.txt").string()));
@@ -279,8 +278,7 @@ TEST_CASE("Claude Code trusts the fixture and forgets it again", "[activities][h
   CHECK(operation->advance().done_->status_ != driver::result_status::succeeded);
 }
 
-TEST_CASE("a release closes each earlier run's workspace, waits for its agents to exit, then releases (R23)",
-          "[activities][release]") {
+TEST_CASE("a release closes each earlier run's workspace, waits for its agents to exit, then releases", "[activities][release]") {
   auto stage          = ::stage{};
   stage.runs          = {{.run_id_ = "probe", .outcome_ = "completed"},
                          {.run_id_ = "a", .outcome_ = "needs_session"},

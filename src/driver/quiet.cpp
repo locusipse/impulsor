@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements `impulsor.await_quiet` (R23): the activity that looks past one turn, at subagents (or, for Claude
+ * @brief Implements `impulsor.await_quiet`: the activity that looks past one turn, at subagents (or, for Claude
  * Code, background tasks) still working.
  * @see impulsor.driver
  */
@@ -124,7 +124,7 @@ public:
 };
 
 // A Claude Code chat is quiet when no turn is running and its latest Stop or SubagentStop reports no background
-// task still running (R23). Its hooks name no subagent until it stops, so the count is the evidence.
+// task still running. Its hooks name no subagent until it stops, so the count is the evidence.
 class claude_quiet_operation final : public operation {
   quiet_input                           _input;
   services*                             _services;

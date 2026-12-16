@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements `impulsor.send`: wait for the window to open and the chat to be idle, send, and confirm the new
- * turn in the host log (R10, R11); on the first send, check host identity and the opening context (R12, R20, R21).
+ * turn in the host log; on the first send, check host identity and the opening context.
  * @see impulsor.driver
  */
 module;
@@ -43,7 +43,7 @@ struct send_input {
   std::optional<std::int64_t>    confirm_timeout_ms_;
   std::optional<claude_files>    claude_{}; ///< Present for a Claude Code chat: its hook spool and transcript.
   /// Claude Code only: type the text even while the chat works. Claude queues it and hands it to the running turn,
-  /// or submits it as a new turn when the running one ends first. The input box must still be showing (R7).
+  /// or submits it as a new turn when the running one ends first. The input box must still be showing.
   bool queue_{};
 };
 
@@ -170,7 +170,7 @@ class send_operation final : public operation {
     return step{.done_ = std::nullopt, .wait_ = std::max(delay, milliseconds{0})};
   }
 
-  // A host question record raises `blocked` with host evidence (R3).
+  // A host question record raises `blocked` with host evidence.
   auto host_question(std::optional<clock_point> since) -> std::optional<step> {
     auto const asked =
         codex::find_question(_rollout.records(), since ? std::optional{host_time(*since)} : std::optional<codex::timestamp>{});
@@ -209,7 +209,7 @@ class send_operation final : public operation {
     return wait(std::min(_services->timing_.poll_, std::chrono::ceil<milliseconds>(_not_before - at)));
   }
 
-  // R11: send only inside the window, once the chat is idle. `done` counts as idle; when the host log shows the last
+  // Send only inside the window, once the chat is idle. `done` counts as idle; when the host log shows the last
   // turn ended while the backend still says `working`, the host wins and the disagreement is recorded.
   auto idle_wait() -> step {
     _rollout.poll();
@@ -266,7 +266,7 @@ class send_operation final : public operation {
     return wait(_services->timing_.poll_);
   }
 
-  // R10: a send counts only when the host shows the new turn it opened.
+  // A send counts only when the host shows the new turn it opened.
   auto confirm() -> step {
     _rollout.poll();
     auto const seen = codex::observe_send(_rollout.records(), host_time(_sent_at));
@@ -302,7 +302,7 @@ class send_operation final : public operation {
     return wait(_services->timing_.poll_);
   }
 
-  // R12: rollout line 1, written at the first turn, against `host.require`.
+  // Host identity: rollout line 1, written at the first turn, against `host.require`.
   auto check_identity() -> step {
     auto const surface = codex::read_surface(_rollout.records());
     auto       record  = identity_record{};
@@ -342,7 +342,7 @@ class send_operation final : public operation {
     return finish(outcome::ok);
   }
 
-  // R20, R21: the opening context, once present, lists none of the markers that must be absent.
+  // The opening context, once present, lists none of the markers that must be absent.
   auto opening() -> step {
     _rollout.poll();
     auto const context = codex::read_opening_context(_rollout.records(), _input.isolation_->absent_);
@@ -396,7 +396,7 @@ public:
   }
 };
 
-// A send to a Claude Code chat (architecture 3.4): the same window and idle rules as Codex's, with the hooks as the host's
+// A send to a Claude Code chat: the same window and idle rules as Codex's, with the hooks as the host's
 // record. A PermissionRequest (or a permission_prompt notification) is the host's own approval signal; a
 // UserPromptSubmit carrying this text's digest confirms the turn the send opened.
 class claude_send_operation final : public operation {
@@ -449,7 +449,7 @@ class claude_send_operation final : public operation {
     return step{.done_ = std::nullopt, .wait_ = std::max(delay, milliseconds{0})};
   }
 
-  // The host's approval signal, then the screen's, before anything is typed (R3, R7).
+  // The host's approval signal, then the screen's, before anything is typed.
   auto blocked(clock_point since) -> std::optional<step> {
     _spool.poll();
     auto const state = host::claude::observe_hooks(_spool.events(), _input.thread_id_, at_ms(since));
@@ -512,7 +512,7 @@ class claude_send_operation final : public operation {
     // A queued send types into a working chat too; its input box is still required below.
     auto const ready = backend_ready || idle || _input.queue_;
     // Typed text reaches Claude only through its input box: a dialog of Claude Code's own can replace the box while
-    // the chat is idle, and keys typed into it would answer it (R7).
+    // the chat is idle, and keys typed into it would answer it.
     auto const screen = _watcher.last_screen();
     auto const box    = screen && host::claude::input_box_showing(*screen);
     auto const at     = now();
@@ -554,7 +554,7 @@ class claude_send_operation final : public operation {
     return wait(_services->timing_.poll_);
   }
 
-  // R10: the send counts once Claude's UserPromptSubmit carries this text.
+  // The send counts once Claude's UserPromptSubmit carries this text.
   auto advance_confirm() -> step {
     _spool.poll();
     auto const state = host::claude::observe_hooks(_spool.events(), _input.thread_id_, at_ms(_sent_at));
@@ -646,7 +646,7 @@ class claude_send_operation final : public operation {
     return now() - _sent_at >= _services->timing_.opening_timeout_;
   }
 
-  // R12: Claude Code writes its version and entrypoint on every transcript record; the first one is checked against
+  // Host identity: Claude Code writes its version and entrypoint on every transcript record; the first one is checked against
   // `host.require` (`cli_version`, `entrypoint`; `source` is `claude`).
   auto identity() -> step {
     auto const asks_identity    = _input.host_ && (_input.host_->source_ || _input.host_->originator_ ||
@@ -708,7 +708,7 @@ class claude_send_operation final : public operation {
     return finish(outcome::ok);
   }
 
-  // R20, R21: once Claude has answered the first prompt, nothing before that answer lists a forbidden marker.
+  // Once Claude has answered the first prompt, nothing before that answer lists a forbidden marker.
   auto opening() -> step {
     auto const context = transcript_context();
     if (!context) {

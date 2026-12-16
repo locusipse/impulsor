@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements `impulsor.launch`: open a tab in the run's workspace, start the agent, wait for it to be ready,
- * precheck it through `/status` and the pane's processes, and bind its thread (architecture 3.2, addendum 7, R2).
+ * precheck it through `/status` and the pane's processes, and bind its thread.
  * @see impulsor.driver
  */
 module;
@@ -21,7 +21,7 @@ import std;
 // The JSON shapes have module linkage, not internal: glaze can't reflect a type without linkage.
 namespace impulsor::driver {
 
-/// An earlier run's chat to reuse instead of launching one (architecture 3.9).
+/// An earlier run's chat to reuse instead of launching one.
 struct reuse_ref {
   std::string run_id_; ///< The run that launched it, in this campaign.
   std::string chat_;   ///< Its label in that run.
@@ -36,11 +36,11 @@ struct launch_input {
   std::string                 permissions_{"Workspace (Ask for approval)"};
   std::optional<std::int64_t> ready_timeout_ms_;
   bool                        grade_{true};       ///< False for a probe: its threads are excluded from grading (docs/cli.md).
-  bool                        only_registered_{}; ///< R13: no agent works in the fixture unless a run registered it.
+  bool                        only_registered_{}; ///< No agent works in the fixture unless a run registered it.
   bool                        no_children_{};     ///< The agent has no child processes once it is ready.
-  std::vector<std::string>    plugins_disabled_;  ///< R21: Codex plugins its settings must have switched off.
+  std::vector<std::string>    plugins_disabled_;  ///< Codex plugins its settings must have switched off.
   std::optional<glz::generic> settings_{};        ///< Claude: more settings for the chat's own file, beside the hooks.
-  std::optional<reuse_ref>    reuse_{};           ///< Reuse an earlier run's chat after checking it (architecture 3.9).
+  std::optional<reuse_ref>    reuse_{};           ///< Reuse an earlier run's chat after checking it.
 };
 
 struct seen_process {
@@ -58,7 +58,8 @@ struct precheck_record {
   bool                     thread_time_{}; ///< The thread was created between launch and ready.
   std::uint32_t            status_reads_{};
   std::vector<std::string> lines_;
-  // R13 and R21, when the scenario asks for them: what was read, so a grader sees the evidence, not only the verdict.
+  // The process and plugin prechecks, when the scenario asks for them: what was read, so a grader sees the evidence, not only the
+  // verdict.
   std::optional<std::vector<std::int64_t>>   registered_{};     ///< The registered chats' agent processes.
   std::optional<std::vector<seen_process>>   fixture_agents_{}; ///< Agent processes working in the fixture.
   std::optional<std::vector<std::int64_t>>   strays_{};         ///< Those no run registered.
@@ -98,7 +99,7 @@ struct launch_result {
   std::optional<blocked_info>   blocked_;
   std::optional<watch_record>   watch_;
   std::optional<std::string>    capture_;
-  std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused (architecture 3.9).
+  std::optional<std::string>    reused_from_; ///< The earlier run whose chat this launch reused.
 };
 
 } // namespace impulsor::driver
@@ -226,7 +227,7 @@ class launch_operation final : public operation {
     if (_watcher) {
       _result.watch_ = _watcher->record();
       if (how != outcome::ok) {
-        // Once submitted, even a partly drawn status screen can show account data (R14).
+        // Once submitted, even a partly drawn status screen can show account data.
         if (!status_screen_is_sensitive()) {
           _result.capture_ = _watcher->last_screen();
         } else if (_result.blocked_) {
@@ -241,7 +242,7 @@ class launch_operation final : public operation {
     return step{.done_ = std::nullopt, .wait_ = delay};
   }
 
-  // Watches before anything is typed (R7); a finding or a failure ends the launch.
+  // Watches before anything is typed; a finding or a failure ends the launch.
   auto watched() -> std::optional<step> {
     auto const found = _watcher->check();
     if (found.error_) {
@@ -267,7 +268,8 @@ class launch_operation final : public operation {
     return text;
   }
 
-  // R21 and R13, before anything is created: the host's settings, and no agent in the fixture that no run registered.
+  // The plugin and process prechecks, before anything is created: the host's settings, and no agent in the fixture that no run
+  // registered.
   auto check_environment() -> std::optional<step> {
     if (!_input.plugins_disabled_.empty()) {
       auto in = std::ifstream(_services->codex_config_, std::ios::binary);
@@ -362,7 +364,7 @@ class launch_operation final : public operation {
     return std::nullopt;
   }
 
-  // Architecture 3.9: binds an earlier run's chat, still open, to this run after checking it is the chat recorded: the run
+  // Binds an earlier run's chat, still open, to this run after checking it is the chat recorded: the run
   // is in this campaign, the chat is still registered to it, its workspace still carries that run's label, its pane
   // runs exactly one agent with the recorded pid in the directory asked for, and its spool's SessionStart names the
   // recorded session. Anything else stops with needs_session; nothing is opened, started or typed.
@@ -487,7 +489,7 @@ class launch_operation final : public operation {
       return std::move(*stop);
     }
 
-    // Each run gets its own workspace (architecture 3.3); its first tab stays a plain shell, and each chat gets a tab.
+    // Each run gets its own workspace; its first tab stays a plain shell, and each chat gets a tab.
     auto workspace = _services->workspaces_.find(_call.run_id_);
     if (workspace == _services->workspaces_.end()) {
       auto created = terminal.open_group(std::format("impulsor-{}", _call.run_id_), _input.cwd_);
@@ -497,7 +499,7 @@ class launch_operation final : public operation {
       workspace = _services->workspaces_.emplace(_call.run_id_, created->group_id_).first;
     }
 
-    // The Claude command is built before the tab is opened: a launch that can't build it opens nothing (architecture 3.2).
+    // The Claude command is built before the tab is opened: a launch that can't build it opens nothing.
     auto command = _input.command_;
     if (claude()) {
       _result.host_ = "claude";
@@ -727,7 +729,7 @@ class launch_operation final : public operation {
     ++_result.precheck_.status_reads_;
     auto const shown = parse_status_screen(screen->text_, _input.cwd_, _input.server_, _input.permissions_);
     if (!shown.session_) {
-      // A /status read that fails is retried with a bound (R2).
+      // A /status read that fails is retried with a bound.
       if (_result.precheck_.status_reads_ < _services->timing_.status_attempts_) {
         _phase = phase::status_text;
         return wait(_services->timing_.status_settle_);
@@ -746,7 +748,7 @@ class launch_operation final : public operation {
     return bind();
   }
 
-  // Binds strictly (R2): the thread's creation time, which its UUIDv7 carries, falls between launch and ready.
+  // Binds strictly: the thread's creation time, which its UUIDv7 carries, falls between launch and ready.
   auto bind() -> step {
     auto const created = claude() ? std::nullopt : uuid_v7_time(*_result.thread_id_);
     auto const slack   = _services->timing_.bind_tolerance_;
@@ -771,7 +773,7 @@ class launch_operation final : public operation {
       }
       return finish(outcome::needs_session, std::format("chat {}: precheck failed: {}", _input.label_, names));
     }
-    // The run's records keep the binding, so later runs of the campaign and a resume can find the chat (architecture 3.8).
+    // The run's records keep the binding, so later runs of the campaign and a resume can find the chat.
     if (_services->bind_chat_) {
       auto const bound =
           _services->bind_chat_(launched_chat{.run_id_       = _call.run_id_,
