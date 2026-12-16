@@ -1,4 +1,4 @@
--- T-071 on Claude Code, chats C and D (TEST-S85 third scenario), project colours-c: a second session is asked to
+-- The t071 campaign on Claude Code, chats C and D, project colours-c: a second session is asked to
 -- continue a run whose driver is still working. One run, because D's window depends on C1. The brief's window
 -- opens at C's pre-yield report; on the session driver C may never yield with its worker out (campaign
 -- t071-claude-20261202-5's worker delivered mid-turn, and C ran its whole round in one turn). So C1 is waited on

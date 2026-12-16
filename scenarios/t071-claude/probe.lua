@@ -1,4 +1,4 @@
--- T-071 on Claude Code, probe: the chat and its subagent must see the fixture's PLANAR_HOME (set in the chat's own
+-- The t071 campaign on Claude Code, probe: the chat and its subagent must see the fixture's PLANAR_HOME (set in the chat's own
 -- settings), and no thread may list the installed plugin's cache. Same steps as t071/probe; on Claude's interactive
 -- CLI the subagent runs in the background, and the turn ends with the answer to its notification.
 local cfg = config()
