@@ -1,5 +1,5 @@
 /// @file
-/// @brief Decompression of `.jsonl.zst` rollouts (requirement R4).
+/// @brief Decompression of `.jsonl.zst` rollouts.
 ///
 /// An internal partition: the reader's implementation units import it; consumers never see it. Codex compresses a
 /// rollout once its session is old, so a compressed file is complete and never appended to.

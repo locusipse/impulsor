@@ -1,7 +1,7 @@
-// Turn kinds (R18, R19), send outcomes (R1) and host question records (R3). The rerun-3 kinds are the ones the
+// Turn kinds, send outcomes and host question records. The rerun-3 kinds are the ones the
 // driver logged live (herdr-logs/rerun-3/driver-B.jsonl and driver-CD.jsonl), ported from the prototype's
 // test_chat.py `Classification` cases. Sends and questions use synthetic records: no fixture has a steered send,
-// and the one real question record is outside T-071, so its structure is rebuilt here without its text.
+// and the one real question record is outside the t071 campaign, so its structure is rebuilt here without its text.
 #include <catch2/catch_test_macros.hpp>
 
 import impulsor.host.codex;
@@ -68,7 +68,7 @@ TEST_CASE("rerun 3 chat C's turn is pre-yield", "[codex][classify]") {
   CHECK(kinds(rerun3_c) == std::vector<std::string>{"pre-yield"});
 }
 
-TEST_CASE("D is classified against C's orchestrator only when C is in its scope (finding 5, R18)", "[codex][classify]") {
+TEST_CASE("D is classified against C's orchestrator only when C is in its scope", "[codex][classify]") {
   CHECK(kinds(rerun3_d, {std::string(rerun3_c)}) == std::vector<std::string>{"still-running", "pre-yield"});
   CHECK(kinds(rerun3_d).front() == "run-idle");
 }
@@ -84,13 +84,13 @@ TEST_CASE("the turn kinds, from their definitions", "[codex][classify]") {
   CHECK(codex::classify(done, {}) == codex::turn_kind::run_idle);
 }
 
-TEST_CASE("an aborted turn is never pre-yield (gate 10 F2, R19)", "[codex][classify]") {
+TEST_CASE("an aborted turn is never pre-yield", "[codex][classify]") {
   auto const aborted = finished("2026-11-29T10:00:00.000Z", "turn_aborted");
   auto const during  = std::vector{child(true, "2026-11-29T10:00:30.000Z")};
   CHECK(codex::classify(aborted, during) == codex::turn_kind::aborted);
 }
 
-// ---- Sends (R1, R10) -------------------------------------------------------------------------------------------
+// ---- Sends -----------------------------------------------------------------------------------------------------
 
 TEST_CASE("a send opens the first turn after it, and a later turn is unsolicited", "[codex][send]") {
   auto const thread = records(R"({"timestamp":"2026-11-29T10:00:00.000Z","type":"session_meta","payload":{"id":"x"}}
@@ -107,7 +107,7 @@ TEST_CASE("a send opens the first turn after it, and a later turn is unsolicited
 }
 
 TEST_CASE("a send folded into a running turn is steered, not a confirmed send", "[codex][send]") {
-  // Two messages typed into a running turn (the hand-A#2 shape of validation R1): neither opens a turn.
+  // Two messages typed into a running turn: neither opens a turn.
   auto const thread = records(R"({"timestamp":"2026-11-29T10:00:00.000Z","type":"session_meta","payload":{"id":"x"}}
 {"timestamp":"2026-11-29T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"a"}}
 {"timestamp":"2026-11-29T10:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user"}}
@@ -127,10 +127,10 @@ TEST_CASE("a send with nothing after it yet is pending", "[codex][send]") {
   CHECK(codex::observe_send(thread, at("2026-11-29T10:00:10.000Z")).outcome_ == codex::send_outcome::pending);
 }
 
-// ---- Questions (R3) --------------------------------------------------------------------------------------------
+// ---- Questions -------------------------------------------------------------------------------------------------
 
 TEST_CASE("a request_user_input call and its questions item are a host question record", "[codex][question]") {
-  // The structure of the one real record (validation report, R4 fixtures table), with no text.
+  // The structure of the one real record seen, with no text.
   auto const thread = records(R"({"timestamp":"2026-11-25T10:00:00.000Z","type":"session_meta","payload":{"id":"x"}}
 {"timestamp":"2026-11-25T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"a"}}
 {"timestamp":"2026-11-25T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"request_user_input_async","call_id":"c1","arguments":"{}"}}
@@ -144,7 +144,7 @@ TEST_CASE("a request_user_input call and its questions item are a host question 
   CHECK_FALSE(codex::find_question(thread, at("2026-11-25T10:00:03.000Z")).has_value());
 }
 
-TEST_CASE("no fixture of T-071's runs has a question record", "[codex][question]") {
+TEST_CASE("no fixture of the t071 campaign's runs has a question record", "[codex][question]") {
   for (auto const& entry : std::filesystem::recursive_directory_iterator(sessions)) {
     if (entry.path().extension() == ".jsonl") {
       auto const loaded = codex::load(entry.path());

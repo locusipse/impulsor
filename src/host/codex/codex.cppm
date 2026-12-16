@@ -5,7 +5,7 @@
 /// A Codex thread writes one rollout, `<sessions>/YYYY/MM/DD/rollout-<local time>-<thread id>.jsonl`, and line 1 is
 /// `session_meta`. Codex later compresses old rollouts to `.jsonl.zst`; both are read. This module turns those lines into typed
 /// records and pure predicates. It never waits: callers decide how long to wait for a record, and "not written yet" is never a
-/// result (requirement R20).
+/// result.
 ///
 /// Ported from the prototype's `prompter_proto.codex_reader` with the findings it folded in. The record layout was
 /// checked against Codex `version_checked` only; check `surface::cli_version_` before trusting a result.
@@ -24,7 +24,7 @@ export inline constexpr std::string_view skills_mark = "### Available skills";
 /// A UTC point in time, to the nanosecond.
 export using timestamp = std::chrono::sys_time<std::chrono::nanoseconds>;
 
-/// Parses an ISO 8601 time with a `Z` or `±HH:MM` offset and any fractional-second precision (requirement R6).
+/// Parses an ISO 8601 time with a `Z` or `±HH:MM` offset and any fractional-second precision.
 /// @param text The time as written, such as `2026-11-29T17:19:56.306Z`.
 /// @return The time, or nothing when the text isn't such a time. A time without an offset is refused.
 export auto parse_time(std::string_view text) -> std::optional<timestamp>;
@@ -40,7 +40,7 @@ export auto from_epoch(std::int64_t value) -> timestamp;
 /// @return The duration.
 export auto from_duration(std::int64_t seconds, std::int64_t nanoseconds) -> std::chrono::nanoseconds;
 
-/// Identity fields from `session_meta`, line 1 of a rollout (findings 25 and 29).
+/// Identity fields from `session_meta`, line 1 of a rollout.
 export struct surface {
   std::optional<std::string>  thread_id_;        ///< The thread's ID.
   std::optional<std::string>  source_;           ///< `vscode` (TUI on the shared daemon), `exec`, `cli`, or `subagent`.
@@ -57,7 +57,7 @@ export struct surface {
 /// One line of a rollout, with the fields the reader uses.
 export struct record {
   std::size_t                 line_{};               ///< 1-based line number in the file.
-  std::optional<std::int64_t> ordinal_;              ///< `ordinal`: Codex's record order, since times tie (R6).
+  std::optional<std::int64_t> ordinal_;              ///< `ordinal`: Codex's record order, since times tie.
   std::string                 type_;                 ///< `session_meta`, `event_msg`, `response_item`, ...
   std::string                 timestamp_;            ///< The record's time as written, or empty.
   std::optional<timestamp>    time_;                 ///< The record's time, when present and valid.
@@ -90,7 +90,7 @@ export struct rollout {
   [[nodiscard]] static auto parse(std::string_view text) -> rollout;
 };
 
-/// Puts records in `ordinal` order, since times tie (R6). The sort is stable, so equal ordinals keep file order. When
+/// Puts records in `ordinal` order, since times tie. The sort is stable, so equal ordinals keep file order. When
 /// any record has no `ordinal`, all stay in file order. Records before @p sorted are already in order: only the rest
 /// are sorted, then merged into them, so a tail never reorders what it read earlier except to place a late record.
 /// @param records The records, in file order from @p sorted on.
@@ -108,7 +108,7 @@ export auto load(std::filesystem::path const& path) -> std::expected<rollout, st
 /// @return The surface, or nothing while line 1 isn't written yet.
 export auto read_surface(std::span<record const> records) -> std::optional<surface>;
 
-/// One tool call (finding 32).
+/// One tool call.
 export struct tool_call {
   std::string name_;           ///< The tool's name.
   std::string kind_;           ///< `function_call` or `custom_tool_call`.
@@ -151,7 +151,7 @@ export struct turn {
   [[nodiscard]] auto calls_named(std::string_view name) const -> std::vector<tool_call>;
 };
 
-/// Returns a thread's turns, in order (requirement R19 for the orphan ends).
+/// Returns a thread's turns, in order.
 ///
 /// Ends pair with starts by `turn_id`; an end without one closes the last open turn. An end with no matching
 /// running turn is ignored: some child rollouts begin with a zero-length `task_complete` and `turn_aborted` pair.
@@ -174,7 +174,7 @@ export struct subagent_event {
 /// @return The items.
 export auto read_subagent_activity(std::span<record const> records) -> std::vector<subagent_event>;
 
-/// The developer records a thread's first turn opens with (findings 14 and 19, requirement R20).
+/// The developer records a thread's first turn opens with.
 export struct opening_context {
   bool                        ready_{}; ///< The first user message exists and a developer record before it has the skill list.
   bool                        skill_list_{};     ///< A developer record before the user message has the skill list.
@@ -195,11 +195,11 @@ export struct opening_context {
 /// @return The opening context.
 export auto read_opening_context(std::span<record const> records, std::span<std::string const> markers = {}) -> opening_context;
 
-// ---- What a turn and a send mean (requirements R1, R3, R18, R19) ---------------------------------------------
+// ---- What a turn and a send mean ------------------------------------------------------------------------------
 
-/// The kind of a finished turn (architecture section 3.4).
+/// The kind of a finished turn.
 export enum class turn_kind {
-  aborted,       ///< It ended with `turn_aborted`. Never `pre_yield` (R19).
+  aborted,       ///< It ended with `turn_aborted`. Never `pre_yield`.
   pre_yield,     ///< It completed while a child that started during it is still running.
   still_running, ///< It completed while a child that started before it is still running.
   run_idle,      ///< It completed with no child in scope running.
@@ -224,7 +224,7 @@ export struct child_state {
 /// @return The kind.
 export auto classify(turn const& finished, std::span<child_state const> children) -> turn_kind;
 
-/// What one send did to the thread it was sent to (R1).
+/// What one send did to the thread it was sent to.
 export enum class send_outcome {
   pending, ///< Nothing yet: no turn started and no message was folded in since the send.
   opened,  ///< It opened a turn: `turn_id_` names it.
@@ -235,7 +235,7 @@ export enum class send_outcome {
 export struct send_result {
   send_outcome               outcome_{send_outcome::pending}; ///< What the send did.
   std::optional<std::string> turn_id_;                        ///< For `opened`, the turn it opened.
-  std::optional<timestamp>   started_;                        ///< For `opened`, the host's `task_started` time (R10).
+  std::optional<timestamp>   started_;                        ///< For `opened`, the host's `task_started` time.
   std::vector<std::string>   unsolicited_;                    ///< Turns that started after it, which no send opened.
 };
 
@@ -247,7 +247,7 @@ export struct send_result {
 /// @return What it did, so far.
 export auto observe_send(std::span<record const> records, timestamp sent_at) -> send_result;
 
-/// A model-initiated question the host recorded (R3): a `request_user_input` or `request_user_input_async` call,
+/// A model-initiated question the host recorded: a `request_user_input` or `request_user_input_async` call,
 /// and the `AgentMessage` item with a `questions` member that carries it.
 export struct question_record {
   std::size_t line_{};          ///< The line of the first record that showed it.
@@ -264,7 +264,7 @@ export struct question_record {
 export auto find_question(std::span<record const> records, std::optional<timestamp> since = std::nullopt)
     -> std::optional<question_record>;
 
-// ---- Incremental reading (requirement R4) --------------------------------------------------------------------
+// ---- Incremental reading -------------------------------------------------------------------------------------
 
 /// What one poll of a `rollout_tail` found.
 export enum class poll_status {
@@ -339,7 +339,7 @@ export struct thread_file {
   std::optional<surface>               surface_;   ///< Its `session_meta`, when read.
 };
 
-/// One thread below a chat, with what a turn-end log needs (finding 31).
+/// One thread below a chat, with what a turn-end log needs.
 export struct descendant {
   std::string                          thread_id_;    ///< The thread.
   std::size_t                          depth_{};      ///< 1 for a child of the chat, 2 for a grandchild, ...
@@ -351,7 +351,7 @@ export struct descendant {
   std::optional<opening_context>       opening_;      ///< Its opening context; unknown without a rollout.
 };
 
-/// Finds rollouts under a sessions folder and indexes their line 1 (requirement R4).
+/// Finds rollouts under a sessions folder and indexes their line 1.
 ///
 /// Each file's `session_meta` is cached by (modification time, size), so a scan reads line 1 only of files that are
 /// new or changed. `max_age` limits a scan to recently modified files, and to the day folders that can hold them;
@@ -398,7 +398,7 @@ public:
   /// @return The children, sorted by thread ID.
   auto children(std::string_view thread_id, std::span<record const> parent_records) -> std::vector<thread_file>;
 
-  /// Returns every thread below @p thread_id at any depth, depth first (findings 16 and 31).
+  /// Returns every thread below @p thread_id at any depth, depth first.
   /// @param thread_id The chat's thread.
   /// @param markers Strings each descendant's opening context is searched for.
   /// @param until If given, each descendant's running state as of this time.
@@ -406,14 +406,14 @@ public:
   auto descendants(std::string_view thread_id, std::span<std::string const> markers = {},
                    std::optional<timestamp> until = std::nullopt) -> std::vector<descendant>;
 
-  /// Returns how many line-1 reads scans have done: steady-state scans read none (R4).
+  /// Returns how many line-1 reads scans have done: steady-state scans read none.
   /// @return The count.
   [[nodiscard]] auto first_lines_read() const noexcept -> std::size_t {
     return _first_lines_read;
   }
 };
 
-/// Returns the depth-1 children of a thread, each with its running state as of @p until (R18).
+/// Returns the depth-1 children of a thread, each with its running state as of @p until.
 /// @param index The sessions index.
 /// @param thread_id The thread.
 /// @param until If given, the children as of this time: for replaying a capture.
@@ -421,8 +421,8 @@ public:
 export auto child_states(session_index& index, std::string_view thread_id, std::optional<timestamp> until = std::nullopt)
     -> std::vector<child_state>;
 
-/// Classifies a thread's finished turn against its own children and those of every thread in @p scope (R18: T-071's
-/// D is classified against C's orchestrator).
+/// Classifies a thread's finished turn against its own children and those of every thread in @p scope (the t071
+/// campaign's D is classified against C's orchestrator).
 /// @param index The sessions index.
 /// @param thread_id The turn's thread.
 /// @param finished The turn.

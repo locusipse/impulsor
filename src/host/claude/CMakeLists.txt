@@ -1,4 +1,4 @@
-# The Claude Code host reader (architecture 3.4, v2): hook events from a spool, and turns from the transcript.
+# The Claude Code host reader: hook events from a spool, and turns from the transcript.
 impulsor_add_module(host_claude
   LAYER domain
   DOMAIN host

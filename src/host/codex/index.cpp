@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements incremental reading of Codex rollouts: the offset-based tail and the sessions index (R4).
+ * @brief Implements incremental reading of Codex rollouts: the offset-based tail and the sessions index.
  * @see impulsor.host.codex
  */
 module impulsor.host.codex;
@@ -186,7 +186,7 @@ auto session_index::scan() -> std::vector<thread_file> {
       if (!thread || (!_include_compressed && zstd::is_compressed(entry.path()))) {
         continue;
       }
-      // A file that vanishes between listing and reading is unknown, not a crash (gate 14 F3).
+      // A file that vanishes between listing and reading is unknown, not a crash.
       auto const modified = entry.last_write_time(error);
       if (error) {
         continue;
@@ -257,7 +257,7 @@ auto session_index::find(std::string_view thread_id) -> std::optional<std::files
 
 auto session_index::children(std::string_view thread_id, std::span<record const> parent_records) -> std::vector<thread_file> {
   auto found = std::map<std::string, thread_file, std::less<>>{};
-  // The parent's own SubAgentActivity items first (R4): they name children whose rollouts may not exist yet.
+  // The parent's own SubAgentActivity items first: they name children whose rollouts may not exist yet.
   for (auto const& event : read_subagent_activity(parent_records)) {
     if (!event.agent_thread_id_.empty() && !found.contains(event.agent_thread_id_)) {
       found.emplace(
