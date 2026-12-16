@@ -1,6 +1,8 @@
 # Codex reader test data
 
-`sessions/` holds 23 redacted Codex 0.172.0 rollouts from T-071's runs, in
+`sessions/` holds 23 redacted Codex 0.172.0 rollouts from runs of the
+`t071` campaign ([scenarios/t071/](../../../../scenarios/t071/); the tests'
+comments call it T-071), in
 the sessions-folder layout (`YYYY/MM/DD/rollout-<time>-<thread>.jsonl`):
 
 - run 1, chat B (the positive control: the installed plugin is listed) and
@@ -8,11 +10,12 @@ the sessions-folder layout (`YYYY/MM/DD/rollout-<time>-<thread>.jsonl`):
 - rerun 3, chat B and its six descendants, and chats C (with its three
   descendants) and D (with its child); the plugin was disabled, so none is
   listed;
-- the three K7 `codex exec` rollouts (K7-1 listed; K7-2 and K7-3 not).
+- three `codex exec` rollouts from an earlier check of plugin listing,
+  which the tests call K7-1 to K7-3 (K7-1 listed; K7-2 and K7-3 not).
 
-They are byte-for-byte the fixtures of the owner's Python prototype
-(`prototype/python/tests/fixtures/sessions` on the `prototype/host-reader`
-branch), made by its `tools/redact_rollout.py`. That tool keeps record types,
+They are byte-for-byte the fixtures of the maintainers' Python prototype
+(`prototype/python/tests/fixtures/sessions` on this repository's
+`prototype/host-reader` branch), made by its `tools/redact_rollout.py`. That tool keeps record types,
 payload types, roles, timestamps, ordinals, turn and thread IDs, parent links,
 tool names and argument keys (with numbers and a few enumerations), and only
 the marker lines the isolation predicate needs (`### Available skills` and
@@ -27,5 +30,5 @@ tokens, `@`, the home directory and the user name, which are read at test
 time and never written here.
 
 `zst/` holds the prototype's `.jsonl.zst` copy of K7-2, byte for byte
-(`tests/fixtures/zst/` on `prototype/host-reader`). It decompresses to the
+(`prototype/python/tests/fixtures/zst/` on `prototype/host-reader`). It decompresses to the
 plain K7-2 rollout in `sessions/`.

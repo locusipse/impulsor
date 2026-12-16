@@ -27,7 +27,7 @@ line:
   "host": { "kind": "claude", "require": { "cli_version": "2.1.335", "entrypoint": "cli" } },
   "precheck": {},
   "isolation": { "opening_context_excludes": [], "scope": "descendants" },
-  "vars": { "label": "S", "request": "Run task T-003." },
+  "vars": { "label": "S", "request": "Run the test suite and report what fails." },
   "resume": null
 }
 ```
