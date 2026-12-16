@@ -1,10 +1,10 @@
 /// @file
-/// @brief impulsor's own tables (architecture 3.8, gap G6): runs by campaign, chat bindings, fixture locks and
+/// @brief impulsor's own tables: runs by campaign, chat bindings, fixture locks and
 /// operator notes.
 ///
-/// They live in the engine's database file as their own migration series, recorded in `_impulsor_migrations`
-/// (engine ADR-0005). They reference engine runs; the engine never reads them, so nothing here can change a run's
-/// control flow (R15). Each `tables` owns its own connection, so the activities and the command line can use it
+/// They live in the engine's database file as their own migration series, recorded in `_impulsor_migrations`.
+/// They reference engine runs; the engine never reads them, so nothing here can change a run's
+/// control flow. Each `tables` owns its own connection, so the activities and the command line can use it
 /// beside the engine's.
 export module impulsor.store;
 
@@ -64,7 +64,7 @@ export struct chat_binding {
   std::optional<centurion::engine::store::timestamp> released_at_{}; ///< When it was released, if it was.
 };
 
-/// An operator's note on a run (architecture 3.7).
+/// An operator's note on a run.
 export struct note {
   std::int64_t                        id_{};       ///< Its number.
   std::string                         run_id_;     ///< The run.
@@ -101,7 +101,7 @@ public:
   /// @return Nothing, or the store's error.
   auto record_end(std::string_view run_id, outcome how, centurion::engine::store::timestamp at) -> std::expected<void, error>;
 
-  /// Returns the latest run of @p scenario in @p campaign other than @p excluding (R22).
+  /// Returns the latest run of @p scenario in @p campaign other than @p excluding.
   /// @param campaign The campaign.
   /// @param scenario The scenario.
   /// @param excluding A run to leave out, such as the one asking.
@@ -134,7 +134,7 @@ public:
   /// @return Its chats in launch order, or the store's error.
   [[nodiscard]] auto chats(std::string_view run_id) const -> std::expected<std::vector<chat_binding>, error>;
 
-  /// Returns every chat still registered, in any run (R13).
+  /// Returns every chat still registered, in any run.
   /// @return The chats not yet released, or the store's error.
   [[nodiscard]] auto registered_chats() const -> std::expected<std::vector<chat_binding>, error>;
 
@@ -143,7 +143,7 @@ public:
   /// @return The fixture directories, or the store's error.
   [[nodiscard]] auto fixtures() const -> std::expected<std::vector<std::string>, error>;
 
-  /// Locks a fixture for a campaign: free, or already held by the same campaign (R13).
+  /// Locks a fixture for a campaign: free, or already held by the same campaign.
   /// @param fixture The fixture directory.
   /// @param campaign The campaign.
   /// @param at When.
@@ -151,13 +151,13 @@ public:
   auto lock_fixture(std::string_view fixture, std::string_view campaign, centurion::engine::store::timestamp at)
       -> std::expected<std::optional<std::string>, error>;
 
-  /// Releases a campaign: its fixture locks go, and its chats are marked released (R23).
+  /// Releases a campaign: its fixture locks go, and its chats are marked released.
   /// @param campaign The campaign.
   /// @param at When.
   /// @return How many chats were released, or the store's error.
   auto release_campaign(std::string_view campaign, centurion::engine::store::timestamp at) -> std::expected<std::size_t, error>;
 
-  /// Adds an operator's note to a run (architecture 3.7).
+  /// Adds an operator's note to a run.
   /// @param added The note; its ID is assigned.
   /// @return The note's ID, or the store's error.
   auto add_note(note const& added) -> std::expected<std::int64_t, error>;

@@ -77,7 +77,7 @@ public:
       return step{.done_ = succeed(write_result(result)), .wait_ = {}};
     };
 
-    // One watcher check reads the status and the visible screen, and finds a showing prompt as a send would (R7).
+    // One watcher check reads the status and the visible screen, and finds a showing prompt as a send would.
     auto       watch = watcher(terminal, _input.pane_id_);
     auto const found = watch.check();
     if (found.error_) {

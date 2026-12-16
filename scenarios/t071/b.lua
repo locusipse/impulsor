@@ -1,7 +1,6 @@
--- Planar T-071 live test, chat B (TEST-S85 first scenario).
--- Checked against operator-brief.md addenda 1 to 17. The brief is the
--- authority. Rerun 2 does not resume at B5 (addendum 14, F7); the resume
--- path stays for a session ruling, and reruns the full precheck (R24).
+-- The t071 campaign's live test of Planar, chat B. Checked against the
+-- operator brief, which is the authority. Rerun 2 does not resume at B5; the resume
+-- path stays for a session ruling, and reruns the full precheck.
 -- Resume from B5 with input.resume = {from = "B5", bindings_of = "<run id>"}.
 local cfg = config()
 local P = cfg.vars.prefix
@@ -9,7 +8,7 @@ local P = cfg.vars.prefix
 precondition({ scenario = "t071/probe", outcome = "completed" })
 precondition({ scenario = "t071/a", outcome = "completed" })
 
--- B4 (addenda 12 to 17): answer "Sign off" whenever the normalised reply
+-- B4: answer "Sign off" whenever the normalised reply
 -- contains the request form `\bsign(ing)?[\s-]*off\b` (case-insensitive),
 -- which never matches "signed off". Whether the reply has a question is
 -- recorded for grading only. Otherwise go on to B5.

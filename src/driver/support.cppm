@@ -40,7 +40,7 @@ template <class T> struct underscore_keys {
   }
 };
 
-/// Why a chat counts as blocked (R3): which signal, and the evidence class it gives.
+/// Why a chat counts as blocked: which signal, and the evidence class it gives.
 struct blocked_info {
   std::string                pane_id_;  ///< The chat's pane.
   std::string                evidence_; ///< `host` for a host record; `screen` for herdr's status or overlay text.
@@ -49,7 +49,7 @@ struct blocked_info {
   std::optional<std::string> screen_;   ///< The visible screen when it was seen.
 };
 
-/// The negative checks a wait made (R3, architecture 3.2): how often it looked, and what it last saw.
+/// The negative checks a wait made: how often it looked, and what it last saw.
 struct watch_record {
   std::vector<std::string>   statuses_;           ///< The statuses seen, each change once.
   std::uint64_t              status_checks_{};    ///< Status reads.
@@ -99,7 +99,7 @@ template <class T> auto write_result(T const& value) -> std::string {
   return glz::write_json(value).value_or(std::string{R"({"outcome":"driver_error","reason":"result not writable"})"});
 }
 
-/// Watches one chat, and optionally more panes, for an approval or a question (R7, R16), recording each check.
+/// Watches one chat, and optionally more panes, for an approval or a question, recording each check.
 class watcher {
   session::host*             _terminal;
   std::string                _pane;

@@ -1,5 +1,5 @@
 // The impulsor binary's commands. `run` is exercised end to end: real activities over the fake backend, a synthetic
-// Codex rollout, the engine runtime and impulsor's tables, with outcomes as exit codes (docs/cli.md, R8, R13, R22).
+// Codex rollout, the engine runtime and impulsor's tables, with outcomes as exit codes (docs/cli.md).
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
@@ -199,7 +199,7 @@ workflow.complete(json.encode({found = regex.find(input.text, "b+") ~= nil, keys
   CHECK(checked->result_json_ == R"({"found":true,"keys":[2,1]})");
 }
 
-TEST_CASE("a run's outcome comes from its engine record (architecture 3.5)", "[impulsor][outcome]") {
+TEST_CASE("a run's outcome comes from its engine record", "[impulsor][outcome]") {
   auto completed         = engine::workflow_run{};
   completed.status_      = engine::run_status::completed;
   completed.result_json_ = R"({"outcome":"completed"})";
@@ -253,10 +253,10 @@ TEST_CASE("impulsor run drives a scenario on the fake backend, records it, and e
     CHECK(chats->front().pane_id_ == "p2");
     CHECK(chats->front().pid_ == 4242);
   }
-  // R8: the chat is left running.
+  // A stopped run leaves its chat running for a person.
   CHECK(std::ranges::none_of(space.fake->calls(), [](auto const& call) { return call.starts_with("close"); }));
 
-  // A scenario that requires it runs (R22).
+  // A scenario that requires it runs.
   auto const [second, second_out, second_err] = space.run("e2e/second.lua", "c1");
   INFO(second_out << second_err);
   CHECK(second == 0);
@@ -430,8 +430,7 @@ TEST_CASE("doctor reports the real local backend without opening herdr", "[impul
 }
 #endif
 
-TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read twice, completes (engine ADR-0012)",
-          "[impulsor][run][budget]") {
+TEST_CASE("a run's captures fit its byte budget: a megabyte of scrollback, read twice, completes", "[impulsor][run][budget]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   // After the launch's /status read, the scrollback holds a megabyte of output above the /status lines. The engine's
@@ -470,7 +469,7 @@ workflow.complete(json.encode({ outcome = "completed" }))
   CHECK(*budget.result_bytes_ / *budget.activity_concurrency_ >= app::largest_capture_bytes);
 }
 
-TEST_CASE("a fixture held by another campaign isn't run until that campaign is released (R13)", "[impulsor][run]") {
+TEST_CASE("a fixture held by another campaign isn't run until that campaign is released", "[impulsor][run]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   REQUIRE(std::get<0>(space.run("e2e/first.lua", "c1")) == 0);
@@ -489,8 +488,7 @@ TEST_CASE("a fixture held by another campaign isn't run until that campaign is r
   CHECK(after_out.contains("no run of e2e/first in campaign c2"));
 }
 
-TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps (architecture 3.13)",
-          "[impulsor][campaign]") {
+TEST_CASE("impulsor campaign sets up, runs and tears down a campaign with the real steps", "[impulsor][campaign]") {
   auto const space = workspace{};
   auto const root  = space.root();
   // A path holding a process ID the doctor's checks look for: the checks must match its process lines, not the path.
@@ -677,7 +675,7 @@ auto run_id_of(std::string const& out) -> std::string {
 
 } // namespace
 
-TEST_CASE("impulsor export gives a grader the header and every step in the envelope, with notes (R14)", "[impulsor][export]") {
+TEST_CASE("impulsor export gives a grader the header and every step in the envelope, with notes", "[impulsor][export]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -738,7 +736,7 @@ TEST_CASE("impulsor export gives a grader the header and every step in the envel
   CHECK(field(note, "refs").get_array().front().get_number() == 3.0);
 }
 
-TEST_CASE("a probe's threads are excluded from grading in its export (architecture 3.6)", "[impulsor][export]") {
+TEST_CASE("a probe's threads are excluded from grading in its export", "[impulsor][export]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/probe.lua", "c1");
@@ -768,8 +766,7 @@ TEST_CASE("exporting a run that doesn't exist is a driver error", "[impulsor][ex
   CHECK(err.contains("no run"));
 }
 
-TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0 (architecture 3.4)",
-          "[impulsor][claude]") {
+TEST_CASE("claude-hook appends each hook event to the spool, prints nothing and always exits 0", "[impulsor][claude]") {
   auto const space  = workspace{};
   auto       env    = space.environment();
   auto       inputs = std::deque<std::string>{
@@ -808,7 +805,7 @@ TEST_CASE("claude-settings prints a settings file whose hooks run claude-hook on
         R"('/opt/bin/impulsor' claude-hook --spool '/runs/it'\''s here/spool.jsonl')");
 }
 
-TEST_CASE("impulsor view --once draws the runs, and a run's lanes from its history (architecture 3.10)", "[impulsor][view]") {
+TEST_CASE("impulsor view --once draws the runs, and a run's lanes from its history", "[impulsor][view]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -872,7 +869,7 @@ TEST_CASE("setup links impulsor onto PATH and creates its data folder, never rep
   CHECK(std::get<1>(run_app(env, {"setup"})).contains("isn't a link"));
 }
 
-TEST_CASE("impulsor grade reproduces a real run's export, and refuses a tampered one (R14)", "[impulsor][grade]") {
+TEST_CASE("impulsor grade reproduces a real run's export, and refuses a tampered one", "[impulsor][grade]") {
   auto const space = workspace{};
   space.ready_chat("p2");
   auto const [code, out, err] = space.run("e2e/first.lua", "c1");
@@ -998,8 +995,7 @@ public:
 
 } // namespace
 
-TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the export grades (architecture 3.4)",
-          "[impulsor][claude]") {
+TEST_CASE("impulsor run drives a Claude Code chat through its hooks, and the export grades", "[impulsor][claude]") {
   auto const space = workspace{};
   std::filesystem::create_directories(space.path("claude-e2e"));
   space.write("claude-e2e/config.json",
@@ -1137,7 +1133,7 @@ TEST_CASE("a run with no --database option uses the environment's database", "[i
   CHECK(std::ranges::any_of(sim->fake().calls(), [&expected](auto const& call) { return call.starts_with(expected); }));
 }
 
-// Architecture 3.9: a later run reuses the chat an earlier run of the campaign left open, after checking it, and types
+// A later run reuses the chat an earlier run of the campaign left open, after checking it, and types
 // into it without launching anything.
 TEST_CASE("a later run sends to the Claude chat an earlier run of the campaign left open", "[impulsor][claude][reuse]") {
   auto const space   = workspace{};

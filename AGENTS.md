@@ -17,9 +17,10 @@ Scope: interactive apps only; impulsor launches no headless run (`codex exec`,
 `claude -p`). It watches and records the apps as a person meets them, and
 never answers an approval.
 
-Some code comments cite decision records (`ADR NNNN`), requirement numbers
-and design-note sections ("architecture N") by number; the maintainers keep
-those documents outside this repository. The behaviour
+Code comments, help texts and test names state the reason in words. They
+cite no decision record, requirement or design-note section by number: the
+maintainers keep those documents outside this repository, so a reader could
+not resolve the citation. The behaviour
 that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
 [docs/scenario-api.md](docs/scenario-api.md); the code's contracts are the
 `///` comments of each `.cppm`.

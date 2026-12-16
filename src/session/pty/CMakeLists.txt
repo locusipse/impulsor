@@ -1,5 +1,5 @@
 # The POSIX pseudo-terminal layer of impulsor's own backend: a program on a pty, started, fed, resized, signalled and
-# reaped (ADR 0009). macOS first; the tests run the session probe (src/tools/session_probe).
+# reaped. macOS first; the tests run the session probe (src/tools/session_probe).
 impulsor_add_module(session_pty
   LAYER domain
   DOMAIN session

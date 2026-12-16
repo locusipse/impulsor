@@ -1,5 +1,5 @@
-// The Codex reader against the redacted rollouts of T-071's runs (testdata/README.md), ported from the prototype's
-// test_codex_reader.py. Each case names the finding or requirement it guards.
+// The Codex reader against the redacted rollouts of the t071 campaign's runs (testdata/README.md), ported from the prototype's
+// test_codex_reader.py. Each case names the behaviour it guards.
 #include <catch2/catch_test_macros.hpp>
 
 import impulsor.host.codex;
@@ -63,7 +63,7 @@ auto const markers = std::vector<std::string>{installed_root};
 
 } // namespace
 
-// ---- The opening context (findings 14, 19, 20; R20) -------------------------------------------------------------
+// ---- The opening context ---------------------------------------------------------------------------------------
 
 TEST_CASE("the opening context is ready exactly from the first user message, on every cut", "[codex][opening]") {
   auto const lines = fixture_lines(run1_b);
@@ -96,7 +96,7 @@ TEST_CASE("a half-written last line is a partial tail and never makes the contex
   }
 }
 
-TEST_CASE("session_meta's skill heading is not the opening context (gate 14 F1)", "[codex][opening]") {
+TEST_CASE("session_meta's skill heading is not the opening context", "[codex][opening]") {
   auto const lines = fixture_lines(run1_b);
   REQUIRE(lines[0].contains(codex::skills_mark));
   auto const parsed = codex::rollout::parse(lines[0] + lines[7]);
@@ -129,7 +129,7 @@ TEST_CASE("run 1 lists the installed plugin and rerun 3 doesn't (positive and re
   CHECK((clean.ready_ && !clean.lists(installed_root)));
 }
 
-// ---- Turns and tool calls (finding 32; R19) ---------------------------------------------------------------------
+// ---- Turns and tool calls --------------------------------------------------------------------------------------
 
 TEST_CASE("run 1 chat B has six typed turns", "[codex][turns]") {
   auto const turns = codex::read_turns(loaded(run1_b).records_);
@@ -144,7 +144,7 @@ TEST_CASE("run 1 chat B has six typed turns", "[codex][turns]") {
   }
 }
 
-TEST_CASE("tool calls carry their arguments (finding 32)", "[codex][turns]") {
+TEST_CASE("tool calls carry their arguments", "[codex][turns]") {
   auto const turns   = codex::read_turns(loaded(run1_b).records_);
   auto       waits   = std::set<std::string>{};
   auto       spawned = std::optional<codex::tool_call>{};
@@ -182,7 +182,7 @@ TEST_CASE("an end with no running turn is ignored (R19's zero-length pair)", "[c
   CHECK(turns.front().running());
 }
 
-TEST_CASE("records within a rollout are in ordinal order, since times tie (R6)", "[codex][turns][time]") {
+TEST_CASE("records within a rollout are in ordinal order, since times tie", "[codex][turns][time]") {
   // Lines written out of ordinal order, with the turn's start and end in the same millisecond.
   auto const parsed = codex::rollout::parse(
       R"({"timestamp":"2026-11-28T10:00:00.000Z","ordinal":0,"type":"session_meta","payload":{"id":"x"}}
@@ -221,7 +221,7 @@ TEST_CASE("the parent's SubAgentActivity names its depth-1 children", "[codex][s
                                          "01a22856-7a56-7103-8f55-2743e9fafc60", "01a22854-d364-7f41-a356-1b4b03159376"});
 }
 
-// ---- Surfaces (findings 25, 29) --------------------------------------------------------------------------------
+// ---- Surfaces --------------------------------------------------------------------------------------------------
 
 TEST_CASE("every fixture was written by the Codex version the reader was checked against", "[codex][surface]") {
   auto count = 0;
@@ -239,7 +239,7 @@ TEST_CASE("every fixture was written by the Codex version the reader was checked
   CHECK(count == 23);
 }
 
-TEST_CASE("TUI and codex exec rollouts read the same (finding 29)", "[codex][surface]") {
+TEST_CASE("TUI and codex exec rollouts read the same", "[codex][surface]") {
   auto const tui = codex::read_surface(loaded(run1_b).records_);
   REQUIRE(tui.has_value());
   CHECK(tui->source_ == "vscode");
@@ -270,7 +270,7 @@ TEST_CASE("a subagent's surface names its parent and depth", "[codex][surface]")
   CHECK(surface->parent_thread_id_ == "01a2285d-43c8-7cb0-bfac-eba0074f78b0");
 }
 
-// ---- Times (R6) ------------------------------------------------------------------------------------------------
+// ---- Times -----------------------------------------------------------------------------------------------------
 
 TEST_CASE("times parse as times: ISO with Z or an offset, epoch seconds and milliseconds, durations", "[codex][time]") {
   auto const a = codex::parse_time("2026-11-29T17:19:56.306Z");

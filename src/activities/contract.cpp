@@ -73,8 +73,7 @@ constexpr auto host_config_input = std::string_view{
 constexpr auto release_input = std::string_view{
     R"({"type":"object","additionalProperties":false,"properties":{"timeout_ms":{"type":"integer","minimum":1}}})"};
 
-// Every result names its outcome; the members beyond that are each activity's own (architecture 3.2, products:
-// impulsor/architecture/architecture.md).
+// Every result names its outcome; the members beyond that are each activity's own.
 constexpr auto any_result =
     std::string_view{R"({"type":"object","required":["outcome"],"properties":{"outcome":{"enum":["ok","blocked","missed_window",)"
                      R"("steered","driver_error","needs_session"]},"reason":{"type":"string"}}})"};

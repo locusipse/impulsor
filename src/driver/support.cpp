@@ -145,7 +145,7 @@ auto watcher::check() -> finding {
       _record.last_screen_sha256_ = sha256(visible->text_);
       _screen                     = visible->text_;
     }
-    // herdr's status for a Codex TUI on the shared daemon is itself read from the screen: screen evidence (architecture 3.4).
+    // herdr's status for a Codex TUI on the shared daemon is itself read from the screen: screen evidence.
     if (state->status_ == backend::agent_status::blocked) {
       found.blocked_ = blocked_info{
           .pane_id_ = pane, .evidence_ = "screen", .signal_ = "status", .matched_ = std::nullopt, .screen_ = visible->text_};

@@ -1,5 +1,5 @@
 /// @file
-/// @brief `terminal_host`: a terminal backend behind the session interface (ADR 0009, architecture 5).
+/// @brief `terminal_host`: a terminal backend behind the session interface.
 module impulsor.session;
 
 import impulsor.backend;

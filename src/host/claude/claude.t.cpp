@@ -1,6 +1,6 @@
 // The Claude Code reader on synthetic inputs: hook payloads in the shapes of the hooks reference, and transcript
 // records in the layout of a local transcript (record types and keys only; no text was copied). Nothing here was
-// recorded from a run yet (architecture 3.4: not verified).
+// recorded from a run yet: not verified.
 #include <catch2/catch_test_macros.hpp>
 #include <glaze/json.hpp>
 
@@ -72,7 +72,7 @@ TEST_CASE("times parse to the millisecond, with or without a fraction", "[claude
   CHECK_FALSE(claude::parse_time("2026-02-30T10:00:00Z").has_value());
 }
 
-TEST_CASE("a tail reads complete lines as the file grows, and reports a missing or replaced file (R4)", "[claude][tail]") {
+TEST_CASE("a tail reads complete lines as the file grows, and reports a missing or replaced file", "[claude][tail]") {
   auto const file = temp_file{};
   auto       tail = claude::line_tail(file.path());
   CHECK(tail.poll() == claude::poll_status::missing);
@@ -135,7 +135,7 @@ TEST_CASE("the test settings file registers the hook command for every event the
   }
 }
 
-TEST_CASE("the hooks confirm a send, end its turn, and raise a pending approval as a host signal (R3, R10)", "[claude][hooks]") {
+TEST_CASE("the hooks confirm a send, end its turn, and raise a pending approval as a host signal", "[claude][hooks]") {
   auto const file = temp_file{};
   file.append(hook("2026-12-01T10:00:00Z", event("SessionStart", R"(,"source":"startup")")));
   file.append(hook("2026-12-01T10:00:05Z", event("UserPromptSubmit", R"(,"prompt":"Earlier.")")));
@@ -211,7 +211,7 @@ TEST_CASE("transcript turns run from a typed prompt to an end_turn reply; tool r
   CHECK(turns[1].tool_uses_ == std::vector<std::string>{"Task"});
 }
 
-TEST_CASE("the opening context is the chain's records before its first answer, with Claude Code's identity (R12, R20, R21)",
+TEST_CASE("the opening context is the chain's records before its first answer, with Claude Code's identity",
           "[claude][opening]") {
   auto const markers = std::vector<std::string>{"planar:run", "absent:skill"};
   auto       lines   = std::vector<std::string>{

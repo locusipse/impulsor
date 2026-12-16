@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Implements turn kinds, send outcomes and host question records (R1, R3, R18, R19).
+ * @brief Implements turn kinds, send outcomes and host question records.
  * @see impulsor.host.codex
  */
 module impulsor.host.codex;
@@ -36,7 +36,7 @@ auto to_string(turn_kind kind) noexcept -> std::string_view {
 }
 
 auto classify(turn const& finished, std::span<child_state const> children) -> turn_kind {
-  // Anything but a completion is aborted, so an aborted turn is never pre-yield (gate 10 F2).
+  // Anything but a completion is aborted, so an aborted turn is never pre-yield.
   if (finished.end_type_ != "task_complete") {
     return turn_kind::aborted;
   }

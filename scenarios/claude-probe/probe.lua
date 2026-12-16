@@ -1,10 +1,10 @@
--- Claude probe: checks, on a live Claude Code chat, the records impulsor reads for Claude (architecture 3.4). They were
+-- Claude probe: checks, on a live Claude Code chat, the records impulsor reads for Claude. They were
 -- built from documentation and recorded files, not from a live chat:
--- - identity: the transcript's `version` and `entrypoint`, checked at the first send against host.require (R12);
+-- - identity: the transcript's `version` and `entrypoint`, checked at the first send against host.require;
 -- - isolation: the opening context before Claude's first answer, and each subagent's own transcript, found through
---   SubagentStop's `agent_transcript_path` (R20, R21). The marker is a canary nothing lists, so the check must find
+--   SubagentStop's `agent_transcript_path`. The marker is a canary nothing lists, so the check must find
 --   the context and pass;
--- - quiesce: Stop's `background_tasks` and every SubagentStart's SubagentStop (R23);
+-- - quiesce: Stop's `background_tasks` and every SubagentStart's SubagentStop;
 -- - a background agent's notification turn: the turn's reply is its answer.
 -- No prompt needs a tool but the one subagent, so no approval should appear; one that does stops the run as blocked.
 precondition({ scenario = "claude-probe/setup", outcome = "completed" })

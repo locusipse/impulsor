@@ -3,9 +3,9 @@
  * @brief Implements `impulsor.decide` and `impulsor.stop`: history entries that touch nothing outside the engine.
  *
  * A decision is recorded as an activity so that every reply-driven branch, with the values that decided it, is in
- * the run's history for a grader (R5), and a replay that decides differently diverges. A stop is an activity that
+ * the run's history for a grader, and a replay that decides differently diverges. A stop is an activity that
  * always fails: the engine fails the run with the failed activity's error, so the run's own failure carries
- * `{"outcome", "reason"}` (G7) instead of the generic message a Lua error gets.
+ * `{"outcome", "reason"}` instead of the generic message a Lua error gets.
  * @see impulsor.activities
  */
 module;

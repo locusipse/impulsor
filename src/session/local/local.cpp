@@ -1,5 +1,5 @@
 /// @file
-/// @brief Implements the local host: sessions on pseudo-terminals, emulated by libghostty-vt, drained by one I/O thread (ADR 0009).
+/// @brief Implements the local host: sessions on pseudo-terminals, emulated by libghostty-vt, drained by one I/O thread.
 module;
 
 #include <csignal>
@@ -315,7 +315,7 @@ struct local_host::impl {
     flush_replies(s);
   }
 
-  // The terminal's replies to the program's questions: escape sequences, never a person's input (ADR 0002). They go out
+  // The terminal's replies to the program's questions: escape sequences, never a person's input. They go out
   // unless a caller is mid-write, when they wait for the next turn, so the thread that drains the output never blocks.
   void flush_replies(session_state& s) {
     if (s.reply_buffer.empty()) {

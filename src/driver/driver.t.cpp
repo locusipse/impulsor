@@ -1,4 +1,4 @@
-// The terminal and host work of the impulsor activities on the fake backend and the redacted T-071 rollouts
+// The terminal and host work of the impulsor activities on the fake backend and the redacted rollouts of the t071 campaign
 // (src/host/codex/testdata), grown line by line in a temporary sessions folder as Codex writes them. Each case names the
 // requirement it guards. Operations are driven round by round with a manual clock. Nothing here names the engine.
 #include <catch2/catch_test_macros.hpp>
@@ -29,7 +29,7 @@ auto const fixture_dir    = std::string{"/FIXTURE"};
 // rerun 3 chat B: its first turn (B1) is pre-yield; its opening context doesn't list the installed root.
 constexpr auto rerun3_b       = std::string_view{"01a2295e-f25d-7ea3-9bfe-a649bcff0196"};
 constexpr auto rerun3_b_first = std::string_view{"01a2295f-214a-7300-9240-dd105d179bb5"};
-// run 1 chat B: its opening context lists the installed root (finding 19).
+// run 1 chat B: its opening context lists the installed root.
 constexpr auto run1_b = std::string_view{"01a22851-e500-7602-b6f6-6daf8829db47"};
 
 auto at(std::string_view text) -> clock_point {
@@ -523,7 +523,7 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
   }
 }
 
-TEST_CASE("an approval at launch stops with blocked and types nothing (R7)", "[activities][launch][blocked]") {
+TEST_CASE("an approval at launch stops with blocked and types nothing", "[activities][launch][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
   bench.fake.script_screens("p3", backend::read_source::visible,
@@ -589,7 +589,7 @@ TEST_CASE("a chat that isn't ready in time is a driver error", "[activities][lau
   CHECK(bench.now - at("2026-11-29T10:00:00.000Z") >= std::chrono::seconds{60});
 }
 
-TEST_CASE("a /status read that never shows a session is retried, then fails the precheck (R2)", "[activities][launch]") {
+TEST_CASE("a /status read that never shows a session is retried, then fails the precheck", "[activities][launch]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", "x");
   bench.fake.script_screens("p3", backend::read_source::recent, {"› /status\n(loading)"});
@@ -600,7 +600,7 @@ TEST_CASE("a /status read that never shows a session is retried, then fails the 
   CHECK_FALSE(member(result, "thread_id"));
 }
 
-TEST_CASE("a thread created outside launch and ready, or a wrong cwd, fails the precheck (R2)", "[activities][launch]") {
+TEST_CASE("a thread created outside launch and ready, or a wrong cwd, fails the precheck", "[activities][launch]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   // A thread an hour old: another chat's.
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T09:00:00.000Z")));
@@ -614,14 +614,14 @@ TEST_CASE("a thread created outside launch and ready, or a wrong cwd, fails the 
   CHECK(text(result, "reason").contains("thread creation time"));
 }
 
-// The launch input with the R13 and R21 prechecks a scenario's configuration turns on.
+// The launch input with the process and plugin prechecks a scenario's configuration turns on.
 auto launch_with(std::string_view extra) -> std::string {
   auto input = launch_input();
   input.pop_back();
   return std::format("{},{}}}", input, extra);
 }
 
-TEST_CASE("an agent no run registered working in the fixture stops the launch before anything opens (R13)",
+TEST_CASE("an agent no run registered working in the fixture stops the launch before anything opens",
           "[activities][launch][process]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
@@ -677,7 +677,7 @@ TEST_CASE("an agent with child processes once ready stops the launch before /sta
   CHECK(text(clean, "outcome") == "ok");
 }
 
-TEST_CASE("a plugin the precheck requires off but enabled in Codex's settings stops the launch (R21)",
+TEST_CASE("a plugin the precheck requires off but enabled in Codex's settings stops the launch",
           "[activities][launch][host_config]") {
   auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
   auto const config = bench.folder.root() / "config.toml";
@@ -730,8 +730,7 @@ auto after_prompt(stage& bench, std::string_view thread, std::size_t lines) -> s
 
 } // namespace
 
-TEST_CASE("a first send confirms the turn it opened, the host identity and the opening context (R10, R12, R21)",
-          "[activities][send]") {
+TEST_CASE("a first send confirms the turn it opened, the host identity and the opening context", "[activities][send]") {
   // rerun 3 chat B: the rollout appears with the first turn, which started at 22:13:50.043Z.
   auto bench = stage(at("2026-11-29T22:13:49.000Z"));
   bench.folder.copy_others(rerun3_b);
@@ -751,7 +750,7 @@ TEST_CASE("a first send confirms the turn it opened, the host identity and the o
   CHECK(bench.count("prompt") == 1U);
 }
 
-TEST_CASE("an opening context that lists a forbidden root stops the first send (R21)", "[activities][send][isolation]") {
+TEST_CASE("an opening context that lists a forbidden root stops the first send", "[activities][send][isolation]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
   auto const input  = first_send(bench.pane, run1_b, std::format(R"(,"isolation":{{"absent":["{}"]}})", installed_root));
@@ -761,7 +760,7 @@ TEST_CASE("an opening context that lists a forbidden root stops the first send (
   CHECK(text(result, "turn_id") == "01a22852-0f7f-70d2-a5ec-c41422d8e986");
 }
 
-TEST_CASE("a host identity other than host.require stops the first send (R12)", "[activities][send][identity]") {
+TEST_CASE("a host identity other than host.require stops the first send", "[activities][send][identity]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
   auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","text":"Start.","first":true,"host":{{"source":"cli"}}}})",
@@ -772,7 +771,7 @@ TEST_CASE("a host identity other than host.require stops the first send (R12)", 
   CHECK(text(result, "identity.source") == "vscode");
 }
 
-TEST_CASE("a prompt the host never shows as a turn is a driver error (R10)", "[activities][send]") {
+TEST_CASE("a prompt the host never shows as a turn is a driver error", "[activities][send]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::send, first_send(bench.pane, run1_b))));
@@ -801,7 +800,7 @@ auto later_send(std::string_view pane, std::string_view extra = "") -> std::stri
 
 } // namespace
 
-TEST_CASE("a send waits for its window to open, and never sends after it closes (R11)", "[activities][send][window]") {
+TEST_CASE("a send waits for its window to open, and never sends after it closes", "[activities][send][window]") {
   auto       bench      = stage(at("2026-11-29T10:00:10.000Z"));
   auto const not_before = at("2026-11-29T10:00:20.000Z");
   auto const deadline   = at("2026-11-29T10:00:40.000Z");
@@ -820,7 +819,7 @@ TEST_CASE("a send waits for its window to open, and never sends after it closes 
   CHECK(member(result, "capture") != nullptr);
 }
 
-TEST_CASE("the host's turn end wins over a backend still reporting working, and the disagreement is kept (R11)",
+TEST_CASE("the host's turn end wins over a backend still reporting working, and the disagreement is kept",
           "[activities][send][window]") {
   // Run 1's B4: herdr said `working` at the host's task_complete. The send still goes inside its window.
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
@@ -846,7 +845,7 @@ TEST_CASE("the host's turn end wins over a backend still reporting working, and 
   CHECK(text(result, "disagreement.host") == "turn ended");
 }
 
-TEST_CASE("a message folded into a running turn is steered, not confirmed (R1)", "[activities][send]") {
+TEST_CASE("a message folded into a running turn is steered, not confirmed", "[activities][send]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
   bench.folder.write_synthetic(synthetic_thread, synthetic_head());
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done}); // herdr thinks it's idle; the host doesn't
@@ -862,7 +861,7 @@ TEST_CASE("a message folded into a running turn is steered, not confirmed (R1)",
   CHECK(text(result, "outcome") == "steered");
 }
 
-TEST_CASE("a blocked chat is never sent to (R7)", "[activities][send][blocked]") {
+TEST_CASE("a blocked chat is never sent to", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
   bench.folder.write_synthetic(synthetic_thread, synthetic_head());
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working, backend::agent_status::blocked});
@@ -873,7 +872,7 @@ TEST_CASE("a blocked chat is never sent to (R7)", "[activities][send][blocked]")
   CHECK_FALSE(bench.called("prompt"));
 }
 
-TEST_CASE("a reply quoting overlay text stops with screen evidence and the screen attached (R3)", "[activities][send][blocked]") {
+TEST_CASE("a reply quoting overlay text stops with screen evidence and the screen attached", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
   bench.folder.write_synthetic(synthetic_thread, synthetic_head());
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
@@ -886,7 +885,7 @@ TEST_CASE("a reply quoting overlay text stops with screen evidence and the scree
   CHECK_FALSE(bench.called("prompt"));
 }
 
-TEST_CASE("a question in the host log stops with host evidence (R3)", "[activities][send][blocked]") {
+TEST_CASE("a question in the host log stops with host evidence", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
   bench.folder.write_synthetic(
       synthetic_thread,
@@ -964,7 +963,7 @@ TEST_CASE("an ambiguous send whose turn never appeared reconciles to nothing", "
 
 // ---- impulsor.await_turn ---------------------------------------------------------------------------------------------
 
-TEST_CASE("await_turn waits for that turn to end and classifies it as of its end (R1)", "[activities][await]") {
+TEST_CASE("await_turn waits for that turn to end and classifies it as of its end", "[activities][await]") {
   // rerun 3 chat B's first turn ends at line 126 with a subagent it started still running: pre-yield.
   auto bench = stage(at("2026-11-29T22:14:00.000Z"));
   bench.folder.copy_others(rerun3_b);
@@ -989,7 +988,7 @@ TEST_CASE("await_turn waits for that turn to end and classifies it as of its end
   CHECK_FALSE(bench.called("prompt"));
 }
 
-TEST_CASE("an approval in the middle of a wait stops it with blocked (R7, R16)", "[activities][await][blocked]") {
+TEST_CASE("an approval in the middle of a wait stops it with blocked", "[activities][await][blocked]") {
   auto bench = stage(at("2026-11-29T22:14:00.000Z"));
   bench.folder.copy_others(rerun3_b);
   bench.folder.write_lines(rerun3_b, 13);
@@ -1049,7 +1048,7 @@ auto child_rollout(bool finished) -> std::string {
 
 } // namespace
 
-TEST_CASE("await_quiet waits until no subagent in scope is running, and reports the ones left at its timeout (R23)",
+TEST_CASE("await_quiet waits until no subagent in scope is running, and reports the ones left at its timeout",
           "[activities][quiet]") {
   auto bench = stage(at("2026-11-29T10:05:00.000Z"));
   bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done});
@@ -1084,7 +1083,7 @@ TEST_CASE("await_quiet waits until no subagent in scope is running, and reports 
   CHECK(size_of(timed_out, "running") == 1U);
 }
 
-// The Claude command is built before the tab is opened (architecture 3.2): a launch that can't build it opens no tab and
+// The Claude command is built before the tab is opened: a launch that can't build it opens no tab and
 // types nothing. The run's workspace is still opened first.
 TEST_CASE("a Claude launch whose command can't be built opens no tab", "[activities][launch][claude]") {
   auto       bench  = stage(at("2026-12-07T10:00:00.000Z")); // no claude_dir_ or hook command: the command can't be built
@@ -1167,7 +1166,7 @@ TEST_CASE("a /status Directory value that Codex wraps over several lines still n
       driver::parse_status_screen(screen, "/private/tmp/claude-501/elsewhere", "Local background server", "x").directory_);
 }
 
-// ---- Claude Code chats (architecture 3.4) ------------------------------------------------------------------------
+// ---- Claude Code chats -------------------------------------------------------------------------------------------
 
 namespace {
 
@@ -1262,7 +1261,7 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
 
 namespace {
 
-// An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds (architecture 3.9).
+// An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds.
 struct earlier_chat {
   std::string workspace;
   std::string pane;
@@ -1317,9 +1316,8 @@ auto reuse_input(std::string_view agent = "claude") -> std::string {
 
 } // namespace
 
-TEST_CASE(
-    "a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session (architecture 3.9)",
-    "[activities][launch][reuse]") {
+TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session",
+          "[activities][launch][reuse]") {
   auto       bench          = stage(at("2026-12-01T10:00:00.000Z"));
   auto const earlier        = stage_earlier_chat(bench);
   auto       bound          = std::vector<driver::launched_chat>{};
@@ -1344,7 +1342,7 @@ TEST_CASE(
   CHECK_FALSE(bench.called("create_tab"));
   CHECK_FALSE(bench.called("create_workspace impulsor-run-1"));
   CHECK_FALSE(bench.called(std::format("run {}", earlier.pane)));
-  // The binding is recorded under this run, so its sends, its release and R13 see the chat.
+  // The binding is recorded under this run, so its sends, its release and the process check see the chat.
   REQUIRE(bound.size() == 1);
   CHECK(bound.front().run_id_ == "run-1");
   CHECK(bound.front().pane_id_ == earlier.pane);
@@ -1354,8 +1352,7 @@ TEST_CASE(
   CHECK(bench.guard.owns_pane(earlier.pane));
 }
 
-TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded (architecture 3.9)",
-          "[activities][launch][reuse]") {
+TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded", "[activities][launch][reuse]") {
   SECTION("the pane runs another process") {
     auto bench = stage(at("2026-12-01T10:00:00.000Z"));
     stage_earlier_chat(bench, 88);
@@ -1407,8 +1404,7 @@ TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one r
   }
 }
 
-TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to a pending permission (R7, R10)",
-          "[activities][claude]") {
+TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to a pending permission", "[activities][claude]") {
   auto       bench = stage(at("2026-12-01T10:00:10.000Z"));
   auto const spool = bench.folder.root() / "claude.spool.jsonl";
   append(spool, spool_line(at("2026-12-01T10:00:01Z"), hook("SessionStart", R"(,"source":"startup")")));
@@ -1614,7 +1610,7 @@ TEST_CASE("a Claude turn ends at its Stop, with the reply, the transcript's tool
   }
 }
 
-TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then its opening context (R12, R20, R21)",
+TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then its opening context",
           "[activities][claude][identity]") {
   auto const run = [](std::string_view entrypoint, std::string_view listing, std::string_view require) {
     auto       bench      = stage(at("2026-12-01T10:00:10.000Z"));
@@ -1666,8 +1662,7 @@ TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then
   CHECK_FALSE(member(headless, "opening"));
 }
 
-TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidden marker (R21)",
-          "[activities][claude][isolation]") {
+TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidden marker", "[activities][claude][isolation]") {
   auto const run = [](std::string_view subagent_listing) {
     auto       bench = stage(at("2026-12-01T10:00:30.000Z"));
     auto const spool = bench.folder.root() / "sub.spool.jsonl";
@@ -1777,7 +1772,7 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
 
 TEST_CASE("a Claude turn not followed ends where it yielded, its background agent still out",
           "[activities][claude][background]") {
-  // T-071 B and CD on Claude: the next message goes in while the round's worker runs, as the Codex brief's
+  // The t071 campaign's B and CD on Claude: the next message goes in while the round's worker runs, as the Codex brief's
   // "within 15 s of the pre-yield report". Run 4's dispatch Stop reported the worker as a background task.
   auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
   auto const spool      = bench.folder.root() / "yield.spool.jsonl";
@@ -1843,8 +1838,8 @@ TEST_CASE("a Claude turn not followed doesn't hang when its agent delivered befo
 
 TEST_CASE("a Claude turn waited on for its dispatch ends when its agent starts, the turn still running",
           "[activities][claude][background]") {
-  // T-071 CD on Claude: D's request goes in while C's run is in flight, whether or not C's turn ever yields with its
-  // worker out (campaign t071-claude-20261202-5's C1 didn't). Claude Code's own subagents don't count.
+  // The t071 campaign's CD on Claude: D's request goes in while C's run is in flight, whether or not C's turn ever yields with
+  // its worker out (campaign t071-claude-20261202-5's C1 didn't). Claude Code's own subagents don't count.
   auto       bench      = stage(at("2026-12-02T10:42:05.000Z"));
   auto const spool      = bench.folder.root() / "dispatch.spool.jsonl";
   auto const transcript = bench.folder.root() / "dispatch.jsonl";
@@ -1875,7 +1870,7 @@ TEST_CASE("a Claude turn waited on for its dispatch ends when its agent starts, 
   CHECK(member(ended, "skills")->get_array().front().get_string() == "/w/skills/run");
 }
 
-TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included (R23)",
+TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
   auto const spool = bench.folder.root() / "own.spool.jsonl";
@@ -1896,7 +1891,7 @@ TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stoppe
   CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:04.000Z"))));
 }
 
-TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment (R23)", "[activities][claude][quiet]") {
+TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment", "[activities][claude][quiet]") {
   // Seen live (2.1.334): Claude Code's own subagents fire no SubagentStart, and their SubagentStop came up to 0.8 s
   // after the turn's Stop.
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
@@ -1917,7 +1912,7 @@ TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment
   CHECK(number(quiet, "quiet_at_ms") >= static_cast<double>(epoch_ms(at("2026-12-01T10:01:02.000Z"))));
 }
 
-TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task (R23)",
+TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
   auto const spool = bench.folder.root() / "quiet.spool.jsonl";
