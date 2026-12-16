@@ -14,5 +14,9 @@ it.
 
 When herdr changes protocol, regenerate this file from the new release, update
 `protocol_checked` and `version_checked` in `../herdr.cppm`, and fix whatever
-the contract tests then reject. Check herdr's licence covers redistributing
-this file before the repository goes public.
+the contract tests then reject.
+
+herdr is licensed under the
+[Apache License 2.0](https://github.com/herdrdev/herdr/blob/main/LICENSE),
+which allows redistributing this file; it is copied unchanged, and herdr ships
+no NOTICE file.
