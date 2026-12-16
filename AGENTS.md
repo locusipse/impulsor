@@ -7,10 +7,9 @@ only to documents in this repository or public ones.
 
 Scenario tests of the real interactive apps (Codex, Claude Code) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine),
-until the refactor (ADR 0008):
-impulsor becomes a terminal library and a single-session CLI without the
-engine, with its own terminal layer on libghostty-vt instead of herdr
-(ADR 0007).
+until the refactor under way: impulsor becomes a terminal library and a
+single-session CLI without the engine, with its own terminal layer on
+libghostty-vt instead of herdr.
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
@@ -18,9 +17,9 @@ Scope: interactive apps only; impulsor launches no headless run (`codex exec`,
 `claude -p`). It watches and records the apps as a person meets them, and
 never answers an approval.
 
-The decision records cited by number here and in the code (ADR 0002, 0006,
-0007, 0008, 0009) and the design notes that "architecture N" comments
-refer to are kept by the maintainers outside this repository. The behaviour
+Some code comments cite decision records (`ADR NNNN`), requirement numbers
+and design-note sections ("architecture N") by number; the maintainers keep
+those documents outside this repository. The behaviour
 that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
 [docs/scenario-api.md](docs/scenario-api.md); the code's contracts are the
 `///` comments of each `.cppm`.
@@ -31,12 +30,12 @@ that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
 |---|---|
 | The commands, outcomes and exit codes, the export envelope and the reference grader (the CLI contract) | [docs/cli.md](docs/cli.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
-| Running the live campaigns in `scenarios/` (T-071, the Claude probe, T-071 on Claude Code): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
+| Running the live campaigns in `scenarios/` (`t071`, the Claude probe, `t071` on Claude Code): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
 | The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
-| The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm), ADR 0009 |
+| The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm) |
 | The libghostty-vt wrapper (the local backend's terminal emulation), its vendoring and Zig build | [src/session/vt/vt.cppm](src/session/vt/vt.cppm), [docs/toolchain.md](docs/toolchain.md), [vendor/README.md](vendor/README.md) |
-| The pseudo-terminal layer of the local backend (a program on a pty: spawn, read, write, resize, signal, reap) and the scripted probe its tests start | [src/session/pty/pty.cppm](src/session/pty/pty.cppm), [src/tools/session_probe/main.cpp](src/tools/session_probe/main.cpp), ADR 0009 |
-| The local host (`session::host` on a pseudo-terminal and libghostty-vt): sessions, the I/O thread, events and subscriptions, derived status, processes, signals | [src/session/local/local.cppm](src/session/local/local.cppm), ADR 0009 |
+| The pseudo-terminal layer of the local backend (a program on a pty: spawn, read, write, resize, signal, reap) and the scripted probe its tests start | [src/session/pty/pty.cppm](src/session/pty/pty.cppm), [src/tools/session_probe/main.cpp](src/tools/session_probe/main.cpp) |
+| The local host (`session::host` on a pseudo-terminal and libghostty-vt): sessions, the I/O thread, events and subscriptions, derived status, processes, signals | [src/session/local/local.cppm](src/session/local/local.cppm) |
 | Recording a local session and replaying an asciicast | [src/session/recording/recording.cppm](src/session/recording/recording.cppm) |
 | The terminal backend: interface, ownership guard, fake, and herdr's socket API | [src/backend/backend.cppm](src/backend/backend.cppm), [src/backend/herdr/herdr.cppm](src/backend/herdr/herdr.cppm), [its schema fixture](src/backend/herdr/testdata/README.md) |
 | Packaging: release archives, the C++ runtime, setup | [scripts/release.sh](scripts/release.sh) |
@@ -76,10 +75,9 @@ own planning give it a change ID, `P-<number>`; a contributor needs none.
   Declare packages only in [cmake/dependencies.cmake](cmake/dependencies.cmake),
   pinned by release archive and SHA256, committed under `vendor/` with
   `git add -f`, and never modified. The one exception is centurion-engine,
-  a git submodule until both repositories are public ([docs/engine.md](docs/engine.md),
-  ADR 0006).
+  a git submodule until it publishes releases ([docs/engine.md](docs/engine.md)).
 - **Engine-free library.** Modules marked `ENGINE_FREE` in
-  `impulsor_add_module()` (backend, backend.herdr, session, session.vt, session.pty, session.local, host.*, digest, driver)
+  `impulsor_add_module()` (backend, backend.herdr, session, session.vt, session.pty, session.local, session.recording, host.*, digest, driver)
   must not link or import centurion-engine, directly or through a module
   that does; configure fails otherwise
   ([cmake/architecture.cmake](cmake/architecture.cmake)). Engine
@@ -91,7 +89,7 @@ own planning give it a change ID, `P-<number>`; a contributor needs none.
   decision is described in the pull request, and the maintainers record it as
   an ADR. This repository keeps no spec, architecture document or ADR of its
   own.
-- **Safety** (ADR 0002): no live codex, claude or herdr runs without
+- **Safety**: no live codex, claude or herdr runs without
   the maintainer's go-ahead in that session; never read credentials; never answer
   an approval; fixtures with real content are redacted (quote structure, not
   text).

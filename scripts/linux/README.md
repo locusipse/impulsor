@@ -17,11 +17,11 @@ Desktop on Apple silicon).
 
 ## What it checks
 
-`IMPULSOR_VT` is OFF on Linux (ADR 0009,
-[docs/toolchain.md](../../docs/toolchain.md)): the image has no Zig, and the
+`IMPULSOR_VT` is OFF on Linux
+([docs/toolchain.md](../../docs/toolchain.md)): the image has no Zig, and the
 pseudo-terminal, libghostty-vt, recorder and local-host layers are built only
 on macOS for now. This run builds and tests everything else, and verifies
-nothing of step 2's local backend until Linux follows.
+nothing of the local backend until Linux follows.
 
 ## Running
 
