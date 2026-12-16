@@ -1,5 +1,5 @@
 /// @file
-/// @brief A local SHA-256 (FIPS 180-4) for the engine-free terminal library (architecture 5.2).
+/// @brief A local SHA-256 (FIPS 180-4) for the engine-free terminal library.
 ///
 /// The host readers and the driver digest screens, replies, prompts and fixture files with this, so the library
 /// links no engine. The spelling is the engine's `sha256_hex`, byte for byte: the evidence digests stay comparable.
