@@ -1,5 +1,5 @@
 -- The t071 campaign on Claude Code, chats C and D, project colours-c: a second session is asked to
--- continue a run whose driver is still working. One run, because D's window depends on C1. The brief's window
+-- continue a run whose driver is still working. One run, because D's window depends on C1. That window
 -- opens at C's pre-yield report; on the session driver C may never yield with its worker out (campaign
 -- t071-claude-20261202-5's worker delivered mid-turn, and C ran its whole round in one turn). So C1 is waited on
 -- only until it dispatches its first agent, and D1 goes in within 30 s of that, C's run in flight. Planar's hand-off rule asks for confirmation that the previous driver and its children

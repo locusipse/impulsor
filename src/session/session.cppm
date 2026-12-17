@@ -7,9 +7,10 @@
 /// or the scripted fake) behind it and forwards one call to one call, so the existing operations behave as before;
 /// what herdr can't do answers `unsupported`.
 ///
-/// The value types of the backend that outlive step 2 are re-exported here, so a consumer of `host` imports this module
-/// alone; step 5 moves them. Nothing here answers anything: a host sends what it is asked to send, and the rule never
-/// to answer an approval stays with the activities. Every failure is a value, never an exception.
+/// The backend's value types that this interface uses are re-exported here, so a consumer of `host` imports this module
+/// alone; they move into this module when the herdr backend is removed. Nothing here answers anything: a host sends
+/// what it is asked to send, and the rule never to answer an approval stays with the activities. Every failure is a
+/// value, never an exception.
 export module impulsor.session;
 
 import impulsor.backend;

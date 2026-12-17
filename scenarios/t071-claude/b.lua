@@ -1,5 +1,5 @@
 -- The t071 campaign on Claude Code, chat B, project colours-b: the spec is amended while the round's
--- worker runs. The Codex brief's steps, on the session driver: B1's turn is taken as soon as it starts the worker,
+-- worker runs. The Codex campaign's steps, on the session driver: B1's turn is taken as soon as it starts the worker,
 -- and B2 is typed within 15 s of that, queued into the working chat: a worker can finish before the turn yields
 -- (run 7 saw one take 8 s), so waiting for an idle chat could miss it. Codex's 5-minute
 -- waits polled an orchestrator; here Claude Code delivers each worker's result itself, so B3 waits until the chat

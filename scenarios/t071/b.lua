@@ -1,6 +1,5 @@
--- The t071 campaign's live test of Planar, chat B. Checked against the
--- operator brief, which is the authority. Rerun 2 does not resume at B5; the resume
--- path stays for a session ruling, and reruns the full precheck.
+-- The t071 campaign's live test of Planar, chat B. A run starts at B1. The resume path below is kept for a
+-- maintainer who chooses to restart at B5; it reruns the full precheck.
 -- Resume from B5 with input.resume = {from = "B5", bindings_of = "<run id>"}.
 local cfg = config()
 local P = cfg.vars.prefix

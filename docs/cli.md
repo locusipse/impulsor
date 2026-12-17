@@ -59,7 +59,8 @@ implemented in
   or teardown.
   If a crash leaves the fixture locked, a subsequent attempt reports the
   lock owner and registry path. After confirming the previous process is
-  gone, use `impulsor --database REGISTRY release OWNER` to clear the lock.
+  gone, clear the lock with `impulsor --database REGISTRY release <campaign>`,
+  giving the reported owner as `<campaign>`.
 - **`impulsor doctor [--backend herdr|local]`** checks:
   - that the engine's database opens and serves `lua-5.5-v5`;
   - impulsor's tables and the chats still registered;
@@ -89,8 +90,6 @@ implemented in
 - **`impulsor view [run] [--once]`** shows the runs, or one run's lanes,
   live (`q` quits); `--once` prints one screen
   ([src/viewer/viewer.cppm](../src/viewer/viewer.cppm)).
-- **Not built yet:** the engine's own commands (those of
-  `centurion-workflow`, the engine's CLI) under `impulsor`.
 
 ## Outcomes and exit codes
 

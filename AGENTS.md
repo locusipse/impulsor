@@ -9,7 +9,11 @@ Scenario tests of the real interactive apps (Codex, Claude Code) through
 [herdr](https://herdr.dev), on [centurion-engine](https://github.com/locusipse/centurion-engine),
 until the refactor under way: impulsor becomes a terminal library and a
 single-session CLI without the engine, with its own terminal layer on
-libghostty-vt instead of herdr.
+libghostty-vt instead of herdr. Done: the engine-free session library, its
+herdr and local (pty and libghostty-vt) backends, and the consumer build
+(`IMPULSOR_LIBRARY_ONLY`, `impulsor::session_library`). Left: a CLI without
+the engine, then removing herdr and `extern/centurion-engine`
+([README status](README.md#status)).
 C++26 with named modules and `import std`, built with CMake presets, laid out
 like centurion-engine.
 
@@ -31,7 +35,7 @@ that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
 |---|---|
 | The commands, outcomes and exit codes, the export envelope and the reference grader (the CLI contract) | [docs/cli.md](docs/cli.md) |
 | The Lua scenario API | [docs/scenario-api.md](docs/scenario-api.md) |
-| Running the live campaigns in `scenarios/` (`t071`, the Claude probe, `t071` on Claude Code): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
+| Running the live campaigns in `scenarios/` (`t071`, the Claude probe, `t071` on Claude Code; maintainer records): variables, setup, teardown | [docs/guides/campaigns.md](docs/guides/campaigns.md) |
 | The shipped session scenarios (launch, send, capture) | [scenarios/session/README.md](scenarios/session/README.md) |
 | The session interface the driver uses (`host`, `terminal_host` over any terminal backend) | [src/session/session.cppm](src/session/session.cppm) |
 | The libghostty-vt wrapper (the local backend's terminal emulation), its vendoring and Zig build | [src/session/vt/vt.cppm](src/session/vt/vt.cppm), [docs/toolchain.md](docs/toolchain.md), [vendor/README.md](vendor/README.md) |
@@ -51,7 +55,8 @@ that scripts and graders depend on is in [docs/cli.md](docs/cli.md) and
 | The `impulsor` commands (run, campaign, doctor, release, note, export, grade), impulsor's own tables, the grader export and the reference grader | [src/cmds/impulsor/application.cppm](src/cmds/impulsor/application.cppm), [src/store/store.cppm](src/store/store.cppm), [src/evidence/evidence.cppm](src/evidence/evidence.cppm), [docs/cli.md](docs/cli.md) |
 | The Codex reader's test data and its redaction | [src/host/codex/testdata/README.md](src/host/codex/testdata/README.md) |
 | Contributing: prerequisites, build and test, pull requests, reporting bugs | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Third-party packages | [vendor/README.md](vendor/README.md) |
+| Notable changes by version; a change that adds a capability or changes behaviour adds a line under the unreleased version | [CHANGELOG.md](CHANGELOG.md) |
+| Third-party packages and the licence notices a release carries | [vendor/README.md](vendor/README.md), [cmake/licenses.cmake](cmake/licenses.cmake) |
 | The engine submodule: cloning, updating, how it builds | [docs/engine.md](docs/engine.md) |
 | C++ style, modules, naming, Doxygen, CMake, tests | [project-standards/cpp](https://github.com/locusipse/project-standards/tree/main/cpp) |
 | Writing scenarios and the library: replay, keys, style | [project-standards/lua](https://github.com/locusipse/project-standards/tree/main/lua), then [docs/scenario-api.md](docs/scenario-api.md) |

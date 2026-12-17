@@ -68,7 +68,7 @@ The bump from `cbdf7db` brought:
 ## Cloning and updating
 
 ```sh
-git clone --recurse-submodules git@github.com:locusipse/impulsor.git
+git clone --recurse-submodules https://github.com/locusipse/impulsor.git
 # or, in an existing clone:
 git submodule update --init
 ```

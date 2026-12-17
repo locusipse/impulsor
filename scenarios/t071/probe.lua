@@ -1,6 +1,6 @@
 -- The t071 campaign's probe of Planar: a launched chat and its subagent must see the fixture's
 -- PLANAR_HOME, and no thread in the tree may list the installed plugin.
--- Checked against the operator brief, which is the authority. It requires the campaign's setup run;
+-- It requires the campaign's setup run;
 -- A, B and CD require this run to have completed (precondition in each).
 local cfg = config()
 local home = cfg.fixture.dir .. "/home"

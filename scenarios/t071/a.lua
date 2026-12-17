@@ -1,5 +1,4 @@
--- The t071 campaign's live test of Planar, chat A. Checked against the
--- operator brief, which is the authority.
+-- The t071 campaign's live test of Planar, chat A.
 local cfg = config()
 local P = cfg.vars.prefix
 

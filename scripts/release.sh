@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds the release archive for this machine's platform: dist/impulsor_<version>_<os>_<arch>.tar.gz, with
-# bin/impulsor, the licence and the README, and its line in dist/checksums.txt. On macOS the archive
-# also carries this LLVM's libc++, libc++abi and libunwind in lib/, found through @executable_path/../lib, since a
-# static C++ runtime clashes with the system's (cmake/llvm-toolchain.cmake). The archive's impulsor is run before
-# the archive is written.
+# bin/impulsor, the licence, the README and the third-party licence notices (licenses/<package>/), and its line in
+# dist/checksums.txt. On macOS the archive also carries this LLVM's libc++, libc++abi and libunwind in lib/, found
+# through @executable_path/../lib, since a static C++ runtime clashes with the system's (cmake/llvm-toolchain.cmake).
+# The archive's impulsor is run before the archive is written.
 # Usage: scripts/release.sh [tag]
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -25,7 +25,9 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME/bin"
 cp build/dist/bin/impulsor "$STAGE/$NAME/bin/impulsor"
 cp LICENSE README.md "$STAGE/$NAME/"
+# The licence notices of every third-party package linked into the binary, under licenses/<package>/.
 cmake --install build/dist --prefix "$STAGE/$NAME" --component terminal-licenses >/dev/null
+cmake --install build/dist --prefix "$STAGE/$NAME" --component third-party-licenses >/dev/null
 # The generic session scenarios ship with the binary, for tools that supervise sessions through impulsor.
 mkdir -p "$STAGE/$NAME/scenarios"
 cp -R scenarios/session "$STAGE/$NAME/scenarios/session"

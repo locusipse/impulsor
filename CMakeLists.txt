@@ -40,6 +40,9 @@ if(NOT IMPULSOR_LIBRARY_ONLY)
   # The CLI and scenario suite use the engine from this checkout's submodule (docs/engine.md).
   set(CENTURION_ENGINE_SANITIZER "${IMPULSOR_SANITIZER}" CACHE STRING "" FORCE)
   add_subdirectory(extern/centurion-engine EXCLUDE_FROM_ALL SYSTEM)
+  # The notices of the packages linked into bin/impulsor, for the release archive.
+  include(cmake/licenses.cmake)
+  impulsor_install_third_party_licenses()
 endif()
 
 add_subdirectory(src)

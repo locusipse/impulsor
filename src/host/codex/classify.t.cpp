@@ -1,5 +1,5 @@
 // Turn kinds, send outcomes and host question records. The rerun-3 kinds are the ones the
-// driver logged live (herdr-logs/rerun-3/driver-B.jsonl and driver-CD.jsonl), ported from the prototype's
+// driver logged live in that run's chats B, C and D, ported from the prototype's
 // test_chat.py `Classification` cases. Sends and questions use synthetic records: no fixture has a steered send,
 // and the one real question record is outside the t071 campaign, so its structure is rebuilt here without its text.
 #include <catch2/catch_test_macros.hpp>
