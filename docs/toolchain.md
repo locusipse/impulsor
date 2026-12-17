@@ -22,6 +22,11 @@ CI: the local gates (`make test-all`, `make test PRESET=asan`) are the check.
 brew install llvm cmake ninja doxygen zig
 ```
 
+Homebrew installs its current Zig, which may not be 0.17.1. Check with
+`zig version`; if it differs, download the 0.17.1 archive for your platform
+from [ziglang.org/download](https://ziglang.org/download/), unpack it, and
+configure with `-DIMPULSOR_ZIG=/path/to/zig-0.17.1/zig`.
+
 ## Zig and libghostty-vt
 
 impulsor's own terminal backend emulates the terminal with
@@ -74,7 +79,8 @@ under `vendor/`.
 - **Distribution builds need Zig too.** The `dist` preset links the library
   into the release binary, so `scripts/release.sh` needs the same Zig, and the
   archive must carry the notices of the libraries linked in
-  (`scripts/release.sh` installs them).
+  (`scripts/release.sh` installs them; [vendor/README.md](../vendor/README.md#licence-notices-in-release-archives)
+  lists them).
 
 ## Building the session library in a consumer
 

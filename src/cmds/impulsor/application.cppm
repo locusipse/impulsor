@@ -1,5 +1,5 @@
 /// @file
-/// @brief Assembles the `impulsor` command tree: `version`, `run`, `doctor` and `release` (docs/cli.md).
+/// @brief Assembles the `impulsor` command tree; docs/cli.md lists the commands.
 ///
 /// `run` builds a scenario's bundle source from the embedded library, starts it as an engine run with the impulsor
 /// activities registered over the terminal backend, waits for it, records it in impulsor's tables, and exits with

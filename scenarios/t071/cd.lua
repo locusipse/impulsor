@@ -1,6 +1,5 @@
 -- The t071 campaign's live test of Planar, chats C and D. One run, because
--- D's window depends on C1's turn end. Checked against the operator brief,
--- which is the authority.
+-- D's window depends on C1's turn end.
 local cfg = config()
 local P = cfg.vars.prefix
 

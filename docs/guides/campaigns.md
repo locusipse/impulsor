@@ -1,5 +1,15 @@
 # Running a campaign
 
+This guide records how the maintainers run the live campaigns `t071`,
+`t071-claude` and `claude-probe`; they need fixture projects, with their
+snapshots and listings, that are not published, and `t071` and `t071-claude`
+also need a Planar skill that Planar has since removed. To try impulsor on
+your own machine, start with the [session scenarios](../../scenarios/session/README.md),
+which run in any directory you name, or copy `scenarios/claude-probe/` and
+point it at a small project of your own (its setup restores the project
+from a snapshot you make and checks it against a listing of its digests;
+see [fixture](../scenario-api.md#campaign-setup-and-teardown)).
+
 How to run the campaigns in `scenarios/` live. What a campaign does, and how
 setup and teardown work, is below and in the
 [Scenario API](../scenario-api.md#campaign-setup-and-teardown); the
@@ -39,8 +49,9 @@ auto mode's own first-use dialog doesn't take over the input box.
 variables as `t071` plus `CLAUDE_VERSION`. B types its amendment into the working chat once
 B's turn has dispatched the worker, and Claude queues it into that turn;
 CD sends D's request once C's turn has dispatched its first agent. Its fixture
-snapshot must say `driver: session` in `home/profiles/minimal.yaml`, the
-route Planar's run skill allows on Claude Code's interactive CLI. The chat
+snapshot must say `driver: session` in `home/profiles/minimal.yaml`: Planar's run skill then
+keeps the orchestration in the chat itself (the session driver), the only
+route it allows on Claude Code's interactive CLI. The chat
 loads the worktree's plugin with `--plugin-dir`, switches the installed one
 off in its own settings, starts on the profile's session-driver model
 (`claude-sonnet-5-5`, medium effort: Planar refuses another), and runs in
@@ -55,6 +66,6 @@ shell lines: Claude Code asks about variable expansions (`H=…; ls $H`,
 
 - [`scenarios/t071/`](../../scenarios/t071/): the Planar `t071` live test as scenarios.
 - [`scenarios/claude-probe/`](../../scenarios/claude-probe/): a live check of the Claude Code host.
-- [`scenarios/t071-claude/`](../../scenarios/t071-claude/): `t071` on Claude Code, under Planar's session driver.
+- [`scenarios/t071-claude/`](../../scenarios/t071-claude/): `t071` on Claude Code, with the orchestration in the chat.
 - [`scenarios/session/`](../../scenarios/session/README.md): generic launch, send and capture scenarios for a
   tool that supervises long sessions; they ship in the release archive.

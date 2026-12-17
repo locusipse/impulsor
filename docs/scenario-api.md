@@ -1,6 +1,6 @@
 # Scenario API (Lua)
 
-Status: draft. A scenario is a Lua script run as a centurion-engine workflow.
+A scenario is a Lua script run as a centurion-engine workflow.
 The impulsor library defined here is concatenated in front of it at bundle
 build time. Everything in this API eventually becomes `workflow.activity`
 calls, so every effect is recorded and every replay is checked against the
@@ -77,8 +77,8 @@ These are the engine's rules, stated for scenario authors:
     running: `t.kind` is `pre-yield` and `t.pending` lists them. An agent
     the turn resumed with `SendMessage` counts as one of its background
     agents. Chat B of `t071`
-    on Claude sends its next message there. A session driver doesn't
-    always yield with a worker out: one that finishes first is delivered
+    on Claude sends its next message there. A turn doesn't always yield
+    with an agent still out: an agent that finishes first is delivered
     mid-turn. `A:turn(s, {dispatch = true})` ends as soon as the turn
     starts an agent of a named type (`t.kind` is `dispatched`, the turn
     still running), which `t071`'s CD uses for D's window and B for its
@@ -256,5 +256,5 @@ the earlier run:
   `resume` without `bindings_of` stops with `driver_error`.
 
 Because the run input records this, a replay is still deterministic. The
-input should also name the session ruling the resume implements, so the
-evidence shows why the run continued.
+input should also record why the run resumed, so the evidence shows why it
+continued.

@@ -7,14 +7,32 @@ offline once the toolchain is installed. CPM uses this directory as
 centurion-engine's (its `vendor/README.md`): every tree is byte-for-byte its
 pinned archive, and nothing here is ever modified.
 
-| Directory | Package | Source archive |
-|---|---|---|
-| `glaze/30c4/` | Glaze 9.1.0 | `https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v9.1.0` |
-| `catch2/2535/` | Catch2 3.16.1 | `https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1` |
-| `zstd/fb4c/` | Zstandard 1.6.0 | `https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz` |
-| `ftxui/9266/` | FTXUI 7.0.3 (MIT) | `https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3` |
-| `ghostty_vt/f52a/` | libghostty-vt 1.0.2, source (MIT) | `https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2.tar.gz` |
-| `ghostty_vt_deps/f7d9/` | libghostty-vt 1.0.2, the dependency packages its Zig build reads with `--system` | `https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2-deps.tar.gz` |
+| Directory | Package | Licence | Source archive |
+|---|---|---|---|
+| `glaze/30c4/` | Glaze 9.1.0 | MIT | `https://codeload.github.com/stephenberry/glaze/tar.gz/refs/tags/v9.1.0` |
+| `catch2/2535/` | Catch2 3.16.1 (tests only) | BSL-1.0 | `https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1` |
+| `zstd/fb4c/` | Zstandard 1.6.0 | BSD-3-Clause or GPL-2.0 | `https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz` |
+| `ftxui/9266/` | FTXUI 7.0.3 | MIT | `https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v7.0.3` |
+| `ghostty_vt/f52a/` | libghostty-vt 1.0.2, source | MIT | `https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2.tar.gz` |
+| `ghostty_vt_deps/f7d9/` | libghostty-vt 1.0.2, the dependency packages its Zig build reads with `--system` | See [libghostty-vt](#libghostty-vt) | `https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2-deps.tar.gz` |
+
+## Licence notices in release archives
+
+`bin/impulsor` links these packages and, through the engine submodule
+(`extern/centurion-engine/vendor/`), Lua (MIT), SQLite (public domain), RE2
+(BSD-3-Clause), Abseil (Apache-2.0), Botan (BSD-2-Clause), Quill (MIT), CLI11
+(BSD-3-Clause) and uuidv7-h (Apache-2.0). Catch2 is linked into the tests
+only. `scripts/release.sh` installs every linked package's notices into the
+archive under `licenses/<package>/`: the install component
+`third-party-licenses` ([cmake/licenses.cmake](../cmake/licenses.cmake)) for
+the packages above and `terminal-licenses` for libghostty-vt and its
+dependencies. Configure fails when a notice file is missing. List what a
+release carries with:
+
+```sh
+cmake --install build/<preset> --prefix /tmp/notices --component third-party-licenses
+cmake --install build/<preset> --prefix /tmp/notices --component terminal-licenses
+```
 
 Check a tree with:
 
@@ -72,8 +90,8 @@ Licences: libghostty-vt is MIT. `deps/libghostty-vt-third-party.json` in the
 source tree lists the rest: highway (Apache-2.0 OR BSD-3-Clause), simdutf
 (Apache-2.0 OR MIT), uucode (MIT AND Unicode-3.0), wuffs (Apache-2.0 OR MIT) and
 translate_c (MIT) are marked linked; aro (MIT AND Unicode-3.0) is used at build
-time only. A release archive that links the library has to ship these notices
-([architecture 3.12](../docs/architecture.md#312-packaging)).
+time only. A release archive that links the library has to ship these notices;
+`scripts/release.sh` installs them ([docs/toolchain.md](../docs/toolchain.md)).
 The uucode package omits two notices listed in its licence. The release
 bundles those files from the corresponding [upstream
 revision](https://github.com/jacobsandlund/uucode/tree/1fb73433bba5d93366c57f23ff2e9d7939746500/licenses).
