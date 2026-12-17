@@ -15,24 +15,24 @@ auto const fixture = std::filesystem::path{"/FIXTURE"};
 
 // A terminal host over the scripted fake, with one open group.
 struct bench {
-  backend::fake          fake;
-  session::terminal_host host{fake};
-  session::group         group;
+  backend::fake          fake_;
+  session::terminal_host host_{fake_};
+  session::group         group_;
 
   bench() {
-    auto opened = host.open_group("impulsor-run-1", fixture);
+    auto opened = host_.open_group("impulsor-run-1", fixture);
     REQUIRE(opened.has_value());
-    group = *opened;
+    group_ = *opened;
   }
 
   // The calls since @p mark.
   [[nodiscard]] auto since(std::size_t mark) const -> std::vector<std::string> {
-    auto const& calls = fake.calls();
+    auto const& calls = fake_.calls();
     return {calls.begin() + static_cast<std::ptrdiff_t>(mark), calls.end()};
   }
 
   [[nodiscard]] auto mark() const -> std::size_t {
-    return fake.calls().size();
+    return fake_.calls().size();
   }
 };
 
@@ -49,57 +49,57 @@ auto request(std::string group_id) -> session::spawn_request {
 
 TEST_CASE("each operation forwards exactly one backend call", "[session][terminal_host]") {
   auto       t   = bench{};
-  auto const sid = t.group.session_id_;
-  CHECK(t.group.group_id_ == "w1");
+  auto const sid = t.group_.session_id_;
+  CHECK(t.group_.group_id_ == "w1");
   CHECK(t.since(0) == std::vector<std::string>{"create_workspace impulsor-run-1 /FIXTURE"});
 
   auto at = t.mark();
-  CHECK(t.host.info()->version_ == "fake");
+  CHECK(t.host_.info()->version_ == "fake");
   CHECK(t.since(at) == std::vector<std::string>{"ping"});
 
   at = t.mark();
-  CHECK(t.host.group_label("w1") == std::string{"impulsor-run-1"});
+  CHECK(t.host_.group_label("w1") == std::string{"impulsor-run-1"});
   CHECK(t.since(at) == std::vector<std::string>{"workspace_label w1"});
 
   at = t.mark();
-  CHECK(t.host.send_text(sid, "hello").has_value());
+  CHECK(t.host_.send_text(sid, "hello").has_value());
   CHECK(t.since(at) == std::vector<std::string>{std::format("send_text {} hello", sid)});
 
   at              = t.mark();
   auto const keys = std::vector<std::string>{"enter"};
-  CHECK(t.host.send_keys(sid, keys).has_value());
+  CHECK(t.host_.send_keys(sid, keys).has_value());
   CHECK(t.since(at) == std::vector<std::string>{std::format("send_keys {} enter", sid)});
 
   at = t.mark();
-  CHECK(t.host.prompt(sid, "Continue.").has_value());
+  CHECK(t.host_.prompt(sid, "Continue.").has_value());
   CHECK(t.since(at) == std::vector<std::string>{std::format("prompt {} Continue.", sid)});
 
-  t.fake.script_screens(sid, {"ready"});
+  t.fake_.script_screens(sid, {"ready"});
   at = t.mark();
-  CHECK(t.host.read(sid, session::read_source::recent, 200)->text_ == "ready");
+  CHECK(t.host_.read(sid, session::read_source::recent, 200)->text_ == "ready");
   CHECK(t.since(at) == std::vector<std::string>{std::format("read {} recent 200", sid)});
 
-  t.fake.script_agent(sid, "codex", {session::agent_status::working});
+  t.fake_.script_agent(sid, "codex", {session::agent_status::working});
   at               = t.mark();
-  auto const state = t.host.status(sid);
+  auto const state = t.host_.status(sid);
   REQUIRE(state.has_value());
   CHECK(state->agent_ == "codex");
   CHECK(state->status_ == session::agent_status::working);
   CHECK(t.since(at) == std::vector<std::string>{std::format("agent {}", sid)});
 
   at = t.mark();
-  CHECK(t.host.list_processes(sid).has_value());
+  CHECK(t.host_.list_processes(sid).has_value());
   CHECK(t.since(at) == std::vector<std::string>{std::format("process_info {}", sid)});
 
   at = t.mark();
-  CHECK(t.host.close_group("w1").has_value());
+  CHECK(t.host_.close_group("w1").has_value());
   CHECK(t.since(at) == std::vector<std::string>{"close_workspace w1"});
 }
 
 TEST_CASE("spawn opens a tab and runs the exact command line in it", "[session][terminal_host]") {
   auto       t       = bench{};
   auto const at      = t.mark();
-  auto const started = t.host.spawn(request(t.group.group_id_));
+  auto const started = t.host_.spawn(request(t.group_.group_id_));
   REQUIRE(started.has_value());
   CHECK(started->group_id_ == "w1");
   CHECK(started->tab_id_ == "t2");
@@ -109,11 +109,11 @@ TEST_CASE("spawn opens a tab and runs the exact command line in it", "[session][
 
 TEST_CASE("a terminal adapter rejects direct launch before opening a tab", "[session][terminal_host]") {
   auto       t       = bench{};
-  auto       attempt = request(t.group.group_id_);
+  auto       attempt = request(t.group_.group_id_);
   auto const at      = t.mark();
   attempt.command_.clear();
   attempt.argv_      = {"/usr/bin/true"};
-  auto const started = t.host.spawn(attempt);
+  auto const started = t.host_.spawn(attempt);
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == session::error_kind::unsupported);
   CHECK_FALSE(started.error().opened_.has_value());
@@ -122,8 +122,8 @@ TEST_CASE("a terminal adapter rejects direct launch before opening a tab", "[ses
 
 TEST_CASE("a spawn that fails after the tab opened carries the IDs it opened", "[session][terminal_host]") {
   auto t = bench{};
-  t.fake.fail_next("run", backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
-  auto const started = t.host.spawn(request(t.group.group_id_));
+  t.fake_.fail_next("run", backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
+  auto const started = t.host_.spawn(request(t.group_.group_id_));
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == backend::error_kind::rejected);
   CHECK(started.error().error_.code_ == "pane_gone");
@@ -135,9 +135,9 @@ TEST_CASE("a spawn that fails after the tab opened carries the IDs it opened", "
 
 TEST_CASE("a spawn that fails before the tab opened carries no IDs", "[session][terminal_host]") {
   auto t = bench{};
-  t.fake.fail_next("create_tab", backend::error{.kind_ = backend::error_kind::unreachable, .code_ = {}, .message_ = "down"});
+  t.fake_.fail_next("create_tab", backend::error{.kind_ = backend::error_kind::unreachable, .code_ = {}, .message_ = "down"});
   auto const at      = t.mark();
-  auto const started = t.host.spawn(request(t.group.group_id_));
+  auto const started = t.host_.spawn(request(t.group_.group_id_));
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == backend::error_kind::unreachable);
   CHECK_FALSE(started.error().opened_.has_value());
@@ -147,24 +147,24 @@ TEST_CASE("a spawn that fails before the tab opened carries no IDs", "[session][
 TEST_CASE("a spawn the terminal can't honour is unsupported and calls nothing", "[session][terminal_host]") {
   auto t        = bench{};
   auto at       = t.mark();
-  auto with_env = request(t.group.group_id_);
+  auto with_env = request(t.group_.group_id_);
   with_env.env_.emplace_back("KEY", "value");
-  auto const refused = t.host.spawn(with_env);
+  auto const refused = t.host_.spawn(with_env);
   REQUIRE_FALSE(refused.has_value());
   CHECK(refused.error().error_.kind_ == backend::error_kind::unsupported);
   CHECK_FALSE(refused.error().opened_.has_value());
 
-  auto sized  = request(t.group.group_id_);
+  auto sized  = request(t.group_.group_id_);
   sized.size_ = session::size{.cols_ = 100, .rows_ = 30};
-  CHECK(t.host.spawn(sized).error().error_.kind_ == backend::error_kind::unsupported);
+  CHECK(t.host_.spawn(sized).error().error_.kind_ == backend::error_kind::unsupported);
 
-  auto with_recording            = request(t.group.group_id_);
+  auto with_recording            = request(t.group_.group_id_);
   with_recording.recording_path_ = fixture / "session.cast";
-  auto const refused_recording   = t.host.spawn(with_recording);
+  auto const refused_recording   = t.host_.spawn(with_recording);
   REQUIRE_FALSE(refused_recording.has_value());
   CHECK(refused_recording.error().error_.kind_ == backend::error_kind::unsupported);
   CHECK_FALSE(refused_recording.error().opened_.has_value());
-  auto const status = t.host.recording_status(t.group.session_id_);
+  auto const status = t.host_.recording_status(t.group_.session_id_);
   REQUIRE_FALSE(status.has_value());
   CHECK(status.error().kind_ == backend::error_kind::unsupported);
   CHECK(t.since(at).empty());
@@ -172,25 +172,25 @@ TEST_CASE("a spawn the terminal can't honour is unsupported and calls nothing", 
 
 TEST_CASE("resize, kill and the exit status are unsupported, and call nothing", "[session][terminal_host]") {
   auto       t   = bench{};
-  auto const sid = t.group.session_id_;
+  auto const sid = t.group_.session_id_;
   auto const at  = t.mark();
-  CHECK(t.host.resize(sid, session::size{.cols_ = 100, .rows_ = 30}).error().kind_ == backend::error_kind::unsupported);
-  CHECK(t.host.kill(sid, session::stop_signal::interrupt).error().kind_ == backend::error_kind::unsupported);
-  CHECK(t.host.exit_status_of(sid).error().kind_ == backend::error_kind::unsupported);
+  CHECK(t.host_.resize(sid, session::size{.cols_ = 100, .rows_ = 30}).error().kind_ == backend::error_kind::unsupported);
+  CHECK(t.host_.kill(sid, session::stop_signal::interrupt).error().kind_ == backend::error_kind::unsupported);
+  CHECK(t.host_.exit_status_of(sid).error().kind_ == backend::error_kind::unsupported);
   CHECK(t.since(at).empty());
 }
 
 TEST_CASE("the terminal adapter cannot capture stdout and touches no pane", "[session][terminal_host][stdout]") {
   auto       t          = bench{};
   auto const at         = t.mark();
-  auto       attempt    = request(t.group.group_id_);
+  auto       attempt    = request(t.group_.group_id_);
   attempt.stdout_limit_ = 64;
-  auto const started    = t.host.spawn(attempt);
+  auto const started    = t.host_.spawn(attempt);
   REQUIRE_FALSE(started.has_value());
   CHECK(started.error().error_.kind_ == session::error_kind::unsupported);
   CHECK_FALSE(started.error().opened_.has_value());
 
-  auto const capture = t.host.take_stdout(t.group.session_id_);
+  auto const capture = t.host_.take_stdout(t.group_.session_id_);
   REQUIRE_FALSE(capture.has_value());
   CHECK(capture.error().kind_ == session::error_kind::unsupported);
   CHECK(t.since(at).empty());
@@ -198,10 +198,10 @@ TEST_CASE("the terminal adapter cannot capture stdout and touches no pane", "[se
 
 TEST_CASE("a snapshot is the visible screen, and events and subscriptions are inert", "[session][terminal_host]") {
   auto       t   = bench{};
-  auto const sid = t.group.session_id_;
-  t.fake.script_screens(sid, {"line one\nline two"});
+  auto const sid = t.group_.session_id_;
+  t.fake_.script_screens(sid, {"line one\nline two"});
   auto       at       = t.mark();
-  auto const snapshot = t.host.take_snapshot(sid);
+  auto const snapshot = t.host_.take_snapshot(sid);
   REQUIRE(snapshot.has_value());
   CHECK(snapshot->session_id_ == sid);
   CHECK(snapshot->text_ == "line one\nline two");
@@ -210,26 +210,26 @@ TEST_CASE("a snapshot is the visible screen, and events and subscriptions are in
   CHECK(t.since(at) == std::vector<std::string>{std::format("read {} visible", sid)});
 
   at = t.mark();
-  CHECK(t.host.events(sid, 0)->empty());
+  CHECK(t.host_.events(sid, 0)->empty());
   auto       called = 0;
-  auto const id     = t.host.subscribe(sid, [&](session::event const&) { ++called; });
+  auto const id     = t.host_.subscribe(sid, [&](session::event const&) { ++called; });
   REQUIRE(id.has_value());
-  CHECK(t.host.unsubscribe(*id).has_value());
-  CHECK(t.host.unsubscribe(*id).error().kind_ == backend::error_kind::rejected);
+  CHECK(t.host_.unsubscribe(*id).has_value());
+  CHECK(t.host_.unsubscribe(*id).error().kind_ == backend::error_kind::rejected);
   CHECK(called == 0);
   CHECK(t.since(at).empty());
 }
 
 TEST_CASE("close closes the session's tab, and only one this host opened", "[session][terminal_host]") {
   auto       t       = bench{};
-  auto const started = t.host.spawn(request(t.group.group_id_));
+  auto const started = t.host_.spawn(request(t.group_.group_id_));
   REQUIRE(started.has_value());
   auto const at = t.mark();
-  CHECK(t.host.close("p99").error().kind_ == backend::error_kind::not_owned);
+  CHECK(t.host_.close("p99").error().kind_ == backend::error_kind::not_owned);
   CHECK(t.since(at).empty());
-  CHECK(t.host.close(started->session_id_).has_value());
+  CHECK(t.host_.close(started->session_id_).has_value());
   CHECK(t.since(at) == std::vector<std::string>{std::format("close_tab {}", started->tab_id_)});
-  CHECK(t.host.close(started->session_id_).error().kind_ == backend::error_kind::not_owned);
+  CHECK(t.host_.close(started->session_id_).error().kind_ == backend::error_kind::not_owned);
 }
 
 TEST_CASE("not_owned from the ownership guard passes through unchanged", "[session][terminal_host]") {

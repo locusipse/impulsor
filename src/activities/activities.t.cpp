@@ -76,29 +76,29 @@ public:
 
 // One chat on the fake backend, behind the guard, with services over a sessions folder and a manual clock.
 struct stage {
-  sessions_folder        folder;
-  backend::fake          fake;
-  backend::owned         guard{fake};
-  session::terminal_host adapter{guard};
-  codex::session_index   sessions{folder.root(), std::nullopt};
-  clock_point            now{};
-  activities::services   services;
-  std::string            pane;
+  sessions_folder        folder_;
+  backend::fake          fake_;
+  backend::owned         guard_{fake_};
+  session::terminal_host adapter_{guard_};
+  codex::session_index   sessions_{folder_.root(), std::nullopt};
+  clock_point            now_{};
+  activities::services   services_;
+  std::string            pane_;
 
-  explicit stage(clock_point start) : now(start) {
-    services.terminal_ = &adapter;
-    services.sessions_ = &sessions;
-    services.now_      = [this] { return now; };
-    auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
+  explicit stage(clock_point start) : now_(start) {
+    services_.terminal_ = &adapter_;
+    services_.sessions_ = &sessions_;
+    services_.now_      = [this] { return now_; };
+    auto const ws       = guard_.create_workspace("impulsor-test", fixture_dir);
     REQUIRE(ws.has_value());
-    pane = ws->pane_id_;
+    pane_ = ws->pane_id_;
   }
 
   auto start(activities::kind which, std::string input, activities::evidence_hooks hooks = {})
       -> std::unique_ptr<activities::operation> {
     return activities::start(which,
                              activities::request{.run_id_ = "run-1", .command_key_ = "A1", .input_json_ = std::move(input)},
-                             services, std::move(hooks));
+                             services_, std::move(hooks));
   }
 
   // Advances @p operation until it finishes, moving the clock by each requested delay and calling @p between after
@@ -110,7 +110,7 @@ struct stage {
       if (next.done_) {
         return std::move(*next.done_);
       }
-      now += next.wait_;
+      now_ += next.wait_;
       if (between) {
         between(round);
       }
@@ -120,12 +120,12 @@ struct stage {
   }
 
   [[nodiscard]] auto called(std::string_view prefix) const -> bool {
-    return std::ranges::any_of(fake.calls(), [&](auto const& call) { return call.starts_with(prefix); });
+    return std::ranges::any_of(fake_.calls(), [&](auto const& call) { return call.starts_with(prefix); });
   }
 
   [[nodiscard]] auto count(std::string_view prefix) const -> std::size_t {
     return static_cast<std::size_t>(
-        std::ranges::count_if(fake.calls(), [&](auto const& call) { return call.starts_with(prefix); }));
+        std::ranges::count_if(fake_.calls(), [&](auto const& call) { return call.starts_with(prefix); }));
   }
 };
 
@@ -205,7 +205,7 @@ TEST_CASE("each activity has a namespaced contract with the effect class its rec
 
 TEST_CASE("malformed input fails the activity without touching the backend", "[activities][contract]") {
   auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
-  auto const before = bench.fake.calls().size();
+  auto const before = bench.fake_.calls().size();
   for (auto const& [which, input] : std::vector<std::pair<activities::kind, std::string>>{
            {activities::kind::send, R"({"pane_id":"p1","text":"hi"})"},
            {activities::kind::send, R"({"pane_id":"p1","thread_id":"t","text":"hi","surprise":1})"},
@@ -216,7 +216,7 @@ TEST_CASE("malformed input fails the activity without touching the backend", "[a
     CHECK(result.status_ == activities::result_status::failed);
     CHECK(result.error_class_ == "invalid_input");
   }
-  CHECK(bench.fake.calls().size() == before);
+  CHECK(bench.fake_.calls().size() == before);
 }
 
 TEST_CASE("impulsor.digest agrees with the engine's sha256_hex", "[activities][digest]") {
@@ -381,7 +381,7 @@ TEST_CASE("decide echoes its decision, and stop always fails with the run's outc
 
   auto const refused = bench.drive(*bench.start(activities::kind::stop, R"({"outcome":"completed","reason":"x"})"));
   CHECK(refused.error_class_ == "invalid_input");
-  CHECK(bench.fake.calls().size() == 1U); // only the bench's own workspace
+  CHECK(bench.fake_.calls().size() == 1U); // only the bench's own workspace
   CHECK(activities::descriptor(activities::kind::stop).required_capabilities_.empty());
 }
 
@@ -392,7 +392,7 @@ TEST_CASE("a precondition passes only when the latest run of the scenario ended 
   auto const input  = R"({"campaign":"c1","scenario":"t071/probe","outcome":"completed"})";
   auto       latest = std::optional<activities::earlier_run>{};
   auto       asked  = std::string{};
-  bench.services.latest_run_ =
+  bench.services_.latest_run_ =
       [&](std::string_view campaign, std::string_view scenario,
           std::string_view excluding) -> std::expected<std::optional<activities::earlier_run>, std::string> {
     asked = std::format("{} {} {}", campaign, scenario, excluding);
@@ -414,7 +414,7 @@ TEST_CASE("a precondition passes only when the latest run of the scenario ended 
   CHECK(text(passed, "outcome") == "ok");
   CHECK(text(passed, "found_run") == "r0");
 
-  bench.services.latest_run_ = {};
+  bench.services_.latest_run_ = {};
   CHECK(text(ask(), "outcome") == "driver_error");
   CHECK(activities::descriptor(activities::kind::precondition).effect_ == engine::store::activity_effect::pure);
 }

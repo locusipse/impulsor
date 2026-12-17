@@ -122,27 +122,27 @@ public:
 
 // One chat on the fake backend, behind the guard, with services over a sessions folder and a manual clock.
 struct stage {
-  sessions_folder        folder;
-  backend::fake          fake;
-  backend::owned         guard{fake};
-  session::terminal_host adapter{guard};
-  codex::session_index   sessions{folder.root(), std::nullopt};
-  clock_point            now{};
-  driver::services       services;
-  std::string            pane;
+  sessions_folder        folder_;
+  backend::fake          fake_;
+  backend::owned         guard_{fake_};
+  session::terminal_host adapter_{guard_};
+  codex::session_index   sessions_{folder_.root(), std::nullopt};
+  clock_point            now_{};
+  driver::services       services_;
+  std::string            pane_;
 
-  explicit stage(clock_point start) : now(start) {
-    services.terminal_ = &adapter;
-    services.sessions_ = &sessions;
-    services.now_      = [this] { return now; };
-    auto const ws      = guard.create_workspace("impulsor-test", fixture_dir);
+  explicit stage(clock_point start) : now_(start) {
+    services_.terminal_ = &adapter_;
+    services_.sessions_ = &sessions_;
+    services_.now_      = [this] { return now_; };
+    auto const ws       = guard_.create_workspace("impulsor-test", fixture_dir);
     REQUIRE(ws.has_value());
-    pane = ws->pane_id_;
+    pane_ = ws->pane_id_;
   }
 
   auto start(driver::kind which, std::string input, driver::evidence_hooks hooks = {}) -> std::unique_ptr<driver::operation> {
     return driver::start(which, driver::request{.run_id_ = "run-1", .command_key_ = "A1", .input_json_ = std::move(input)},
-                         services, std::move(hooks));
+                         services_, std::move(hooks));
   }
 
   // Advances @p operation until it finishes, moving the clock by each requested delay and calling @p between after
@@ -154,7 +154,7 @@ struct stage {
       if (next.done_) {
         return std::move(*next.done_);
       }
-      now += next.wait_;
+      now_ += next.wait_;
       if (between) {
         between(round);
       }
@@ -164,12 +164,12 @@ struct stage {
   }
 
   [[nodiscard]] auto called(std::string_view prefix) const -> bool {
-    return std::ranges::any_of(fake.calls(), [&](auto const& call) { return call.starts_with(prefix); });
+    return std::ranges::any_of(fake_.calls(), [&](auto const& call) { return call.starts_with(prefix); });
   }
 
   [[nodiscard]] auto count(std::string_view prefix) const -> std::size_t {
     return static_cast<std::size_t>(
-        std::ranges::count_if(fake.calls(), [&](auto const& call) { return call.starts_with(prefix); }));
+        std::ranges::count_if(fake_.calls(), [&](auto const& call) { return call.starts_with(prefix); }));
   }
 };
 
@@ -290,20 +290,20 @@ TEST_CASE("a thread ID's UUIDv7 time is the thread's creation time", "[activitie
 
 TEST_CASE("capture reads the screen, status and processes of an owned pane, and refuses another", "[activities][capture]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done});
-  bench.fake.script_screens(bench.pane, backend::read_source::visible, {"the screen"});
-  bench.fake.script_processes(backend::processes{
-      .pane_id_    = bench.pane,
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::done});
+  bench.fake_.script_screens(bench.pane_, backend::read_source::visible, {"the screen"});
+  bench.fake_.script_processes(backend::processes{
+      .pane_id_    = bench.pane_,
       .shell_pid_  = 100,
       .foreground_ = {backend::process{.pid_ = 7, .name_ = "codex", .argv_ = {"codex"}, .cwd_ = fixture_dir}}});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane))));
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane_))));
   CHECK(text(result, "outcome") == "ok");
   CHECK(text(result, "status") == "done");
   CHECK(text(result, "screen") == "the screen");
   CHECK(text(result, "screen_sha256").size() == 64U);
   CHECK(size_of(result, "foreground") == 1U);
 
-  auto const foreign = bench.fake.create_tab("w9", "t071-A", fixture_dir);
+  auto const foreign = bench.fake_.create_tab("w9", "t071-A", fixture_dir);
   REQUIRE(foreign.has_value());
   auto const refused =
       parsed(bench.drive(*bench.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", foreign->pane_id_))));
@@ -316,20 +316,20 @@ TEST_CASE("capture reads the screen, status and processes of an owned pane, and 
 TEST_CASE("capture says whether a Claude chat waits at its input box, and reports a showing prompt without answering",
           "[activities][capture]") {
   auto bench = stage(at("2026-12-03T10:00:00.000Z"));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
-  bench.fake.script_screens(bench.pane, backend::read_source::visible, {"──────\n❯ \n──────\n"});
-  bench.fake.script_processes(backend::processes{.pane_id_ = bench.pane, .shell_pid_ = 100, .foreground_ = {}});
-  auto const idle = parsed(bench.drive(*bench.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane))));
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
+  bench.fake_.script_screens(bench.pane_, backend::read_source::visible, {"──────\n❯ \n──────\n"});
+  bench.fake_.script_processes(backend::processes{.pane_id_ = bench.pane_, .shell_pid_ = 100, .foreground_ = {}});
+  auto const idle = parsed(bench.drive(*bench.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", bench.pane_))));
   CHECK(text(idle, "outcome") == "ok");
   CHECK(flag(idle, "input_ready") == true);
   CHECK(member(idle, "blocked") == nullptr);
 
   auto other = stage(at("2026-12-03T10:00:00.000Z"));
-  other.fake.script_processes(backend::processes{.pane_id_ = other.pane, .shell_pid_ = 100, .foreground_ = {}});
-  other.fake.script_agent(other.pane, "claude", {backend::agent_status::blocked});
-  other.fake.script_screens(other.pane, backend::read_source::visible,
-                            {"Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"});
-  auto const asked = parsed(other.drive(*other.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", other.pane))));
+  other.fake_.script_processes(backend::processes{.pane_id_ = other.pane_, .shell_pid_ = 100, .foreground_ = {}});
+  other.fake_.script_agent(other.pane_, "claude", {backend::agent_status::blocked});
+  other.fake_.script_screens(other.pane_, backend::read_source::visible,
+                             {"Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n"});
+  auto const asked = parsed(other.drive(*other.start(driver::kind::capture, std::format(R"({{"pane_id":"{}"}})", other.pane_))));
   CHECK(text(asked, "outcome") == "ok"); // an observation, not a stop: the caller decides
   CHECK(flag(asked, "input_ready") == false);
   CHECK(text(asked, "blocked.signal") == "status");
@@ -345,11 +345,11 @@ namespace {
 // Scripts a chat that becomes ready after two `working` checks, one codex process in the fixture, and a /status
 // screen with a thread created a second after launch.
 auto script_ready_chat(stage& bench, std::string_view pane, std::string_view thread) -> void {
-  bench.fake.script_agent(pane, "codex",
-                          {backend::agent_status::unknown, backend::agent_status::working, backend::agent_status::idle});
-  bench.fake.script_screens(pane, backend::read_source::visible, {"› "});
-  bench.fake.script_screens(pane, backend::read_source::recent, {status_screen(thread)});
-  bench.fake.script_processes(
+  bench.fake_.script_agent(pane, "codex",
+                           {backend::agent_status::unknown, backend::agent_status::working, backend::agent_status::idle});
+  bench.fake_.script_screens(pane, backend::read_source::visible, {"› "});
+  bench.fake_.script_screens(pane, backend::read_source::recent, {status_screen(thread)});
+  bench.fake_.script_processes(
       backend::processes{.pane_id_    = std::string(pane),
                          .shell_pid_  = 100,
                          .foreground_ = {backend::process{.pid_  = 4242,
@@ -385,10 +385,10 @@ TEST_CASE("launch opens a tab in the run's workspace, waits for ready, prechecks
   CHECK(bench.called("run p3 codex -s workspace-write -a on-request"));
   CHECK(bench.called("send_text p3 /status"));
   CHECK(bench.called("send_keys p3 enter"));
-  CHECK(bench.services.workspaces_.at("run-1") == "w2");
+  CHECK(bench.services_.workspaces_.at("run-1") == "w2");
 
   // A second chat of the same run gets a tab in the same workspace.
-  script_ready_chat(bench, "p4", thread_created_at(bench.now + std::chrono::seconds{1}));
+  script_ready_chat(bench, "p4", thread_created_at(bench.now_ + std::chrono::seconds{1}));
   auto const second = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(second, "outcome") == "ok");
   CHECK(text(second, "workspace_id") == "w2");
@@ -426,15 +426,15 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
   auto const overview      = modal("  Model:               GPT-5.5");
   auto const composer      = "› Ask Codex to do anything\n\n  GPT-5.5 default · /FIXTURE\n  ? for shortcuts\n";
   auto const sent_commands = [&] {
-    return bench.fake.calls() | std::views::filter([](std::string const& call) {
+    return bench.fake_.calls() | std::views::filter([](std::string const& call) {
              return call.starts_with("send_text ") || call.starts_with("send_keys ");
            });
   };
   auto const drive = [&] { return parsed(bench.drive(*bench.start(driver::kind::launch, launch_input()))); };
 
   SECTION("binds only from the two checked tabs") {
-    bench.fake.script_screens("p3", backend::read_source::visible,
-                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), composer});
+    bench.fake_.script_screens("p3", backend::read_source::visible,
+                               {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), composer});
     auto const result = drive();
     CHECK(text(result, "outcome") == "ok");
     CHECK(text(result, "thread_id") == thread);
@@ -455,8 +455,8 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
     auto const at        = different.find("Local background server");
     REQUIRE(at != std::string::npos);
     different.replace(at, std::string_view{"Local background server"}.size(), "Remote server");
-    bench.fake.script_screens("p3", backend::read_source::visible,
-                              {"› ", "› ", "› ", "› ", overview, modal(different), modal(session), composer});
+    bench.fake_.script_screens("p3", backend::read_source::visible,
+                               {"› ", "› ", "› ", "› ", overview, modal(different), modal(session), composer});
     auto const result = drive();
     CHECK(text(result, "outcome") == "needs_session");
     CHECK(flag(result, "precheck.server") == false);
@@ -466,8 +466,8 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
 
   SECTION("an approval before Escape stops without capturing the account") {
     auto blocked = modal(session) + "\nWould you like to run the following command?";
-    bench.fake.script_screens("p3", backend::read_source::visible,
-                              {"› ", "› ", "› ", "› ", overview, modal(configuration), std::move(blocked)});
+    bench.fake_.script_screens("p3", backend::read_source::visible,
+                               {"› ", "› ", "› ", "› ", overview, modal(configuration), std::move(blocked)});
     auto const result = drive();
     CHECK(text(result, "outcome") == "blocked");
     CHECK(text(result, "blocked.signal") == "overlay");
@@ -479,7 +479,7 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
 
   SECTION("an approval in the first cropped status frame omits account data") {
     auto blocked = session + "\nWould you like to run the following command?";
-    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "› ", std::move(blocked)});
+    bench.fake_.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "› ", std::move(blocked)});
     auto const result = drive();
     CHECK(text(result, "outcome") == "blocked");
     CHECK(text(result, "blocked.signal") == "overlay");
@@ -490,10 +490,10 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
 
   SECTION("a cropped Session tab after Escape is not the composer") {
     auto const cropped = "› " + session;
-    bench.fake.script_screens("p3", backend::read_source::visible,
-                              {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), cropped});
-    auto bound                = false;
-    bench.services.bind_chat_ = [&](driver::launched_chat const&) -> std::expected<void, std::string> {
+    bench.fake_.script_screens("p3", backend::read_source::visible,
+                               {"› ", "› ", "› ", "› ", overview, modal(configuration), modal(session), cropped});
+    auto bound                 = false;
+    bench.services_.bind_chat_ = [&](driver::launched_chat const&) -> std::expected<void, std::string> {
       bound = true;
       return {};
     };
@@ -508,14 +508,15 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
   }
 
   SECTION("a cropped modal visible before submission receives no Enter") {
-    bench.fake.script_screens("p3", backend::read_source::visible, {"› ", "› ", "› ", "   Overview   Configuration   Session\n"});
+    bench.fake_.script_screens("p3", backend::read_source::visible,
+                               {"› ", "› ", "› ", "   Overview   Configuration   Session\n"});
     auto const result = drive();
     CHECK(text(result, "outcome") == "needs_session");
     CHECK(std::ranges::equal(sent_commands(), std::array<std::string_view, 1>{"send_text p3 /status"}));
   }
 
   SECTION("scrollback alone cannot authorize modal keys") {
-    bench.fake.script_screens("p3", backend::read_source::recent, {overview, modal(configuration), modal(session)});
+    bench.fake_.script_screens("p3", backend::read_source::recent, {overview, modal(configuration), modal(session)});
     auto const result = drive();
     CHECK(text(result, "outcome") == "needs_session");
     CHECK_FALSE(bench.called("send_keys p3 right"));
@@ -526,8 +527,8 @@ TEST_CASE("Codex tabbed status binds from Configuration and Session after openin
 TEST_CASE("an approval at launch stops with blocked and types nothing", "[activities][launch][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
-  bench.fake.script_screens("p3", backend::read_source::visible,
-                            {"› ", "Would you like to run the following command?\n› 1. Yes, just this once"});
+  bench.fake_.script_screens("p3", backend::read_source::visible,
+                             {"› ", "Would you like to run the following command?\n› 1. Yes, just this once"});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(result, "outcome") == "blocked");
   CHECK(text(result, "blocked.evidence") == "screen");
@@ -541,8 +542,8 @@ TEST_CASE("a Codex folder-trust dialog blocks launch before the status command",
   auto bench = stage(at("2026-12-03T10:00:00.000Z"));
   script_ready_chat(bench, "p3", "x");
   // The local host can report idle while the Codex 0.174.0 startup prompt waits for a person.
-  bench.fake.script_agent("p3", "codex", {backend::agent_status::idle});
-  bench.fake.script_screens("p3", backend::read_source::visible, {R"(Folder access
+  bench.fake_.script_agent("p3", "codex", {backend::agent_status::idle});
+  bench.fake_.script_screens("p3", backend::read_source::visible, {R"(Folder access
 /FIXTURE
 
 Trust this folder? Codex can read, edit, and run files here.
@@ -565,12 +566,12 @@ enter continue · esc back
 // Claude Code 2.1.335 asks whether to trust a folder it hasn't been told to trust ("Yes, I trust this folder" /
 // "No, exit"). A launch never accepts it: it stops with blocked and types nothing.
 TEST_CASE("a Claude Code trust dialog at launch stops with blocked and types nothing", "[activities][launch][blocked]") {
-  auto bench                          = stage(at("2026-12-03T10:00:00.000Z"));
-  bench.services.claude_dir_          = bench.folder.root() / "claude";
-  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
-  bench.fake.script_agent("p3", "claude", {backend::agent_status::idle});
-  bench.fake.script_screens("p3", backend::read_source::visible,
-                            {"Accessing workspace:\n/FIXTURE\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n"});
+  auto bench                           = stage(at("2026-12-03T10:00:00.000Z"));
+  bench.services_.claude_dir_          = bench.folder_.root() / "claude";
+  bench.services_.claude_hook_command_ = "'/opt/impulsor' claude-hook";
+  bench.fake_.script_agent("p3", "claude", {backend::agent_status::idle});
+  bench.fake_.script_screens("p3", backend::read_source::visible,
+                             {"Accessing workspace:\n/FIXTURE\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n"});
   auto const input  = std::format(R"({{"label":"A","cwd":"{}","command":"claude","agent":"claude"}})", fixture_dir);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, input)));
   CHECK(text(result, "outcome") == "blocked");
@@ -582,17 +583,17 @@ TEST_CASE("a Claude Code trust dialog at launch stops with blocked and types not
 
 TEST_CASE("a chat that isn't ready in time is a driver error", "[activities][launch]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
-  bench.fake.script_agent("p3", "codex", {backend::agent_status::working});
+  bench.fake_.script_agent("p3", "codex", {backend::agent_status::working});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(result, "outcome") == "driver_error");
   CHECK(text(result, "reason").contains("not ready in 60 s"));
-  CHECK(bench.now - at("2026-11-29T10:00:00.000Z") >= std::chrono::seconds{60});
+  CHECK(bench.now_ - at("2026-11-29T10:00:00.000Z") >= std::chrono::seconds{60});
 }
 
 TEST_CASE("a /status read that never shows a session is retried, then fails the precheck", "[activities][launch]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", "x");
-  bench.fake.script_screens("p3", backend::read_source::recent, {"› /status\n(loading)"});
+  bench.fake_.script_screens("p3", backend::read_source::recent, {"› /status\n(loading)"});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(result, "outcome") == "needs_session");
   CHECK(number(result, "precheck.status_reads") == 3.0);
@@ -604,7 +605,7 @@ TEST_CASE("a thread created outside launch and ready, or a wrong cwd, fails the 
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   // A thread an hour old: another chat's.
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T09:00:00.000Z")));
-  bench.fake.script_processes(
+  bench.fake_.script_processes(
       backend::processes{.pane_id_    = "p3",
                          .shell_pid_  = 100,
                          .foreground_ = {backend::process{.pid_ = 1, .name_ = "codex", .argv_ = {}, .cwd_ = "/elsewhere"}}});
@@ -632,10 +633,10 @@ TEST_CASE("an agent no run registered working in the fixture stops the launch be
       {.pid_ = 902, .ppid_ = 1, .argv_ = {"claude"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},      // another agent
       {.pid_ = 903, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = std::filesystem::path{"/FIXTURE-other"}}, // only a prefix
   };
-  bench.services.processes_ = [&table] {
+  bench.services_.processes_ = [&table] {
     return std::expected<std::vector<impulsor::host::machine::process>, std::string>(table);
   };
-  bench.services.all_registered_chats_ = [&registered] {
+  bench.services_.all_registered_chats_ = [&registered] {
     return std::expected<std::vector<driver::launched_chat>, std::string>(registered);
   };
   auto const stray = parsed(bench.drive(*bench.start(driver::kind::launch, launch_with(R"("only_registered":true)"))));
@@ -662,7 +663,7 @@ TEST_CASE("an agent with child processes once ready stops the launch before /sta
       {.pid_ = 4242, .ppid_ = 100, .argv_ = {"codex"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},
       {.pid_ = 5000, .ppid_ = 4242, .argv_ = {"node", "mcp-server.js"}, .cwd_ = std::filesystem::path{"/FIXTURE"}},
   };
-  bench.services.processes_ = [&table] {
+  bench.services_.processes_ = [&table] {
     return std::expected<std::vector<impulsor::host::machine::process>, std::string>(table);
   };
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_with(R"("no_children":true)"))));
@@ -672,7 +673,7 @@ TEST_CASE("an agent with child processes once ready stops the launch before /sta
   CHECK_FALSE(bench.called("send_text p3 /status"));
 
   table.pop_back();
-  script_ready_chat(bench, "p4", thread_created_at(bench.now + std::chrono::seconds{1}));
+  script_ready_chat(bench, "p4", thread_created_at(bench.now_ + std::chrono::seconds{1}));
   auto const clean = parsed(bench.drive(*bench.start(driver::kind::launch, launch_with(R"("no_children":true)"))));
   CHECK(text(clean, "outcome") == "ok");
 }
@@ -680,9 +681,9 @@ TEST_CASE("an agent with child processes once ready stops the launch before /sta
 TEST_CASE("a plugin the precheck requires off but enabled in Codex's settings stops the launch",
           "[activities][launch][host_config]") {
   auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
-  auto const config = bench.folder.root() / "config.toml";
+  auto const config = bench.folder_.root() / "config.toml";
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
-  bench.services.codex_config_ = config;
+  bench.services_.codex_config_ = config;
   std::ofstream(config) << "[plugins.\"planar@planar\"]\nenabled = true\n";
   auto const input   = launch_with(R"("plugins_disabled":["planar@planar","absent@x"])");
   auto const enabled = parsed(bench.drive(*bench.start(driver::kind::launch, input)));
@@ -701,7 +702,7 @@ TEST_CASE("two codex processes in the pane are a driver error", "[activities][la
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
   script_ready_chat(bench, "p3", thread_created_at(at("2026-11-29T10:00:01.000Z")));
   auto const codex_process = backend::process{.pid_ = 1, .name_ = "codex", .argv_ = {}, .cwd_ = fixture_dir};
-  bench.fake.script_processes(
+  bench.fake_.script_processes(
       backend::processes{.pane_id_ = "p3", .shell_pid_ = 100, .foreground_ = {codex_process, codex_process}});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(result, "outcome") == "driver_error");
@@ -722,7 +723,7 @@ auto first_send(std::string_view pane, std::string_view thread, std::string_view
 auto after_prompt(stage& bench, std::string_view thread, std::size_t lines) -> std::function<void(std::size_t)> {
   return [&bench, thread = std::string(thread), lines, written = false](std::size_t) mutable {
     if (!written && bench.called("prompt")) {
-      bench.folder.write_lines(thread, lines);
+      bench.folder_.write_lines(thread, lines);
       written = true;
     }
   };
@@ -733,9 +734,9 @@ auto after_prompt(stage& bench, std::string_view thread, std::size_t lines) -> s
 TEST_CASE("a first send confirms the turn it opened, the host identity and the opening context", "[activities][send]") {
   // rerun 3 chat B: the rollout appears with the first turn, which started at 22:13:50.043Z.
   auto bench = stage(at("2026-11-29T22:13:49.000Z"));
-  bench.folder.copy_others(rerun3_b);
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
-  auto const input  = first_send(bench.pane, rerun3_b, std::format(R"(,"isolation":{{"absent":["{}"]}})", installed_root));
+  bench.folder_.copy_others(rerun3_b);
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
+  auto const input  = first_send(bench.pane_, rerun3_b, std::format(R"(,"isolation":{{"absent":["{}"]}})", installed_root));
   auto const result = parsed(bench.drive(*bench.start(driver::kind::send, input), after_prompt(bench, rerun3_b, 13)));
   INFO(glz::write_json(result).value_or(""));
   CHECK(text(result, "outcome") == "ok");
@@ -752,8 +753,8 @@ TEST_CASE("a first send confirms the turn it opened, the host identity and the o
 
 TEST_CASE("an opening context that lists a forbidden root stops the first send", "[activities][send][isolation]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
-  auto const input  = first_send(bench.pane, run1_b, std::format(R"(,"isolation":{{"absent":["{}"]}})", installed_root));
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
+  auto const input  = first_send(bench.pane_, run1_b, std::format(R"(,"isolation":{{"absent":["{}"]}})", installed_root));
   auto const result = parsed(bench.drive(*bench.start(driver::kind::send, input), after_prompt(bench, run1_b, 13)));
   CHECK(text(result, "outcome") == "needs_session");
   CHECK(text(result, "reason").contains(installed_root));
@@ -762,9 +763,9 @@ TEST_CASE("an opening context that lists a forbidden root stops the first send",
 
 TEST_CASE("a host identity other than host.require stops the first send", "[activities][send][identity]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
   auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","text":"Start.","first":true,"host":{{"source":"cli"}}}})",
-                                  bench.pane, run1_b);
+                                  bench.pane_, run1_b);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::send, input), after_prompt(bench, run1_b, 13)));
   CHECK(text(result, "outcome") == "needs_session");
   CHECK(text(result, "reason") == "host identity mismatch: source");
@@ -773,8 +774,8 @@ TEST_CASE("a host identity other than host.require stops the first send", "[acti
 
 TEST_CASE("a prompt the host never shows as a turn is a driver error", "[activities][send]") {
   auto bench = stage(at("2026-11-29T17:19:55.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, first_send(bench.pane, run1_b))));
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, first_send(bench.pane_, run1_b))));
   CHECK(text(result, "outcome") == "driver_error");
   CHECK(text(result, "reason") == "no new turn 30 s after sending");
   CHECK(member(result, "sent_at_ms") != nullptr);
@@ -804,12 +805,12 @@ TEST_CASE("a send waits for its window to open, and never sends after it closes"
   auto       bench      = stage(at("2026-11-29T10:00:10.000Z"));
   auto const not_before = at("2026-11-29T10:00:20.000Z");
   auto const deadline   = at("2026-11-29T10:00:40.000Z");
-  bench.folder.write_synthetic(synthetic_thread, synthetic_head());
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
+  bench.folder_.write_synthetic(synthetic_thread, synthetic_head());
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
   auto const window = std::format(R"(,"not_before_ms":{},"deadline_ms":{})", epoch_ms(not_before), epoch_ms(deadline));
   auto       early  = false;
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane, window)), [&](std::size_t) {
-    early = early || (bench.now < not_before && bench.called("prompt"));
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_, window)), [&](std::size_t) {
+    early = early || (bench.now_ < not_before && bench.called("prompt"));
   }));
   CHECK_FALSE(early);
   CHECK(text(result, "outcome") == "missed_window");
@@ -823,15 +824,15 @@ TEST_CASE("the host's turn end wins over a backend still reporting working, and 
           "[activities][send][window]") {
   // Run 1's B4: herdr said `working` at the host's task_complete. The send still goes inside its window.
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
-  bench.folder.write_synthetic(
+  bench.folder_.write_synthetic(
       synthetic_thread,
       synthetic_head() +
           R"({"timestamp":"2026-11-29T10:00:09.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"a"}}
 )");
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane)), [&](std::size_t) {
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_)), [&](std::size_t) {
     if (bench.called("prompt")) {
-      bench.folder.write_synthetic(
+      bench.folder_.write_synthetic(
           synthetic_thread,
           synthetic_head() +
               R"({"timestamp":"2026-11-29T10:00:09.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"a"}}
@@ -847,11 +848,11 @@ TEST_CASE("the host's turn end wins over a backend still reporting working, and 
 
 TEST_CASE("a message folded into a running turn is steered, not confirmed", "[activities][send]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
-  bench.folder.write_synthetic(synthetic_thread, synthetic_head());
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done}); // herdr thinks it's idle; the host doesn't
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane)), [&](std::size_t) {
+  bench.folder_.write_synthetic(synthetic_thread, synthetic_head());
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::done}); // herdr thinks it's idle; the host doesn't
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_)), [&](std::size_t) {
     if (bench.called("prompt")) {
-      bench.folder.write_synthetic(
+      bench.folder_.write_synthetic(
           synthetic_thread,
           synthetic_head() +
               R"({"timestamp":"2026-11-29T10:00:10.200Z","type":"response_item","payload":{"type":"message","role":"user"}}
@@ -863,9 +864,9 @@ TEST_CASE("a message folded into a running turn is steered, not confirmed", "[ac
 
 TEST_CASE("a blocked chat is never sent to", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
-  bench.folder.write_synthetic(synthetic_thread, synthetic_head());
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working, backend::agent_status::blocked});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane))));
+  bench.folder_.write_synthetic(synthetic_thread, synthetic_head());
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working, backend::agent_status::blocked});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_))));
   CHECK(text(result, "outcome") == "blocked");
   CHECK(text(result, "blocked.signal") == "status");
   CHECK(text(result, "blocked.evidence") == "screen");
@@ -874,10 +875,10 @@ TEST_CASE("a blocked chat is never sent to", "[activities][send][blocked]") {
 
 TEST_CASE("a reply quoting overlay text stops with screen evidence and the screen attached", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
-  bench.folder.write_synthetic(synthetic_thread, synthetic_head());
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
-  bench.fake.script_screens(bench.pane, backend::read_source::visible, {"• The overlay says \"Yes, just this once\".\n› "});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane))));
+  bench.folder_.write_synthetic(synthetic_thread, synthetic_head());
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
+  bench.fake_.script_screens(bench.pane_, backend::read_source::visible, {"• The overlay says \"Yes, just this once\".\n› "});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_))));
   CHECK(text(result, "outcome") == "blocked");
   CHECK(text(result, "blocked.evidence") == "screen");
   CHECK(text(result, "blocked.matched") == "Yes, just this once");
@@ -887,13 +888,13 @@ TEST_CASE("a reply quoting overlay text stops with screen evidence and the scree
 
 TEST_CASE("a question in the host log stops with host evidence", "[activities][send][blocked]") {
   auto bench = stage(at("2026-11-29T10:00:10.000Z"));
-  bench.folder.write_synthetic(
+  bench.folder_.write_synthetic(
       synthetic_thread,
       synthetic_head() +
           R"({"timestamp":"2026-11-29T10:00:05.000Z","type":"response_item","payload":{"type":"function_call","name":"request_user_input","call_id":"c1","arguments":"{}"}}
 )");
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
-  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane))));
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
+  auto const result = parsed(bench.drive(*bench.start(driver::kind::send, later_send(bench.pane_))));
   CHECK(text(result, "outcome") == "blocked");
   CHECK(text(result, "blocked.evidence") == "host");
   CHECK(text(result, "blocked.signal") == "question");
@@ -902,8 +903,8 @@ TEST_CASE("a question in the host log stops with host evidence", "[activities][s
 
 TEST_CASE("a send records its intent before typing and its outcome after; no intent, no send", "[activities][send][evidence]") {
   auto bench = stage(at("2026-11-29T22:13:49.000Z"));
-  bench.folder.copy_others(rerun3_b);
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::idle});
+  bench.folder_.copy_others(rerun3_b);
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::idle});
   auto log   = std::vector<std::string>{};
   auto hooks = driver::evidence_hooks{
       .intent_ = [&](std::string const& content) -> std::expected<void, std::string> {
@@ -916,7 +917,7 @@ TEST_CASE("a send records its intent before typing and its outcome after; no int
       },
   };
   auto const result = parsed(
-      bench.drive(*bench.start(driver::kind::send, first_send(bench.pane, rerun3_b), hooks), after_prompt(bench, rerun3_b, 13)));
+      bench.drive(*bench.start(driver::kind::send, first_send(bench.pane_, rerun3_b), hooks), after_prompt(bench, rerun3_b, 13)));
   CHECK(text(result, "outcome") == "ok");
   REQUIRE(log.size() == 2U);
   CHECK(log[0].contains(R"("thread_id":"01a2295e-f25d-7ea3-9bfe-a649bcff0196")"));
@@ -927,7 +928,7 @@ TEST_CASE("a send records its intent before typing and its outcome after; no int
   // The settled send reconciles to the turn it opened.
   auto const intent =
       log[0].substr(std::string_view("intent ").size(), log[0].find(" prompts=") - std::string_view("intent ").size());
-  auto const found = driver::reconcile_send(intent, bench.sessions);
+  auto const found = driver::reconcile_send(intent, bench.sessions_);
   REQUIRE(found.has_value());
   CHECK(found->rollout_);
   CHECK(found->outcome_ == codex::send_outcome::opened);
@@ -938,8 +939,8 @@ TEST_CASE("a send records its intent before typing and its outcome after; no int
       .outcome_ = {},
   };
   auto second = stage(at("2026-11-29T22:13:49.000Z"));
-  second.fake.script_agent(second.pane, "codex", {backend::agent_status::idle});
-  auto const stopped = parsed(second.drive(*second.start(driver::kind::send, first_send(second.pane, rerun3_b), refusing)));
+  second.fake_.script_agent(second.pane_, "codex", {backend::agent_status::idle});
+  auto const stopped = parsed(second.drive(*second.start(driver::kind::send, first_send(second.pane_, rerun3_b), refusing)));
   CHECK(text(stopped, "outcome") == "driver_error");
   CHECK(text(stopped, "reason").contains("store down"));
   CHECK_FALSE(second.called("prompt"));
@@ -966,14 +967,14 @@ TEST_CASE("an ambiguous send whose turn never appeared reconciles to nothing", "
 TEST_CASE("await_turn waits for that turn to end and classifies it as of its end", "[activities][await]") {
   // rerun 3 chat B's first turn ends at line 126 with a subagent it started still running: pre-yield.
   auto bench = stage(at("2026-11-29T22:14:00.000Z"));
-  bench.folder.copy_others(rerun3_b);
-  bench.folder.write_lines(rerun3_b, 13);
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
+  bench.folder_.copy_others(rerun3_b);
+  bench.folder_.write_lines(rerun3_b, 13);
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
   auto       lines  = std::size_t{13};
-  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}"}})", bench.pane, rerun3_b, rerun3_b_first);
+  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}"}})", bench.pane_, rerun3_b, rerun3_b_first);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::await_turn, input), [&](std::size_t) {
     lines += 7;
-    bench.folder.write_lines(rerun3_b, lines);
+    bench.folder_.write_lines(rerun3_b, lines);
   }));
   INFO(glz::write_json(result).value_or(""));
   CHECK(text(result, "outcome") == "ok");
@@ -990,11 +991,11 @@ TEST_CASE("await_turn waits for that turn to end and classifies it as of its end
 
 TEST_CASE("an approval in the middle of a wait stops it with blocked", "[activities][await][blocked]") {
   auto bench = stage(at("2026-11-29T22:14:00.000Z"));
-  bench.folder.copy_others(rerun3_b);
-  bench.folder.write_lines(rerun3_b, 13);
-  bench.fake.script_agent(bench.pane, "codex",
-                          {backend::agent_status::working, backend::agent_status::working, backend::agent_status::blocked});
-  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}"}})", bench.pane, rerun3_b, rerun3_b_first);
+  bench.folder_.copy_others(rerun3_b);
+  bench.folder_.write_lines(rerun3_b, 13);
+  bench.fake_.script_agent(bench.pane_, "codex",
+                           {backend::agent_status::working, backend::agent_status::working, backend::agent_status::blocked});
+  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}"}})", bench.pane_, rerun3_b, rerun3_b_first);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::await_turn, input)));
   CHECK(text(result, "outcome") == "blocked");
   CHECK(number(result, "watch.status_checks") == 3.0);
@@ -1003,13 +1004,13 @@ TEST_CASE("an approval in the middle of a wait stops it with blocked", "[activit
 
 TEST_CASE("await_turn also watches the other panes in scope", "[activities][await][blocked]") {
   auto       bench        = stage(at("2026-11-29T22:14:00.000Z"));
-  auto const orchestrator = bench.guard.create_tab("w1", "C", fixture_dir);
+  auto const orchestrator = bench.guard_.create_tab("w1", "C", fixture_dir);
   REQUIRE(orchestrator.has_value());
-  bench.folder.copy_others(rerun3_b);
-  bench.folder.write_lines(rerun3_b, 13);
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
-  bench.fake.script_agent(orchestrator->pane_id_, "codex", {backend::agent_status::working, backend::agent_status::blocked});
-  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}","watch_panes":["{}"]}})", bench.pane,
+  bench.folder_.copy_others(rerun3_b);
+  bench.folder_.write_lines(rerun3_b, 13);
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
+  bench.fake_.script_agent(orchestrator->pane_id_, "codex", {backend::agent_status::working, backend::agent_status::blocked});
+  auto const input  = std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"{}","watch_panes":["{}"]}})", bench.pane_,
                                   rerun3_b, rerun3_b_first, orchestrator->pane_id_);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::await_turn, input)));
   CHECK(text(result, "outcome") == "blocked");
@@ -1018,9 +1019,9 @@ TEST_CASE("await_turn also watches the other panes in scope", "[activities][awai
 
 TEST_CASE("a turn that never appears times out as a driver error", "[activities][await]") {
   auto bench = stage(at("2026-11-29T10:00:00.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::working});
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::working});
   auto const input =
-      std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"z","timeout_ms":5000}})", bench.pane, synthetic_thread);
+      std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"z","timeout_ms":5000}})", bench.pane_, synthetic_thread);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::await_turn, input)));
   CHECK(text(result, "outcome") == "driver_error");
   CHECK(text(result, "reason") == "turn z never appeared after 5 s");
@@ -1051,21 +1052,21 @@ auto child_rollout(bool finished) -> std::string {
 TEST_CASE("await_quiet waits until no subagent in scope is running, and reports the ones left at its timeout",
           "[activities][quiet]") {
   auto bench = stage(at("2026-11-29T10:05:00.000Z"));
-  bench.fake.script_agent(bench.pane, "codex", {backend::agent_status::done});
-  bench.folder.write_synthetic(
+  bench.fake_.script_agent(bench.pane_, "codex", {backend::agent_status::done});
+  bench.folder_.write_synthetic(
       quiet_parent,
       std::format(R"({{"timestamp":"2026-11-29T10:00:00.000Z","type":"session_meta","payload":{{"id":"{}","source":"vscode"}}}}
 )",
                   quiet_parent));
   // A child file in another day's folder: write it beside the parent's.
-  bench.folder.write_synthetic(quiet_child, child_rollout(false));
-  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":600000}})", bench.pane, quiet_parent);
+  bench.folder_.write_synthetic(quiet_child, child_rollout(false));
+  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":600000}})", bench.pane_, quiet_parent);
 
   auto       rounds = std::size_t{};
   auto const quiet  = parsed(bench.drive(*bench.start(driver::kind::await_quiet, input), [&](std::size_t round) {
     rounds = round;
     if (round == 120) {
-      bench.folder.write_synthetic(quiet_child, child_rollout(true));
+      bench.folder_.write_synthetic(quiet_child, child_rollout(true));
     }
   }));
   INFO(glz::write_json(quiet).value_or(""));
@@ -1074,10 +1075,10 @@ TEST_CASE("await_quiet waits until no subagent in scope is running, and reports 
   CHECK(number(quiet, "children_seen") == 1.0);
   CHECK(size_of(quiet, "running") == 0U);
 
-  bench.folder.write_synthetic(quiet_child, child_rollout(false));
+  bench.folder_.write_synthetic(quiet_child, child_rollout(false));
   auto const timed_out = parsed(
       bench.drive(*bench.start(driver::kind::await_quiet, std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":5000}})",
-                                                                      bench.pane, quiet_parent))));
+                                                                      bench.pane_, quiet_parent))));
   CHECK(text(timed_out, "outcome") == "needs_session");
   CHECK(text(timed_out, "reason") == "1 subagent(s) still running after 5 s");
   CHECK(size_of(timed_out, "running") == 1U);
@@ -1100,8 +1101,8 @@ TEST_CASE("a Claude launch whose command can't be built opens no tab", "[activit
 
 TEST_CASE("a start that fails after the tab opened still records the workspace, tab and pane", "[activities][launch]") {
   auto bench = stage(at("2026-12-07T10:00:00.000Z"));
-  bench.fake.fail_next("run",
-                       backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
+  bench.fake_.fail_next("run",
+                        backend::error{.kind_ = backend::error_kind::rejected, .code_ = "pane_gone", .message_ = "no shell"});
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
   CHECK(text(result, "outcome") == "driver_error");
   CHECK(text(result, "reason").contains("cannot start the agent"));
@@ -1117,8 +1118,8 @@ TEST_CASE("a launch records the chat's binding, and a failed record is a driver 
   auto       bench  = stage(at("2026-11-29T10:00:00.000Z"));
   auto const thread = thread_created_at(at("2026-11-29T10:00:01.000Z"));
   script_ready_chat(bench, "p3", thread);
-  auto bound                = std::vector<driver::launched_chat>{};
-  bench.services.bind_chat_ = [&](driver::launched_chat const& chat) -> std::expected<void, std::string> {
+  auto bound                 = std::vector<driver::launched_chat>{};
+  bench.services_.bind_chat_ = [&](driver::launched_chat const& chat) -> std::expected<void, std::string> {
     bound.push_back(chat);
     return {};
   };
@@ -1130,8 +1131,8 @@ TEST_CASE("a launch records the chat's binding, and a failed record is a driver 
   CHECK(bound.front().pid_ == 4242);
   CHECK(bound.front().thread_id_ == thread);
 
-  script_ready_chat(bench, "p4", thread_created_at(bench.now + std::chrono::seconds{1}));
-  bench.services.bind_chat_ = [](driver::launched_chat const&) -> std::expected<void, std::string> {
+  script_ready_chat(bench, "p4", thread_created_at(bench.now_ + std::chrono::seconds{1}));
+  bench.services_.bind_chat_ = [](driver::launched_chat const&) -> std::expected<void, std::string> {
     return std::unexpected("store down");
   };
   auto const failed = parsed(bench.drive(*bench.start(driver::kind::launch, launch_input())));
@@ -1189,8 +1190,8 @@ auto append(std::filesystem::path const& file, std::string_view text) -> void {
 
 // Claude Code's idle screen: the input box between two rules. A send types only into it.
 auto show_input_box(stage& bench) -> void {
-  bench.fake.script_screens(bench.pane, backend::read_source::visible,
-                            {"\u2500\u2500\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\u2500\u2500\n"});
+  bench.fake_.script_screens(bench.pane_, backend::read_source::visible,
+                             {"\u2500\u2500\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\u2500\u2500\n"});
 }
 
 auto claude_input(std::string_view pane, std::filesystem::path const& spool, std::string_view rest) -> std::string {
@@ -1201,23 +1202,23 @@ auto claude_input(std::string_view pane, std::filesystem::path const& spool, std
 } // namespace
 
 TEST_CASE("a Claude Code launch starts with test hooks and binds the session from SessionStart", "[activities][claude]") {
-  auto bench                          = stage(at("2026-12-01T10:00:00.000Z"));
-  bench.services.claude_dir_          = bench.folder.root() / "claude";
-  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
-  bench.fake.script_agent("p3", "claude", {backend::agent_status::unknown, backend::agent_status::idle});
-  bench.fake.script_processes(
+  auto bench                           = stage(at("2026-12-01T10:00:00.000Z"));
+  bench.services_.claude_dir_          = bench.folder_.root() / "claude";
+  bench.services_.claude_hook_command_ = "'/opt/impulsor' claude-hook";
+  bench.fake_.script_agent("p3", "claude", {backend::agent_status::unknown, backend::agent_status::idle});
+  bench.fake_.script_processes(
       backend::processes{.pane_id_    = "p3",
                          .shell_pid_  = 100,
                          .foreground_ = {backend::process{
                              .pid_ = 77, .name_ = "2.1.333", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
-  auto const spool  = bench.services.claude_dir_ / "run-1-A.spool.jsonl";
+  auto const spool  = bench.services_.claude_dir_ / "run-1-A.spool.jsonl";
   auto const input  = std::format(R"json({{"label":"A","cwd":"{}","command":"claude","agent":"claude",)json"
                                   R"json("settings":{{"enabledPlugins":{{"planar@planar":false}},)json"
                                   R"json("permissions":{{"allow":["Bash(git:*)"]}}}}}})json",
                                   fixture_dir);
   auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, input), [&](std::size_t round) {
     if (round == 3) {
-      append(spool, spool_line(bench.now, hook("SessionStart", R"(,"source":"startup","model":"claude-opus-5-5")")));
+      append(spool, spool_line(bench.now_, hook("SessionStart", R"(,"source":"startup","model":"claude-opus-5-5")")));
     }
   }));
   INFO(glz::write_json(result).value_or(""));
@@ -1229,7 +1230,7 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   CHECK(text(result, "spool") == spool.string());
   CHECK(flag(result, "precheck.directory") == true);
   CHECK_FALSE(bench.called("send_text p3 /status")); // no /status for Claude
-  auto const settings = bench.services.claude_dir_ / "run-1-A.settings.json";
+  auto const settings = bench.services_.claude_dir_ / "run-1-A.settings.json";
   CHECK(bench.called(std::format("run p3 claude --settings '{}'", settings.string())));
   auto       file    = std::ifstream(settings);
   auto const written = std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
@@ -1240,8 +1241,8 @@ TEST_CASE("a Claude Code launch starts with test hooks and binds the session fro
   CHECK(written.contains(R"("SubagentStart")"));
 
   // No SessionStart: the launch says where to look.
-  bench.fake.script_agent("p4", "claude", {backend::agent_status::idle});
-  bench.fake.script_processes(
+  bench.fake_.script_agent("p4", "claude", {backend::agent_status::idle});
+  bench.fake_.script_processes(
       backend::processes{.pane_id_    = "p4",
                          .shell_pid_  = 100,
                          .foreground_ = {backend::process{.pid_ = 78, .name_ = "claude", .argv_ = {}, .cwd_ = fixture_dir}}});
@@ -1263,33 +1264,33 @@ namespace {
 
 // An earlier run's Claude chat, still open in its own workspace: what a reuse launch finds.
 struct earlier_chat {
-  std::string workspace;
-  std::string pane;
+  std::string workspace_;
+  std::string pane_;
 };
 
 auto stage_earlier_chat(stage& bench, std::uint32_t pid = 77) -> earlier_chat {
-  bench.services.claude_dir_          = bench.folder.root() / "claude";
-  bench.services.claude_hook_command_ = "'/opt/impulsor' claude-hook";
-  bench.services.campaign_            = "c1";
-  std::filesystem::create_directories(bench.services.claude_dir_);
-  auto const made = bench.fake.create_workspace("impulsor-run-0", fixture_dir); // created by run-0
+  bench.services_.claude_dir_          = bench.folder_.root() / "claude";
+  bench.services_.claude_hook_command_ = "'/opt/impulsor' claude-hook";
+  bench.services_.campaign_            = "c1";
+  std::filesystem::create_directories(bench.services_.claude_dir_);
+  auto const made = bench.fake_.create_workspace("impulsor-run-0", fixture_dir); // created by run-0
   REQUIRE(made.has_value());
-  bench.fake.script_agent(made->pane_id_, "claude", {backend::agent_status::idle});
-  bench.fake.script_screens(made->pane_id_, backend::read_source::visible, {"──────\n❯ \n──────\n"});
-  bench.fake.script_processes(
+  bench.fake_.script_agent(made->pane_id_, "claude", {backend::agent_status::idle});
+  bench.fake_.script_screens(made->pane_id_, backend::read_source::visible, {"──────\n❯ \n──────\n"});
+  bench.fake_.script_processes(
       backend::processes{.pane_id_    = made->pane_id_,
                          .shell_pid_  = 100,
                          .foreground_ = {backend::process{
                              .pid_ = pid, .name_ = "2.1.335", .argv_ = {"claude", "--settings", "x"}, .cwd_ = fixture_dir}}});
-  append(bench.services.claude_dir_ / "run-0-A.spool.jsonl",
+  append(bench.services_.claude_dir_ / "run-0-A.spool.jsonl",
          spool_line(at("2026-12-01T09:00:00Z"), hook("SessionStart", R"(,"source":"startup","model":"claude-sonnet-5-5")")));
-  bench.services.campaign_runs_ = [](std::string_view campaign) -> std::expected<std::vector<driver::earlier_run>, std::string> {
+  bench.services_.campaign_runs_ = [](std::string_view campaign) -> std::expected<std::vector<driver::earlier_run>, std::string> {
     if (campaign != "c1") {
       return std::vector<driver::earlier_run>{};
     }
     return std::vector<driver::earlier_run>{driver::earlier_run{.run_id_ = "run-0", .outcome_ = "completed"}};
   };
-  bench.services.registered_chats_ =
+  bench.services_.registered_chats_ =
       [made](std::string_view run_id) -> std::expected<std::vector<driver::launched_chat>, std::string> {
     if (run_id != "run-0") {
       return std::vector<driver::launched_chat>{};
@@ -1302,10 +1303,10 @@ auto stage_earlier_chat(stage& bench, std::uint32_t pid = 77) -> earlier_chat {
                                                                     .thread_id_    = std::string(claude_session),
                                                                     .launched_at_  = at("2026-12-01T09:00:00Z")}};
   };
-  bench.services.adopt_pane_ = [&bench](std::string_view workspace, std::string_view pane) {
-    bench.guard.adopt_pane(workspace, pane);
+  bench.services_.adopt_pane_ = [&bench](std::string_view workspace, std::string_view pane) {
+    bench.guard_.adopt_pane(workspace, pane);
   };
-  return earlier_chat{.workspace = made->workspace_id_, .pane = made->pane_id_};
+  return earlier_chat{.workspace_ = made->workspace_id_, .pane_ = made->pane_id_};
 }
 
 auto reuse_input(std::string_view agent = "claude") -> std::string {
@@ -1318,10 +1319,10 @@ auto reuse_input(std::string_view agent = "claude") -> std::string {
 
 TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its workspace, process and session",
           "[activities][launch][reuse]") {
-  auto       bench          = stage(at("2026-12-01T10:00:00.000Z"));
-  auto const earlier        = stage_earlier_chat(bench);
-  auto       bound          = std::vector<driver::launched_chat>{};
-  bench.services.bind_chat_ = [&bound](driver::launched_chat const& chat) -> std::expected<void, std::string> {
+  auto       bench           = stage(at("2026-12-01T10:00:00.000Z"));
+  auto const earlier         = stage_earlier_chat(bench);
+  auto       bound           = std::vector<driver::launched_chat>{};
+  bench.services_.bind_chat_ = [&bound](driver::launched_chat const& chat) -> std::expected<void, std::string> {
     bound.push_back(chat);
     return {};
   };
@@ -1329,27 +1330,27 @@ TEST_CASE("a reuse launch binds an earlier run's Claude chat after checking its 
   INFO(glz::write_json(result).value_or(""));
   CHECK(text(result, "outcome") == "ok");
   CHECK(text(result, "reused_from") == "run-0");
-  CHECK(text(result, "pane_id") == earlier.pane);
-  CHECK(text(result, "workspace_id") == earlier.workspace);
+  CHECK(text(result, "pane_id") == earlier.pane_);
+  CHECK(text(result, "workspace_id") == earlier.workspace_);
   CHECK(text(result, "host") == "claude");
   CHECK(text(result, "thread_id") == claude_session);
   CHECK(text(result, "transcript") == "/FIXTURE/t.jsonl");
-  CHECK(text(result, "spool") == (bench.services.claude_dir_ / "run-0-A.spool.jsonl").string());
+  CHECK(text(result, "spool") == (bench.services_.claude_dir_ / "run-0-A.spool.jsonl").string());
   CHECK(number(result, "pid") == 77);
   CHECK(flag(result, "precheck.cwd") == true);
   CHECK(flag(result, "precheck.directory") == true);
   // Nothing new was opened or started: the chat is the earlier run's.
   CHECK_FALSE(bench.called("create_tab"));
   CHECK_FALSE(bench.called("create_workspace impulsor-run-1"));
-  CHECK_FALSE(bench.called(std::format("run {}", earlier.pane)));
+  CHECK_FALSE(bench.called(std::format("run {}", earlier.pane_)));
   // The binding is recorded under this run, so its sends, its release and the process check see the chat.
   REQUIRE(bound.size() == 1);
   CHECK(bound.front().run_id_ == "run-1");
-  CHECK(bound.front().pane_id_ == earlier.pane);
+  CHECK(bound.front().pane_id_ == earlier.pane_);
   CHECK(bound.front().pid_ == 77);
   CHECK(bound.front().thread_id_ == std::string(claude_session));
   // The pane is now this run's to type into, and the guard still refuses the rest of that workspace.
-  CHECK(bench.guard.owns_pane(earlier.pane));
+  CHECK(bench.guard_.owns_pane(earlier.pane_));
 }
 
 TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one recorded", "[activities][launch][reuse]") {
@@ -1363,16 +1364,16 @@ TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one r
   SECTION("the workspace was given to someone else") {
     auto       bench   = stage(at("2026-12-01T10:00:00.000Z"));
     auto const earlier = stage_earlier_chat(bench);
-    bench.fake.set_workspace_label(earlier.workspace, "someone-else");
+    bench.fake_.set_workspace_label(earlier.workspace_, "someone-else");
     auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, reuse_input())));
     CHECK(text(result, "outcome") == "needs_session");
     CHECK(text(result, "reason").contains("impulsor-run-0"));
-    CHECK_FALSE(bench.guard.owns_pane(earlier.pane));
+    CHECK_FALSE(bench.guard_.owns_pane(earlier.pane_));
   }
   SECTION("the chat isn't registered to that run any more") {
     auto bench = stage(at("2026-12-01T10:00:00.000Z"));
     stage_earlier_chat(bench);
-    bench.services.registered_chats_ = [](std::string_view) -> std::expected<std::vector<driver::launched_chat>, std::string> {
+    bench.services_.registered_chats_ = [](std::string_view) -> std::expected<std::vector<driver::launched_chat>, std::string> {
       return std::vector<driver::launched_chat>{};
     };
     auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, reuse_input())));
@@ -1382,15 +1383,15 @@ TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one r
   SECTION("the run isn't in this campaign") {
     auto bench = stage(at("2026-12-01T10:00:00.000Z"));
     stage_earlier_chat(bench);
-    bench.services.campaign_ = "c2";
-    auto const result        = parsed(bench.drive(*bench.start(driver::kind::launch, reuse_input())));
+    bench.services_.campaign_ = "c2";
+    auto const result         = parsed(bench.drive(*bench.start(driver::kind::launch, reuse_input())));
     CHECK(text(result, "outcome") == "needs_session");
     CHECK(text(result, "reason").contains("campaign c2"));
   }
   SECTION("its spool names no such session") {
     auto bench = stage(at("2026-12-01T10:00:00.000Z"));
     stage_earlier_chat(bench);
-    std::filesystem::remove(bench.services.claude_dir_ / "run-0-A.spool.jsonl");
+    std::filesystem::remove(bench.services_.claude_dir_ / "run-0-A.spool.jsonl");
     auto const result = parsed(bench.drive(*bench.start(driver::kind::launch, reuse_input())));
     CHECK(text(result, "outcome") == "needs_session");
     CHECK(text(result, "reason").contains("session"));
@@ -1406,16 +1407,16 @@ TEST_CASE("a reuse launch stops with needs_session when the chat isn't the one r
 
 TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to a pending permission", "[activities][claude]") {
   auto       bench = stage(at("2026-12-01T10:00:10.000Z"));
-  auto const spool = bench.folder.root() / "claude.spool.jsonl";
+  auto const spool = bench.folder_.root() / "claude.spool.jsonl";
   append(spool, spool_line(at("2026-12-01T10:00:01Z"), hook("SessionStart", R"(,"source":"startup")")));
   append(spool,
          spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Ready.")")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working}); // herdr lags; the Stop says idle
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::working}); // herdr lags; the Stop says idle
   show_input_box(bench);
-  auto const input  = claude_input(bench.pane, spool, R"("text":"Run T-001.","first":true,)");
+  auto const input  = claude_input(bench.pane_, spool, R"("text":"Run T-001.","first":true,)");
   auto const result = parsed(bench.drive(*bench.start(driver::kind::send, input), [&](std::size_t) {
     if (bench.called("prompt") && bench.count("agent") < 100U) {
-      append(spool, spool_line(bench.now, hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
+      append(spool, spool_line(bench.now_, hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
     }
   }));
   INFO(glz::write_json(result).value_or(""));
@@ -1426,17 +1427,17 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
 
   SECTION("a background task's notification reaching Claude first isn't taken for the prompt") {
     auto       note       = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const note_spool = note.folder.root() / "note.spool.jsonl";
-    note.fake.script_agent(note.pane, "claude", {backend::agent_status::idle});
+    auto const note_spool = note.folder_.root() / "note.spool.jsonl";
+    note.fake_.script_agent(note.pane_, "claude", {backend::agent_status::idle});
     show_input_box(note);
     auto const sent = parsed(note.drive(
-        *note.start(driver::kind::send, claude_input(note.pane, note_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
+        *note.start(driver::kind::send, claude_input(note.pane_, note_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
           if (round == 0) {
             append(note_spool,
-                   spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id>",)"
-                                                                 R"("prompt_id":"pr-n")")));
+                   spool_line(note.now_, hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id>",)"
+                                                                  R"("prompt_id":"pr-n")")));
           } else if (round == 2) {
-            append(note_spool, spool_line(note.now, hook("UserPromptSubmit", R"(,"prompt":"Mine.","prompt_id":"pr-m")")));
+            append(note_spool, spool_line(note.now_, hook("UserPromptSubmit", R"(,"prompt":"Mine.","prompt_id":"pr-m")")));
           }
         }));
     INFO(glz::write_json(sent).value_or(""));
@@ -1445,13 +1446,13 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   }
   SECTION("a different prompt reaching Claude is a driver error") {
     auto       other       = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const other_spool = other.folder.root() / "other.spool.jsonl";
-    other.fake.script_agent(other.pane, "claude", {backend::agent_status::idle});
+    auto const other_spool = other.folder_.root() / "other.spool.jsonl";
+    other.fake_.script_agent(other.pane_, "claude", {backend::agent_status::idle});
     show_input_box(other);
     auto const failed = parsed(other.drive(
-        *other.start(driver::kind::send, claude_input(other.pane, other_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
+        *other.start(driver::kind::send, claude_input(other.pane_, other_spool, R"("text":"Mine.",)")), [&](std::size_t round) {
           if (round == 0) {
-            append(other_spool, spool_line(other.now, hook("UserPromptSubmit", R"(,"prompt":"Someone else's.")")));
+            append(other_spool, spool_line(other.now_, hook("UserPromptSubmit", R"(,"prompt":"Someone else's.")")));
           }
         }));
     CHECK(text(failed, "outcome") == "driver_error");
@@ -1459,14 +1460,14 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   }
   SECTION("a dialog of Claude Code's own over the input box stops the send before anything is typed") {
     auto       held       = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const held_spool = held.folder.root() / "dialog.spool.jsonl";
+    auto const held_spool = held.folder_.root() / "dialog.spool.jsonl";
     append(held_spool, spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false)")));
-    held.fake.script_agent(held.pane, "claude", {backend::agent_status::done});
-    held.fake.script_screens(held.pane, backend::read_source::visible,
-                             {"  Teach auto mode about your environment?\n  \u276f Also scan shell history     on\n"
-                              "  \u2191/\u2193 to navigate \u00b7 Space to toggle \u00b7 Esc to cancel\n"});
+    held.fake_.script_agent(held.pane_, "claude", {backend::agent_status::done});
+    held.fake_.script_screens(held.pane_, backend::read_source::visible,
+                              {"  Teach auto mode about your environment?\n  \u276f Also scan shell history     on\n"
+                               "  \u2191/\u2193 to navigate \u00b7 Space to toggle \u00b7 Esc to cancel\n"});
     auto const stopped =
-        parsed(held.drive(*held.start(driver::kind::send, claude_input(held.pane, held_spool, R"("text":"Go on.",)"))));
+        parsed(held.drive(*held.start(driver::kind::send, claude_input(held.pane_, held_spool, R"("text":"Go on.",)"))));
     CHECK(text(stopped, "outcome") == "blocked");
     CHECK(text(stopped, "blocked.evidence") == "screen");
     CHECK(text(stopped, "blocked.signal") == "dialog");
@@ -1474,12 +1475,12 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
   }
   SECTION("a pending PermissionRequest stops the send before anything is typed") {
     auto       held       = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const held_spool = held.folder.root() / "held.spool.jsonl";
+    auto const held_spool = held.folder_.root() / "held.spool.jsonl";
     append(held_spool, spool_line(at("2026-12-01T10:00:11Z"),
                                   hook("PermissionRequest", R"(,"tool_name":"Bash","tool_input":{"command":"rm -rf x"})")));
-    held.fake.script_agent(held.pane, "claude", {backend::agent_status::working});
+    held.fake_.script_agent(held.pane_, "claude", {backend::agent_status::working});
     auto const stopped =
-        parsed(held.drive(*held.start(driver::kind::send, claude_input(held.pane, held_spool, R"("text":"Go.",)"))));
+        parsed(held.drive(*held.start(driver::kind::send, claude_input(held.pane_, held_spool, R"("text":"Go.",)"))));
     CHECK(text(stopped, "outcome") == "blocked");
     CHECK(text(stopped, "blocked.evidence") == "host");
     CHECK(text(stopped, "blocked.signal") == "permission_request");
@@ -1491,16 +1492,16 @@ TEST_CASE("a Claude send is confirmed by its UserPromptSubmit, and never goes to
 TEST_CASE("a queued Claude send types into a working chat and says how Claude delivered it", "[activities][claude][queue]") {
   auto const run = [](bool queue, auto&& react) {
     auto       bench      = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const spool      = bench.folder.root() / "queue.spool.jsonl";
-    auto const transcript = bench.folder.root() / "queue.jsonl";
+    auto const spool      = bench.folder_.root() / "queue.spool.jsonl";
+    auto const transcript = bench.folder_.root() / "queue.jsonl";
     append(spool,
            spool_line(at("2026-12-01T10:00:01Z"), hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
     append(transcript, "");
-    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working});
+    bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::working});
     show_input_box(bench);
     auto const input = std::format(
         R"({{"pane_id":"{}","thread_id":"{}","text":"Amend it.","deadline_ms":{},{}"claude":{{"spool":"{}","transcript":"{}"}}}})",
-        bench.pane, claude_session, epoch_ms(at("2026-12-01T10:00:13.000Z")), queue ? R"("queue":true,)" : "", spool.string(),
+        bench.pane_, claude_session, epoch_ms(at("2026-12-01T10:00:13.000Z")), queue ? R"("queue":true,)" : "", spool.string(),
         transcript.string());
     auto result = parsed(bench.drive(*bench.start(driver::kind::send, input), [&](std::size_t) {
       if (bench.called("prompt") && bench.count("agent") < 100U) {
@@ -1520,7 +1521,7 @@ TEST_CASE("a queued Claude send types into a working chat and says how Claude de
                                        R"("timestamp":"{:%Y-%m-%dT%H:%M:%S}Z","attachment":{{"type":"queued_command",)"
                                        R"("prompt":"Amend it.","commandMode":"prompt"}}}})"
                                        "\n",
-                                       claude_session, bench.now));
+                                       claude_session, bench.now_));
         written = true;
       }
     });
@@ -1535,8 +1536,8 @@ TEST_CASE("a queued Claude send types into a working chat and says how Claude de
     auto written               = false;
     auto const [result, typed] = run(true, [&](stage& bench, std::filesystem::path const& spool, auto const&) {
       if (!written) {
-        append(spool, spool_line(bench.now, hook("Stop", R"(,"stop_hook_active":false)")));
-        append(spool, spool_line(bench.now + std::chrono::milliseconds{5},
+        append(spool, spool_line(bench.now_, hook("Stop", R"(,"stop_hook_active":false)")));
+        append(spool, spool_line(bench.now_ + std::chrono::milliseconds{5},
                                  hook("UserPromptSubmit", R"(,"prompt":"Amend it.","prompt_id":"pr-2")")));
         written = true;
       }
@@ -1554,7 +1555,7 @@ TEST_CASE("a queued Claude send types into a working chat and says how Claude de
   SECTION("queue is refused for a Codex chat") {
     auto       bench  = stage(at("2026-12-01T10:00:10.000Z"));
     auto const result = bench.drive(*bench.start(
-        driver::kind::send, std::format(R"({{"pane_id":"{}","thread_id":"t","text":"x","queue":true}})", bench.pane)));
+        driver::kind::send, std::format(R"({{"pane_id":"{}","thread_id":"t","text":"x","queue":true}})", bench.pane_)));
     CHECK(result.status_ == driver::result_status::failed);
     CHECK(result.error_class_ == "invalid_input");
     CHECK_FALSE(bench.called("prompt"));
@@ -1563,25 +1564,25 @@ TEST_CASE("a queued Claude send types into a working chat and says how Claude de
 
 TEST_CASE("a Claude turn ends at its Stop, with the reply, the transcript's tools and its subagents", "[activities][claude]") {
   auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
-  auto const spool      = bench.folder.root() / "turn.spool.jsonl";
-  auto const transcript = bench.folder.root() / "transcript.jsonl";
+  auto const spool      = bench.folder_.root() / "turn.spool.jsonl";
+  auto const transcript = bench.folder_.root() / "transcript.jsonl";
   append(
       transcript,
       R"({"type":"user","uuid":"u1","sessionId":"s","timestamp":"2026-12-01T10:00:20.000Z","isSidechain":false,"message":{"role":"user","content":"Run T-001."}}
 {"type":"assistant","uuid":"a1","sessionId":"s","timestamp":"2026-12-01T10:00:25.000Z","isSidechain":false,"message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","name":"Task","input":{}}]}}
 )");
   append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working});
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::working});
   auto const input =
       std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","claude":{{"spool":"{}","transcript":"{}"}}}})",
-                  bench.pane, claude_session, spool.string(), transcript.string());
+                  bench.pane_, claude_session, spool.string(), transcript.string());
   auto const result = parsed(bench.drive(*bench.start(driver::kind::await_turn, input), [&](std::size_t round) {
     if (round == 4) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"ag-1","agent_type":"general-purpose")")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"ag-1","agent_type":"general-purpose")")));
       append(
           spool,
           spool_line(
-              bench.now,
+              bench.now_,
               hook("Stop",
                    R"(,"stop_hook_active":false,"last_assistant_message":"Round started.","background_tasks":[{"id":"b1"}])")));
     }
@@ -1596,15 +1597,15 @@ TEST_CASE("a Claude turn ends at its Stop, with the reply, the transcript's tool
 
   SECTION("a permission asked during the turn stops the wait with host evidence") {
     auto       held       = stage(at("2026-12-01T10:00:30.000Z"));
-    auto const held_spool = held.folder.root() / "held.spool.jsonl";
+    auto const held_spool = held.folder_.root() / "held.spool.jsonl";
     append(held_spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"x","prompt_id":"pr-2")")));
     append(held_spool,
            spool_line(at("2026-12-01T10:00:25Z"),
                       hook("Notification", R"(,"notification_type":"permission_prompt","message":"needs permission")")));
-    held.fake.script_agent(held.pane, "claude", {backend::agent_status::working});
+    held.fake_.script_agent(held.pane_, "claude", {backend::agent_status::working});
     auto const stopped = parsed(held.drive(*held.start(
         driver::kind::await_turn, std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-2","claude":{{"spool":"{}"}}}})",
-                                              held.pane, claude_session, held_spool.string()))));
+                                              held.pane_, claude_session, held_spool.string()))));
     CHECK(text(stopped, "outcome") == "blocked");
     CHECK(text(stopped, "blocked.signal") == "permission_prompt");
   }
@@ -1614,18 +1615,18 @@ TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then
           "[activities][claude][identity]") {
   auto const run = [](std::string_view entrypoint, std::string_view listing, std::string_view require) {
     auto       bench      = stage(at("2026-12-01T10:00:10.000Z"));
-    auto const spool      = bench.folder.root() / "first.spool.jsonl";
-    auto const transcript = bench.folder.root() / "first.jsonl";
+    auto const spool      = bench.folder_.root() / "first.spool.jsonl";
+    auto const transcript = bench.folder_.root() / "first.jsonl";
     append(spool, spool_line(at("2026-12-01T10:00:05Z"), hook("Stop", R"(,"stop_hook_active":false)")));
-    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+    bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
     show_input_box(bench);
     auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","text":"Run T-001.","first":true,"host":{},)"
                                    R"("isolation":{{"absent":["planar:run"]}},"claude":{{"spool":"{}","transcript":"{}"}}}})",
-                                   bench.pane, claude_session, require, spool.string(), transcript.string());
+                                   bench.pane_, claude_session, require, spool.string(), transcript.string());
     auto       round = 0;
     return parsed(bench.drive(*bench.start(driver::kind::send, input), [&](std::size_t) {
       if (bench.called("prompt") && ++round == 1) {
-        append(spool, spool_line(bench.now, hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
+        append(spool, spool_line(bench.now_, hook("UserPromptSubmit", R"(,"prompt":"Run T-001.","prompt_id":"pr-1")")));
         append(transcript, std::format(R"({{"type":"user","isSidechain":false,"version":"2.1.333","entrypoint":"{}",)"
                                        R"("message":{{"role":"user","content":"Run T-001."}}}})"
                                        "\n"
@@ -1665,8 +1666,8 @@ TEST_CASE("a first Claude send checks Claude Code's version and entrypoint, then
 TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidden marker", "[activities][claude][isolation]") {
   auto const run = [](std::string_view subagent_listing) {
     auto       bench = stage(at("2026-12-01T10:00:30.000Z"));
-    auto const spool = bench.folder.root() / "sub.spool.jsonl";
-    auto const child = bench.folder.root() / "agent-ag1.jsonl";
+    auto const spool = bench.folder_.root() / "sub.spool.jsonl";
+    auto const child = bench.folder_.root() / "agent-ag1.jsonl";
     append(child,
            std::format(R"({{"type":"user","isSidechain":true,"message":{{"role":"user","content":"Task."}}}})"
                        "\n"
@@ -1683,12 +1684,12 @@ TEST_CASE("a Claude turn stops when a subagent's own transcript lists a forbidde
     append(spool,
            spool_line(at("2026-12-01T10:00:26Z"),
                       hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Done.","background_tasks":[])")));
-    bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+    bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
     return parsed(bench.drive(
         *bench.start(driver::kind::await_turn,
                      std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","isolation":{{"absent":["planar:run"]}},)"
                                  R"("claude":{{"spool":"{}"}}}})",
-                                 bench.pane, claude_session, spool.string()))));
+                                 bench.pane_, claude_session, spool.string()))));
   };
   auto const clean = run("- project:review");
   CHECK(text(clean, "outcome") == "ok");
@@ -1704,8 +1705,8 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
   // Seen live (2.1.334): the Agent tool ran in the background, the turn stopped with "still running", then Claude Code
   // submitted a <task-notification> itself and answered it in a turn of its own.
   auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
-  auto const spool      = bench.folder.root() / "bg.spool.jsonl";
-  auto const transcript = bench.folder.root() / "bg.jsonl";
+  auto const spool      = bench.folder_.root() / "bg.spool.jsonl";
+  auto const transcript = bench.folder_.root() / "bg.jsonl";
   append(transcript,
          R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:20.000Z","uuid":"u1",)"
          R"("message":{"role":"user","content":"Start one."}})"
@@ -1720,7 +1721,7 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
          R"({"type":"user","isMeta":true,"isSidechain":false,"timestamp":"2026-12-01T10:00:22.000Z","uuid":"u3",)"
          R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/run\n"}]}})"
          "\n");
-  auto const agent_transcript = bench.folder.root() / "agent-ag-1.jsonl";
+  auto const agent_transcript = bench.folder_.root() / "agent-ag-1.jsonl";
   append(agent_transcript,
          R"({"type":"user","isMeta":true,"isSidechain":true,"timestamp":"2026-12-01T10:00:23.000Z","uuid":"s1",)"
          R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/loop\n"}]}})"
@@ -1736,21 +1737,21 @@ TEST_CASE("a Claude turn that started an agent in the background ends with the a
   append(spool, spool_line(at("2026-12-01T10:00:25Z"),
                            hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"The subagent is still running.",)"
                                         R"("background_tasks":[])")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
   auto const input =
       std::format(R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","claude":{{"spool":"{}","transcript":"{}"}}}})",
-                  bench.pane, claude_session, spool.string(), transcript.string());
+                  bench.pane_, claude_session, spool.string(), transcript.string());
   auto const ended = parsed(bench.drive(*bench.start(driver::kind::await_turn, input), [&](std::size_t round) {
     if (round == 3) {
       append(spool,
-             spool_line(bench.now, hook("UserPromptSubmit",
-                                        R"(,"prompt":"<task-notification>\n<task-id>ag-1</task-id>\n</task-notification>",)"
-                                        R"("prompt_id":"pr-2")")));
+             spool_line(bench.now_, hook("UserPromptSubmit",
+                                         R"(,"prompt":"<task-notification>\n<task-id>ag-1</task-id>\n</task-notification>",)"
+                                         R"("prompt_id":"pr-2")")));
     } else if (round == 4) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
     } else if (round == 5) {
-      append(spool, spool_line(bench.now, hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"sub-ok",)"
-                                                       R"("background_tasks":[],"effort":{"level":"medium"})")));
+      append(spool, spool_line(bench.now_, hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"sub-ok",)"
+                                                        R"("background_tasks":[],"effort":{"level":"medium"})")));
     }
   }));
   INFO(glz::write_json(ended).value_or(""));
@@ -1775,8 +1776,8 @@ TEST_CASE("a Claude turn not followed ends where it yielded, its background agen
   // The t071 campaign's B and CD on Claude: the next message goes in while the round's worker runs, as the Codex brief's
   // "within 15 s of the pre-yield report". Run 4's dispatch Stop reported the worker as a background task.
   auto       bench      = stage(at("2026-12-01T10:00:30.000Z"));
-  auto const spool      = bench.folder.root() / "yield.spool.jsonl";
-  auto const transcript = bench.folder.root() / "yield.jsonl";
+  auto const spool      = bench.folder_.root() / "yield.spool.jsonl";
+  auto const transcript = bench.folder_.root() / "yield.jsonl";
   append(transcript, R"({"type":"user","isSidechain":false,"timestamp":"2026-12-01T10:00:21.500Z","uuid":"u2",)"
                      R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
                      R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})"
@@ -1792,10 +1793,10 @@ TEST_CASE("a Claude turn not followed ends where it yielded, its background agen
          spool_line(at("2026-12-01T10:00:28Z"),
                     hook("UserPromptSubmit", R"(,"prompt":"<task-notification><task-id>ag-1</task-id></task-notification>",)"
                                              R"("prompt_id":"pr-2")")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
   auto const input = std::format(
       R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","follow":false,"claude":{{"spool":"{}","transcript":"{}"}}}})",
-      bench.pane, claude_session, spool.string(), transcript.string());
+      bench.pane_, claude_session, spool.string(), transcript.string());
   auto const ended = parsed(bench.drive(*bench.start(driver::kind::await_turn, input)));
   INFO(glz::write_json(ended).value_or(""));
   CHECK(text(ended, "outcome") == "ok");
@@ -1811,8 +1812,8 @@ TEST_CASE("a Claude turn not followed doesn't hang when its agent delivered befo
   // Campaign t071-claude-20261202-5, C1: the worker's notification came mid-turn, so the turn never yielded with it
   // out. It ends at its Stop with nothing pending: not a pre-yield.
   auto       bench      = stage(at("2026-12-02T10:44:00.000Z"));
-  auto const spool      = bench.folder.root() / "mid.spool.jsonl";
-  auto const transcript = bench.folder.root() / "mid.jsonl";
+  auto const spool      = bench.folder_.root() / "mid.spool.jsonl";
+  auto const transcript = bench.folder_.root() / "mid.jsonl";
   append(transcript, R"({"type":"user","isSidechain":false,"timestamp":"2026-12-02T10:42:00.000Z","uuid":"u2",)"
                      R"("message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"launched"}]},)"
                      R"("toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag-1"}})"
@@ -1825,10 +1826,10 @@ TEST_CASE("a Claude turn not followed doesn't hang when its agent delivered befo
   append(spool,
          spool_line(at("2026-12-02T10:43:25Z"),
                     hook("Stop", R"(,"stop_hook_active":false,"last_assistant_message":"Reviewed.","background_tasks":[])")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
   auto const input = std::format(
       R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","follow":false,"claude":{{"spool":"{}","transcript":"{}"}}}})",
-      bench.pane, claude_session, spool.string(), transcript.string());
+      bench.pane_, claude_session, spool.string(), transcript.string());
   auto const ended = parsed(bench.drive(*bench.start(driver::kind::await_turn, input)));
   INFO(glz::write_json(ended).value_or(""));
   CHECK(text(ended, "outcome") == "ok");
@@ -1841,18 +1842,18 @@ TEST_CASE("a Claude turn waited on for its dispatch ends when its agent starts, 
   // The t071 campaign's CD on Claude: D's request goes in while C's run is in flight, whether or not C's turn ever yields with
   // its worker out (campaign t071-claude-20261202-5's C1 didn't). Claude Code's own subagents don't count.
   auto       bench      = stage(at("2026-12-02T10:42:05.000Z"));
-  auto const spool      = bench.folder.root() / "dispatch.spool.jsonl";
-  auto const transcript = bench.folder.root() / "dispatch.jsonl";
+  auto const spool      = bench.folder_.root() / "dispatch.spool.jsonl";
+  auto const transcript = bench.folder_.root() / "dispatch.jsonl";
   append(transcript,
          R"({"type":"user","isMeta":true,"isSidechain":false,"timestamp":"2026-12-02T10:40:40.000Z","uuid":"u3",)"
          R"("message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /w/skills/run\n"}]}})"
          "\n");
   append(spool, spool_line(at("2026-12-02T10:40:32Z"), hook("UserPromptSubmit", R"(,"prompt":"Run it.","prompt_id":"pr-1")")));
   append(spool, spool_line(at("2026-12-02T10:41:00Z"), hook("SubagentStart", R"(,"agent_id":"in-1","agent_type":"")")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::working});
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::working});
   auto const input = std::format(
       R"({{"pane_id":"{}","thread_id":"{}","turn_id":"pr-1","dispatch":true,"claude":{{"spool":"{}","transcript":"{}"}}}})",
-      bench.pane, claude_session, spool.string(), transcript.string());
+      bench.pane_, claude_session, spool.string(), transcript.string());
   auto const ended = parsed(bench.drive(*bench.start(driver::kind::await_turn, input), [&](std::size_t round) {
     if (round == 2) {
       append(spool,
@@ -1873,16 +1874,16 @@ TEST_CASE("a Claude turn waited on for its dispatch ends when its agent starts, 
 TEST_CASE("a Claude chat isn't quiet while a subagent that started hasn't stopped, Claude Code's own included",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
-  auto const spool = bench.folder.root() / "own.spool.jsonl";
+  auto const spool = bench.folder_.root() / "own.spool.jsonl";
   append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
   append(spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[])")));
   append(spool, spool_line(at("2026-12-01T10:00:55Z"), hook("SubagentStart", R"(,"agent_id":"in-1","agent_type":"")")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
-  auto const input =
-      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
+  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane_, claude_session,
+                                 spool.string());
   auto const quiet = parsed(bench.drive(*bench.start(driver::kind::await_quiet, input), [&](std::size_t round) {
     if (round == 4) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
     }
   }));
   INFO(glz::write_json(quiet).value_or(""));
@@ -1895,15 +1896,15 @@ TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment
   // Seen live (2.1.334): Claude Code's own subagents fire no SubagentStart, and their SubagentStop came up to 0.8 s
   // after the turn's Stop.
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
-  auto const spool = bench.folder.root() / "settle.spool.jsonl";
+  auto const spool = bench.folder_.root() / "settle.spool.jsonl";
   append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
   append(spool, spool_line(at("2026-12-01T10:01:00Z"), hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[])")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
-  auto const input =
-      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
+  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane_, claude_session,
+                                 spool.string());
   auto const quiet = parsed(bench.drive(*bench.start(driver::kind::await_quiet, input), [&](std::size_t round) {
     if (round == 0) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"in-1","agent_type":"","background_tasks":[])")));
     }
   }));
   INFO(glz::write_json(quiet).value_or(""));
@@ -1915,18 +1916,18 @@ TEST_CASE("a Claude chat is quiet only after its hooks have been silent a moment
 TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports no background task",
           "[activities][claude][quiet]") {
   auto       bench = stage(at("2026-12-01T10:01:00.000Z"));
-  auto const spool = bench.folder.root() / "quiet.spool.jsonl";
+  auto const spool = bench.folder_.root() / "quiet.spool.jsonl";
   append(spool, spool_line(at("2026-12-01T10:00:20Z"), hook("UserPromptSubmit", R"(,"prompt":"Go.","prompt_id":"pr-1")")));
   append(spool, spool_line(at("2026-12-01T10:00:50Z"),
                            hook("Stop", R"(,"stop_hook_active":false,"background_tasks":[{"id":"b1"},{"id":"b2"}])")));
-  bench.fake.script_agent(bench.pane, "claude", {backend::agent_status::idle});
-  auto const input =
-      std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane, claude_session, spool.string());
+  bench.fake_.script_agent(bench.pane_, "claude", {backend::agent_status::idle});
+  auto const input = std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})", bench.pane_, claude_session,
+                                 spool.string());
   auto const quiet = parsed(bench.drive(*bench.start(driver::kind::await_quiet, input), [&](std::size_t round) {
     if (round == 3) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"b1","background_tasks":[{"id":"b2"}])")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"b1","background_tasks":[{"id":"b2"}])")));
     } else if (round == 6) {
-      append(spool, spool_line(bench.now, hook("SubagentStop", R"(,"agent_id":"b2","background_tasks":[])")));
+      append(spool, spool_line(bench.now_, hook("SubagentStop", R"(,"agent_id":"b2","background_tasks":[])")));
     }
   }));
   INFO(glz::write_json(quiet).value_or(""));
@@ -1937,24 +1938,24 @@ TEST_CASE("a Claude chat is quiet once no turn runs and its latest stop reports 
 
   SECTION("a background task that never ends times out with needs_session") {
     auto       held       = stage(at("2026-12-01T10:01:00.000Z"));
-    auto const held_spool = held.folder.root() / "held.spool.jsonl";
+    auto const held_spool = held.folder_.root() / "held.spool.jsonl";
     append(held_spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"background_tasks":[{"id":"b1"}])")));
-    held.fake.script_agent(held.pane, "claude", {backend::agent_status::idle});
+    held.fake_.script_agent(held.pane_, "claude", {backend::agent_status::idle});
     auto const stuck = parsed(
         held.drive(*held.start(driver::kind::await_quiet,
                                std::format(R"({{"pane_id":"{}","thread_id":"{}","timeout_ms":5000,"claude":{{"spool":"{}"}}}})",
-                                           held.pane, claude_session, held_spool.string()))));
+                                           held.pane_, claude_session, held_spool.string()))));
     CHECK(text(stuck, "outcome") == "needs_session");
     CHECK(text(stuck, "reason").contains("1 background task(s) still running"));
   }
   SECTION("a Claude Code whose stops don't report background tasks can't be called quiet") {
     auto       old       = stage(at("2026-12-01T10:01:00.000Z"));
-    auto const old_spool = old.folder.root() / "old.spool.jsonl";
+    auto const old_spool = old.folder_.root() / "old.spool.jsonl";
     append(old_spool, spool_line(at("2026-12-01T10:00:50Z"), hook("Stop", R"(,"stop_hook_active":false)")));
-    old.fake.script_agent(old.pane, "claude", {backend::agent_status::idle});
+    old.fake_.script_agent(old.pane_, "claude", {backend::agent_status::idle});
     auto const unknown = parsed(old.drive(
         *old.start(driver::kind::await_quiet, std::format(R"({{"pane_id":"{}","thread_id":"{}","claude":{{"spool":"{}"}}}})",
-                                                          old.pane, claude_session, old_spool.string()))));
+                                                          old.pane_, claude_session, old_spool.string()))));
     CHECK(text(unknown, "outcome") == "driver_error");
   }
 }

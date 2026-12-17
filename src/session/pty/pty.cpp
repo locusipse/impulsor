@@ -138,15 +138,15 @@ auto spawn_lock() -> std::mutex& {
 }
 
 struct capture_pipe {
-  int reader{-1};
-  int writer{-1};
+  int reader_{-1};
+  int writer_{-1};
 
   ~capture_pipe() {
-    if (reader >= 0) {
-      ::close(reader);
+    if (reader_ >= 0) {
+      ::close(reader_);
     }
-    if (writer >= 0) {
-      ::close(writer);
+    if (writer_ >= 0) {
+      ::close(writer_);
     }
   }
 
@@ -155,9 +155,9 @@ struct capture_pipe {
     if (::pipe(descriptors.data()) != 0) {
       return std::unexpected(failure("cannot open the standard output pipe", errno));
     }
-    reader = descriptors[0];
-    writer = descriptors[1];
-    for (auto* fd : {&reader, &writer}) {
+    reader_ = descriptors[0];
+    writer_ = descriptors[1];
+    for (auto* fd : {&reader_, &writer_}) {
       // forkpty installs the slave at descriptors 0-2 in the child.
       if (*fd <= STDERR_FILENO) {
         auto const above_stdio = ::fcntl(*fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
@@ -170,8 +170,8 @@ struct capture_pipe {
         return std::unexpected(failure("cannot protect the standard output pipe", errno));
       }
     }
-    auto const flags = ::fcntl(reader, F_GETFL);
-    if (flags < 0 || ::fcntl(reader, F_SETFL, flags | O_NONBLOCK) != 0) {
+    auto const flags = ::fcntl(reader_, F_GETFL);
+    if (flags < 0 || ::fcntl(reader_, F_SETFL, flags | O_NONBLOCK) != 0) {
       return std::unexpected(failure("cannot configure the standard output reader", errno));
     }
     return {};
@@ -230,11 +230,11 @@ auto read_descriptor(int fd, std::chrono::milliseconds timeout, bool terminal) -
 } // namespace
 
 struct process::state {
-  int                        master{-1};
-  int                        stdout_reader{-1};
-  bool                       captures_stdout{};
-  pid_t                      child{-1};
-  std::optional<exit_status> reaped{};
+  int                        master_{-1};
+  int                        stdout_reader_{-1};
+  bool                       captures_stdout_{};
+  pid_t                      child_{-1};
+  std::optional<exit_status> reaped_{};
 
   state()                                = default;
   state(state const&)                    = delete;
@@ -262,8 +262,8 @@ void process::release() noexcept {
   if (!_state) {
     return;
   }
-  if (!_state->reaped.has_value() && _state->child > 0) {
-    signal_process(_state->child, SIGKILL, _state->captures_stdout);
+  if (!_state->reaped_.has_value() && _state->child_ > 0) {
+    signal_process(_state->child_, SIGKILL, _state->captures_stdout_);
     close_stdout();
     // macOS holds a process's exit until the output it left in the terminal is read, so the buffer is drained while
     // waiting; a child that still has not gone after a few seconds is waited for without draining.
@@ -271,21 +271,21 @@ void process::release() noexcept {
     auto       wait_status = 0;
     auto       gone        = false;
     while (!gone) {
-      auto const done = ::waitpid(_state->child, &wait_status, clock::now() < give_up ? WNOHANG : 0);
-      if (done == _state->child || (done < 0 && errno != EINTR)) {
+      auto const done = ::waitpid(_state->child_, &wait_status, clock::now() < give_up ? WNOHANG : 0);
+      if (done == _state->child_ || (done < 0 && errno != EINTR)) {
         gone = true;
       } else if (done == 0) {
-        auto request = pollfd{.fd = _state->master, .events = POLLIN, .revents = 0};
+        auto request = pollfd{.fd = _state->master_, .events = POLLIN, .revents = 0};
         auto buffer  = std::array<char, 4096>{};
         if (::poll(&request, 1, 5) > 0) {
-          static_cast<void>(::read(_state->master, buffer.data(), buffer.size()));
+          static_cast<void>(::read(_state->master_, buffer.data(), buffer.size()));
         }
       }
     }
   }
   close_stdout();
-  if (_state->master >= 0) {
-    ::close(_state->master);
+  if (_state->master_ >= 0) {
+    ::close(_state->master_);
   }
   _state.reset();
 }
@@ -344,12 +344,12 @@ auto process::spawn(spawn_options const& options) -> result<process> {
     return std::unexpected(failure("forkpty", errno));
   }
   if (child == 0) {
-    if (pipe.writer >= 0) {
-      if (::dup2(pipe.writer, STDOUT_FILENO) < 0) {
+    if (pipe.writer_ >= 0) {
+      if (::dup2(pipe.writer_, STDOUT_FILENO) < 0) {
         ::_exit(126);
       }
-      ::close(pipe.reader);
-      ::close(pipe.writer);
+      ::close(pipe.reader_);
+      ::close(pipe.writer_);
     }
     auto everything = sigset_t{};
     sigemptyset(&everything);
@@ -360,14 +360,14 @@ auto process::spawn(spawn_options const& options) -> result<process> {
     ::execve(path, arguments.data(), variables.data());
     ::_exit(127);
   }
-  if (pipe.writer >= 0) {
-    ::close(std::exchange(pipe.writer, -1));
+  if (pipe.writer_ >= 0) {
+    ::close(std::exchange(pipe.writer_, -1));
   }
-  own->master          = master;
-  own->child           = child;
-  own->captures_stdout = options.capture_stdout_;
-  own->stdout_reader   = std::exchange(pipe.reader, -1);
-  auto const flags     = ::fcntl(master, F_GETFL);
+  own->master_          = master;
+  own->child_           = child;
+  own->captures_stdout_ = options.capture_stdout_;
+  own->stdout_reader_   = std::exchange(pipe.reader_, -1);
+  auto const flags      = ::fcntl(master, F_GETFL);
   if (::fcntl(master, F_SETFD, FD_CLOEXEC) != 0 || flags < 0 || ::fcntl(master, F_SETFL, flags | O_NONBLOCK) != 0) {
     auto const saved = errno;
     auto       dying = process{std::move(own)};
@@ -377,30 +377,30 @@ auto process::spawn(spawn_options const& options) -> result<process> {
 }
 
 auto process::pid() const noexcept -> int {
-  return _state ? _state->child : -1;
+  return _state ? _state->child_ : -1;
 }
 
 auto process::read_some(std::chrono::milliseconds timeout) -> result<chunk> {
-  return read_descriptor(_state->master, timeout, true);
+  return read_descriptor(_state->master_, timeout, true);
 }
 
 auto process::read_stdout_some(std::chrono::milliseconds timeout) -> result<chunk> {
-  if (_state->stdout_reader < 0) {
+  if (_state->stdout_reader_ < 0) {
     return std::unexpected(error{.kind_ = error_kind::unsupported, .code_ = {}, .message_ = "standard output is not open"});
   }
-  return read_descriptor(_state->stdout_reader, timeout, false);
+  return read_descriptor(_state->stdout_reader_, timeout, false);
 }
 
 void process::close_stdout() noexcept {
-  if (_state && _state->stdout_reader >= 0) {
-    ::close(std::exchange(_state->stdout_reader, -1));
+  if (_state && _state->stdout_reader_ >= 0) {
+    ::close(std::exchange(_state->stdout_reader_, -1));
   }
 }
 
 auto process::write_all(std::string_view bytes, std::chrono::milliseconds timeout) -> result<void> {
   auto const deadline = clock::now() + timeout;
   while (!bytes.empty()) {
-    auto const count = ::write(_state->master, bytes.data(), bytes.size());
+    auto const count = ::write(_state->master_, bytes.data(), bytes.size());
     if (count > 0) {
       bytes.remove_prefix(static_cast<std::size_t>(count));
       continue;
@@ -409,7 +409,7 @@ auto process::write_all(std::string_view bytes, std::chrono::milliseconds timeou
       continue;
     }
     if (count < 0 && errno == EAGAIN) {
-      auto request = pollfd{.fd = _state->master, .events = POLLOUT, .revents = 0};
+      auto request = pollfd{.fd = _state->master_, .events = POLLOUT, .revents = 0};
       if (::poll(&request, 1, millis_until(deadline)) == 0) {
         return std::unexpected(invalid("the program did not read its input before the deadline"));
       }
@@ -425,24 +425,24 @@ auto process::resize(size terminal_size) -> result<void> {
     return std::unexpected(invalid("a terminal needs at least one column and one row"));
   }
   auto dimension = window(terminal_size);
-  if (::ioctl(_state->master, TIOCSWINSZ, &dimension) != 0) {
+  if (::ioctl(_state->master_, TIOCSWINSZ, &dimension) != 0) {
     return std::unexpected(failure("ioctl TIOCSWINSZ", errno));
   }
   return {};
 }
 
 auto process::signal(int signal_number) -> result<void> {
-  if (_state->reaped.has_value()) {
+  if (_state->reaped_.has_value()) {
     return {};
   }
-  if (signal_process(_state->child, signal_number, _state->captures_stdout) != 0 && errno != ESRCH) {
+  if (signal_process(_state->child_, signal_number, _state->captures_stdout_) != 0 && errno != ESRCH) {
     return std::unexpected(failure("killpg", errno));
   }
   return {};
 }
 
 auto process::foreground_pgid() const -> result<int> {
-  auto const group = ::tcgetpgrp(_state->master);
+  auto const group = ::tcgetpgrp(_state->master_);
   if (group < 0) {
     return std::unexpected(failure("tcgetpgrp", errno));
   }
@@ -450,15 +450,15 @@ auto process::foreground_pgid() const -> result<int> {
 }
 
 auto process::try_wait() -> result<std::optional<exit_status>> {
-  if (_state->reaped.has_value()) {
-    return _state->reaped;
+  if (_state->reaped_.has_value()) {
+    return _state->reaped_;
   }
   auto wait_status = 0;
   while (true) {
-    auto const done = ::waitpid(_state->child, &wait_status, WNOHANG);
-    if (done == _state->child) {
-      _state->reaped = decode(wait_status);
-      return _state->reaped;
+    auto const done = ::waitpid(_state->child_, &wait_status, WNOHANG);
+    if (done == _state->child_) {
+      _state->reaped_ = decode(wait_status);
+      return _state->reaped_;
     }
     if (done == 0) {
       return std::optional<exit_status>{};

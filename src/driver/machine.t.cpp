@@ -44,46 +44,46 @@ class stage {
   static inline auto next_folder = std::atomic_uint64_t{};
 
 public:
-  std::filesystem::path                                                  root;
-  backend::fake                                                          fake;
-  backend::owned                                                         guard{fake};
-  session::terminal_host                                                 adapter{guard};
-  std::chrono::system_clock::time_point                                  now{};
-  std::vector<machine::process>                                          table;
-  std::vector<driver::earlier_run>                                       runs;
-  std::map<std::string, std::vector<driver::launched_chat>, std::less<>> chats;
-  std::vector<std::string>                                               released;
-  driver::services                                                       services;
+  std::filesystem::path                                                  root_;
+  backend::fake                                                          fake_;
+  backend::owned                                                         guard_{fake_};
+  session::terminal_host                                                 adapter_{guard_};
+  std::chrono::system_clock::time_point                                  now_{};
+  std::vector<machine::process>                                          table_;
+  std::vector<driver::earlier_run>                                       runs_;
+  std::map<std::string, std::vector<driver::launched_chat>, std::less<>> chats_;
+  std::vector<std::string>                                               released_;
+  driver::services                                                       services_;
 
   stage()
-      : root(std::filesystem::temp_directory_path() / std::format("impulsor-setup-{}-{}",
-                                                                  std::chrono::steady_clock::now().time_since_epoch().count(),
-                                                                  next_folder.fetch_add(1))) {
-    write_text(root / "snapshot/home/a.md", "alpha\n");
-    write_text(root / "snapshot/repos/w/.git/HEAD", "ref: refs/heads/main\n");
-    write_text(root / "codex/config.toml", codex_config);
-    write_text(root / "claude.json", R"({"numStartups": 3, "projects": {}})");
-    services.terminal_      = &adapter;
-    services.now_           = [this] { return now; };
-    services.campaign_      = "c1";
-    services.fixture_       = root / "fixture";
-    services.codex_config_  = root / "codex/config.toml";
-    services.claude_config_ = root / "claude.json";
-    services.backups_       = root / "backups";
-    services.processes_     = [this] { return std::expected<std::vector<machine::process>, std::string>(table); };
-    services.campaign_runs_ = [this](std::string_view) {
-      return std::expected<std::vector<driver::earlier_run>, std::string>(runs);
+      : root_(std::filesystem::temp_directory_path() / std::format("impulsor-setup-{}-{}",
+                                                                   std::chrono::steady_clock::now().time_since_epoch().count(),
+                                                                   next_folder.fetch_add(1))) {
+    write_text(root_ / "snapshot/home/a.md", "alpha\n");
+    write_text(root_ / "snapshot/repos/w/.git/HEAD", "ref: refs/heads/main\n");
+    write_text(root_ / "codex/config.toml", codex_config);
+    write_text(root_ / "claude.json", R"({"numStartups": 3, "projects": {}})");
+    services_.terminal_      = &adapter_;
+    services_.now_           = [this] { return now_; };
+    services_.campaign_      = "c1";
+    services_.fixture_       = root_ / "fixture";
+    services_.codex_config_  = root_ / "codex/config.toml";
+    services_.claude_config_ = root_ / "claude.json";
+    services_.backups_       = root_ / "backups";
+    services_.processes_     = [this] { return std::expected<std::vector<machine::process>, std::string>(table_); };
+    services_.campaign_runs_ = [this](std::string_view) {
+      return std::expected<std::vector<driver::earlier_run>, std::string>(runs_);
     };
-    services.registered_chats_ = [this](std::string_view run) {
-      auto const found = chats.find(run);
+    services_.registered_chats_ = [this](std::string_view run) {
+      auto const found = chats_.find(run);
       return std::expected<std::vector<driver::launched_chat>, std::string>(
-          found == chats.end() ? std::vector<driver::launched_chat>{} : found->second);
+          found == chats_.end() ? std::vector<driver::launched_chat>{} : found->second);
     };
-    services.adopt_workspace_  = [this](std::string_view workspace) { guard.adopt(workspace); };
-    services.release_campaign_ = [this](std::string_view campaign) -> std::expected<std::size_t, std::string> {
-      released.emplace_back(campaign);
+    services_.adopt_workspace_  = [this](std::string_view workspace) { guard_.adopt(workspace); };
+    services_.release_campaign_ = [this](std::string_view campaign) -> std::expected<std::size_t, std::string> {
+      released_.emplace_back(campaign);
       auto count = std::size_t{};
-      for (auto& [run, list] : chats) {
+      for (auto& [run, list] : chats_) {
         count += list.size();
         list.clear();
       }
@@ -92,7 +92,7 @@ public:
   }
   ~stage() {
     auto error = std::error_code{};
-    std::filesystem::remove_all(root, error);
+    std::filesystem::remove_all(root_, error);
   }
   stage(stage const&)                    = delete;
   auto operator=(stage const&) -> stage& = delete;
@@ -102,7 +102,7 @@ public:
   // Runs one activity to its end, moving the clock by each delay and calling @p between after each round.
   auto run(driver::kind which, std::string input, std::function<void()> const& between = {}) -> node {
     auto operation = driver::start(
-        which, driver::request{.run_id_ = "teardown", .command_key_ = "k", .input_json_ = std::move(input)}, services);
+        which, driver::request{.run_id_ = "teardown", .command_key_ = "k", .input_json_ = std::move(input)}, services_);
     for (auto round = 0; round < 1000; ++round) {
       auto next = operation->advance();
       if (next.done_) {
@@ -111,7 +111,7 @@ public:
         REQUIRE_FALSE(glz::read_json(parsed, next.done_->result_json_.value_or("")));
         return parsed;
       }
-      now += next.wait_;
+      now_ += next.wait_;
       if (between) {
         between();
       }
@@ -122,15 +122,15 @@ public:
 
   // A chat an earlier run launched, in a workspace labelled with that run, with its agent's process running.
   auto earlier_chat(std::string const& run, std::int64_t pid) -> std::string {
-    auto const ws = fake.create_workspace(std::format("impulsor-{}", run), services.fixture_);
+    auto const ws = fake_.create_workspace(std::format("impulsor-{}", run), services_.fixture_);
     REQUIRE(ws.has_value());
-    chats[run].push_back(driver::launched_chat{.run_id_       = run,
-                                               .chat_         = "A",
-                                               .workspace_id_ = ws->workspace_id_,
-                                               .pane_id_      = ws->pane_id_,
-                                               .pid_          = pid,
-                                               .launched_at_  = {}});
-    table.push_back(machine::process{.pid_ = pid, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = services.fixture_});
+    chats_[run].push_back(driver::launched_chat{.run_id_       = run,
+                                                .chat_         = "A",
+                                                .workspace_id_ = ws->workspace_id_,
+                                                .pane_id_      = ws->pane_id_,
+                                                .pid_          = pid,
+                                                .launched_at_  = {}});
+    table_.push_back(machine::process{.pid_ = pid, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = services_.fixture_});
     return ws->workspace_id_;
   }
 };
@@ -151,71 +151,72 @@ auto number(node const& value, std::string_view key) -> double {
 
 TEST_CASE("a fixture is restored from its snapshot and checked against it and its listing", "[activities][fixture]") {
   auto stage = ::stage{};
-  write_text(stage.root / "listing.txt", "# t071\n6f6a3d4f0cd3d6a0a6c7e5f4b3b2a1908f7e6d5c4b3a29180706050403020100  home/a.md\n");
+  write_text(stage.root_ / "listing.txt",
+             "# t071\n6f6a3d4f0cd3d6a0a6c7e5f4b3b2a1908f7e6d5c4b3a29180706050403020100  home/a.md\n");
   auto const wrong =
       stage.run(driver::kind::fixture, std::format(R"({{"action":"restore","snapshot":"{}","listing":"{}"}})",
-                                                   (stage.root / "snapshot").string(), (stage.root / "listing.txt").string()));
+                                                   (stage.root_ / "snapshot").string(), (stage.root_ / "listing.txt").string()));
   CHECK(text(wrong, "outcome") == "needs_session");
   CHECK(number(wrong, "files") == 2.0);
   CHECK(number(wrong, "listed") == 1.0);
 
   // The digest of the snapshot's file passes; a second restore never overwrites.
-  std::filesystem::remove_all(stage.services.fixture_);
-  write_text(stage.root / "listing.txt", "b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060  home/a.md\n");
+  std::filesystem::remove_all(stage.services_.fixture_);
+  write_text(stage.root_ / "listing.txt", "b6a98d9ce9a2d9149288fa3df42d377c3e42737afdcdaf714e33c0a100b51060  home/a.md\n");
   auto const ok =
       stage.run(driver::kind::fixture, std::format(R"({{"action":"restore","snapshot":"{}","listing":"{}"}})",
-                                                   (stage.root / "snapshot").string(), (stage.root / "listing.txt").string()));
+                                                   (stage.root_ / "snapshot").string(), (stage.root_ / "listing.txt").string()));
   CHECK(text(ok, "outcome") == "ok");
-  CHECK(read_text(stage.services.fixture_ / "home/a.md") == "alpha\n");
+  CHECK(read_text(stage.services_.fixture_ / "home/a.md") == "alpha\n");
   auto const again = stage.run(driver::kind::fixture,
-                               std::format(R"({{"action":"restore","snapshot":"{}"}})", (stage.root / "snapshot").string()));
+                               std::format(R"({{"action":"restore","snapshot":"{}"}})", (stage.root_ / "snapshot").string()));
   CHECK(text(again, "outcome") == "needs_session");
   CHECK(text(again, "reason").contains("never overwritten"));
 }
 
 TEST_CASE("a fixture is archived only once no process works in it, and never over an existing folder", "[activities][fixture]") {
   auto stage = ::stage{};
-  REQUIRE(machine::copy_tree(stage.root / "snapshot", stage.services.fixture_).has_value());
-  auto const input = std::format(R"({{"action":"archive","to":"{}"}})", (stage.root / "archive/fixture").string());
-  stage.table.push_back(machine::process{.pid_ = 42, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = stage.services.fixture_ / "home"});
+  REQUIRE(machine::copy_tree(stage.root_ / "snapshot", stage.services_.fixture_).has_value());
+  auto const input = std::format(R"({{"action":"archive","to":"{}"}})", (stage.root_ / "archive/fixture").string());
+  stage.table_.push_back(machine::process{.pid_ = 42, .ppid_ = 1, .argv_ = {"codex"}, .cwd_ = stage.services_.fixture_ / "home"});
   auto const busy = stage.run(driver::kind::fixture, input);
   CHECK(text(busy, "outcome") == "needs_session");
   CHECK(busy.get_object().at("processes_inside").get_array().size() == 1U);
-  CHECK(std::filesystem::exists(stage.services.fixture_));
+  CHECK(std::filesystem::exists(stage.services_.fixture_));
 
   // An agent's own child working there blocks too.
-  stage.table = {{.pid_ = 42, .ppid_ = 1, .argv_ = {"/opt/bin/codex"}, .cwd_ = stage.services.fixture_},
-                 {.pid_ = 43, .ppid_ = 42, .argv_ = {"bash", "-c", "make"}, .cwd_ = stage.services.fixture_ / "repos"}};
+  stage.table_ = {{.pid_ = 42, .ppid_ = 1, .argv_ = {"/opt/bin/codex"}, .cwd_ = stage.services_.fixture_},
+                  {.pid_ = 43, .ppid_ = 42, .argv_ = {"bash", "-c", "make"}, .cwd_ = stage.services_.fixture_ / "repos"}};
   CHECK(stage.run(driver::kind::fixture, input).get_object().at("processes_inside").get_array().size() == 2U);
 
   // A shared daemon outside the fixture runs tool helpers there that outlive the chats (live, 2026-12-01: Codex's
   // app-server and its node_repl processes). They are recorded, and the fixture moves.
-  stage.table = {
+  stage.table_ = {
       {.pid_ = 500, .ppid_ = 1, .argv_ = {"/x/bin/codex", "app-server"}, .cwd_ = std::filesystem::path{"/Users/someone"}},
-      {.pid_ = 501, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services.fixture_},
-      {.pid_ = 502, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services.fixture_ / "home"}};
+      {.pid_ = 501, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services_.fixture_},
+      {.pid_ = 502, .ppid_ = 500, .argv_ = {"/x/node_repl"}, .cwd_ = stage.services_.fixture_ / "home"}};
   auto const moved = stage.run(driver::kind::fixture, input);
   CHECK(text(moved, "outcome") == "ok");
   REQUIRE(moved.get_object().at("helpers_inside").get_array().size() == 2U);
   CHECK(moved.get_object().at("helpers_inside").get_array().front().get_string() == "501 /x/node_repl");
   CHECK(number(moved, "files") == 2.0);
-  CHECK_FALSE(std::filesystem::exists(stage.services.fixture_));
-  CHECK(read_text(stage.root / "archive/fixture/home/a.md") == "alpha\n");
+  CHECK_FALSE(std::filesystem::exists(stage.services_.fixture_));
+  CHECK(read_text(stage.root_ / "archive/fixture/home/a.md") == "alpha\n");
 
-  REQUIRE(machine::copy_tree(stage.root / "snapshot", stage.services.fixture_).has_value());
+  REQUIRE(machine::copy_tree(stage.root_ / "snapshot", stage.services_.fixture_).has_value());
   auto const taken = stage.run(driver::kind::fixture, input);
   CHECK(text(taken, "outcome") == "needs_session");
-  CHECK(std::filesystem::exists(stage.services.fixture_));
+  CHECK(std::filesystem::exists(stage.services_.fixture_));
 }
 
 TEST_CASE("a fixture step acts only on the run's locked fixture", "[activities][fixture]") {
-  auto stage              = ::stage{};
-  stage.services.fixture_ = std::filesystem::path{};
-  auto const refused      = stage.run(driver::kind::fixture, R"({"action":"archive","to":"/tmp/x"})");
+  auto stage               = ::stage{};
+  stage.services_.fixture_ = std::filesystem::path{};
+  auto const refused       = stage.run(driver::kind::fixture, R"({"action":"archive","to":"/tmp/x"})");
   CHECK(text(refused, "outcome") == "driver_error");
   auto operation = driver::start(
       driver::kind::fixture,
-      driver::request{.run_id_ = "r", .command_key_ = "k", .input_json_ = R"({"action":"restore","dir":"/"})"}, stage.services);
+      driver::request{.run_id_ = "r", .command_key_ = "k", .input_json_ = R"({"action":"restore","dir":"/"})"}, stage.services_);
   CHECK(operation->advance().done_->status_ != driver::result_status::succeeded);
 }
 
@@ -232,55 +233,55 @@ TEST_CASE("Codex trusts the fixture and its plugin is switched off, then both ar
   CHECK(members.at("after").get_object().at("trusted").get_boolean());
   CHECK_FALSE(members.at("after").get_object().at("plugin_enabled").get_boolean());
   CHECK_FALSE(members.at("matches_backup").get_boolean());
-  CHECK(read_text(stage.root / "backups/c1/codex-config.toml") == codex_config);
+  CHECK(read_text(stage.root_ / "backups/c1/codex-config.toml") == codex_config);
 
   // A restore puts back what the backup has: the fixture untrusted and the plugin on, to the byte.
   auto const undone = stage.run(driver::kind::host_config, R"({"host":"codex","restore":true})");
   CHECK(text(undone, "outcome") == "ok");
   CHECK(undone.get_object().at("matches_backup").get_boolean());
   CHECK(undone.get_object().at("restored").get_array().size() == 2U);
-  CHECK(read_text(stage.services.codex_config_) == codex_config);
+  CHECK(read_text(stage.services_.codex_config_) == codex_config);
   auto const nothing = stage.run(driver::kind::host_config, R"({"host":"codex","restore":true})");
   CHECK_FALSE(nothing.get_object().at("changed").get_boolean());
 
   auto const unknown = stage.run(driver::kind::host_config, R"({"host":"codex","plugin":"other@x","enabled":false})");
   CHECK(text(unknown, "outcome") == "needs_session");
-  CHECK(read_text(stage.services.codex_config_) == codex_config);
+  CHECK(read_text(stage.services_.codex_config_) == codex_config);
 }
 
 TEST_CASE("a restore keeps a plugin that was off before the campaign off, and does nothing without a backup",
           "[activities][host_config]") {
   auto stage = ::stage{};
-  write_text(stage.services.codex_config_, "[plugins.\"planar@planar\"]\nenabled = false\n");
+  write_text(stage.services_.codex_config_, "[plugins.\"planar@planar\"]\nenabled = false\n");
   auto const nothing = stage.run(driver::kind::host_config, R"({"host":"codex","restore":true})");
   CHECK(text(nothing, "outcome") == "ok");
-  CHECK_FALSE(std::filesystem::exists(stage.root / "backups/c1/codex-config.toml"));
+  CHECK_FALSE(std::filesystem::exists(stage.root_ / "backups/c1/codex-config.toml"));
   REQUIRE(text(stage.run(driver::kind::host_config, R"({"host":"codex","trust":true})"), "outcome") == "ok");
   REQUIRE(text(stage.run(driver::kind::host_config, R"({"host":"codex","plugin":"planar@planar","enabled":true})"), "outcome") ==
           "ok");
   auto const undone = stage.run(driver::kind::host_config, R"({"host":"codex","restore":true})");
   CHECK(undone.get_object().at("matches_backup").get_boolean());
-  CHECK(impulsor::host::machine::codex_plugin_enabled(read_text(stage.services.codex_config_), "planar@planar") == false);
+  CHECK(impulsor::host::machine::codex_plugin_enabled(read_text(stage.services_.codex_config_), "planar@planar") == false);
 }
 
 TEST_CASE("Claude Code trusts the fixture and forgets it again", "[activities][host_config]") {
   auto       stage = ::stage{};
   auto const set   = stage.run(driver::kind::host_config, R"({"host":"claude","trust":true})");
   CHECK(text(set, "outcome") == "ok");
-  CHECK(machine::claude_trusted(read_text(stage.services.claude_config_), stage.services.fixture_.string()));
+  CHECK(machine::claude_trusted(read_text(stage.services_.claude_config_), stage.services_.fixture_.string()));
   auto const undone = stage.run(driver::kind::host_config, R"({"host":"claude","restore":true})");
   CHECK(text(undone, "outcome") == "ok");
-  CHECK_FALSE(read_text(stage.services.claude_config_).contains(stage.services.fixture_.string()));
+  CHECK_FALSE(read_text(stage.services_.claude_config_).contains(stage.services_.fixture_.string()));
   auto operation = driver::start(
       driver::kind::host_config,
       driver::request{.run_id_ = "r", .command_key_ = "k", .input_json_ = R"({"host":"claude","plugin":"x@y","enabled":false})"},
-      stage.services);
+      stage.services_);
   CHECK(operation->advance().done_->status_ != driver::result_status::succeeded);
 }
 
 TEST_CASE("a release closes each earlier run's workspace, waits for its agents to exit, then releases", "[activities][release]") {
   auto stage          = ::stage{};
-  stage.runs          = {{.run_id_ = "probe", .outcome_ = "completed"},
+  stage.runs_         = {{.run_id_ = "probe", .outcome_ = "completed"},
                          {.run_id_ = "a", .outcome_ = "needs_session"},
                          {.run_id_ = "teardown", .outcome_ = std::nullopt}};
   auto const probe_ws = stage.earlier_chat("probe", 101);
@@ -288,49 +289,49 @@ TEST_CASE("a release closes each earlier run's workspace, waits for its agents t
   auto       rounds   = 0;
   auto const result   = stage.run(driver::kind::release, "{}", [&] {
     if (++rounds == 2) {
-      stage.table.clear(); // the agents exit a little after their terminals close
+      stage.table_.clear(); // the agents exit a little after their terminals close
     }
   });
   CHECK(text(result, "outcome") == "ok");
   CHECK(number(result, "released_chats") == 2.0);
-  CHECK(stage.released == std::vector<std::string>{"c1"});
+  CHECK(stage.released_ == std::vector<std::string>{"c1"});
   CHECK(result.get_object().at("workspaces").get_array().size() == 2U);
   CHECK(result.get_object().at("waited_for").get_array().size() == 2U);
-  auto const calls = stage.fake.calls();
+  auto const calls = stage.fake_.calls();
   CHECK(std::ranges::count(calls, std::format("close_workspace {}", probe_ws)) == 1);
   CHECK(std::ranges::count(calls, std::format("close_workspace {}", a_ws)) == 1);
   CHECK(std::ranges::none_of(calls, [](auto const& call) { return call.starts_with("kill"); }));
 }
 
 TEST_CASE("a release refuses while a run is going, and leaves a workspace whose ID another took", "[activities][release]") {
-  auto stage = ::stage{};
-  stage.runs = {{.run_id_ = "a", .outcome_ = std::nullopt}, {.run_id_ = "teardown", .outcome_ = std::nullopt}};
+  auto stage  = ::stage{};
+  stage.runs_ = {{.run_id_ = "a", .outcome_ = std::nullopt}, {.run_id_ = "teardown", .outcome_ = std::nullopt}};
   stage.earlier_chat("a", 102);
   auto const going = stage.run(driver::kind::release, "{}");
   CHECK(text(going, "outcome") == "needs_session");
   CHECK(text(going, "reason").contains("hasn't ended"));
-  CHECK(stage.released.empty());
+  CHECK(stage.released_.empty());
 
-  stage.runs.front().outcome_ = "completed";
-  stage.fake.set_workspace_label(stage.chats["a"].front().workspace_id_, "someone-else");
+  stage.runs_.front().outcome_ = "completed";
+  stage.fake_.set_workspace_label(stage.chats_["a"].front().workspace_id_, "someone-else");
   auto const reused = stage.run(driver::kind::release, "{}");
   CHECK(text(reused, "outcome") == "needs_session");
   CHECK(text(reused, "reason").contains("isn't touched"));
-  CHECK(std::ranges::none_of(stage.fake.calls(), [](auto const& call) { return call.starts_with("close_workspace"); }));
-  CHECK(stage.released.empty());
+  CHECK(std::ranges::none_of(stage.fake_.calls(), [](auto const& call) { return call.starts_with("close_workspace"); }));
+  CHECK(stage.released_.empty());
 }
 
 TEST_CASE("a release whose agents outlive their terminals keeps the campaign registered", "[activities][release]") {
-  auto stage = ::stage{};
-  stage.runs = {{.run_id_ = "a", .outcome_ = "completed"}};
+  auto stage  = ::stage{};
+  stage.runs_ = {{.run_id_ = "a", .outcome_ = "completed"}};
   stage.earlier_chat("a", 102);
   auto const result = stage.run(driver::kind::release, R"({"timeout_ms":3000})");
   CHECK(text(result, "outcome") == "needs_session");
   CHECK(result.get_object().at("still_running").get_array().size() == 1U);
-  CHECK(stage.released.empty());
+  CHECK(stage.released_.empty());
 
   // Run again once they're gone: the closed workspace reads as closed, and the campaign is released.
-  stage.table.clear();
+  stage.table_.clear();
   auto const again = stage.run(driver::kind::release, "{}");
   CHECK(text(again, "outcome") == "ok");
   CHECK(text(again.get_object().at("workspaces").get_array().front(), "state") == "already_closed");
