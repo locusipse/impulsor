@@ -25,8 +25,11 @@ pinned archive, and nothing here is ever modified.
 only. `scripts/release.sh` installs every linked package's notices into the
 archive under `licenses/<package>/`: the install component
 `third-party-licenses` ([cmake/licenses.cmake](../cmake/licenses.cmake)) for
-the packages above and `terminal-licenses` for libghostty-vt and its
-dependencies. Configure fails when a notice file is missing. List what a
+the packages above and `terminal-licenses` for libghostty-vt, its
+dependencies and Zig, whose standard library is compiled into it
+([cmake/zig-license.cmake](../cmake/zig-license.cmake)). On macOS
+`third-party-licenses` also holds LLVM's licence, for the runtime libraries in
+`lib/`. Configure fails when a notice file is missing. List what a
 release carries with:
 
 ```sh

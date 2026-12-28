@@ -7,7 +7,8 @@
 # one of its notice files is missing, so a dependency update that moves a notice is caught here.
 #
 # Not listed: Catch2, linked into the tests only, and SQLite, whose author disclaims copyright (public domain).
-# Lua keeps its licence in doc/readme.html (and src/lua.h); the readme is installed.
+# Lua keeps its licence in doc/readme.html (and src/lua.h); the readme is installed. RE2's util/rune.cc has a
+# notice of its own, which RE2's LICENSE does not hold, so the file is installed.
 
 include_guard(GLOBAL)
 
@@ -17,7 +18,7 @@ function(impulsor_install_third_party_licenses)
     "ftxui|LICENSE"
     "glaze|LICENSE"
     "lua|doc/readme.html"
-    "re2|LICENSE"
+    "re2|LICENSE,util/rune.cc"
     "absl|LICENSE"
     "botan|license.txt"
     "quill|LICENSE"
@@ -39,4 +40,13 @@ function(impulsor_install_third_party_licenses)
       install(FILES "${_dir}/${_file}" DESTINATION "licenses/${_dest}" COMPONENT third-party-licenses)
     endforeach()
   endforeach()
+
+  # On macOS the release archive ships this LLVM's libc++, libc++abi and libunwind beside the programs, so it carries
+  # LLVM's licence. Elsewhere they are linked statically, which LLVM's exception covers.
+  if(APPLE)
+    if(NOT EXISTS "${IMPULSOR_LLVM_ROOT}/LICENSE.TXT")
+      message(FATAL_ERROR "Licence notice missing for LLVM: ${IMPULSOR_LLVM_ROOT}/LICENSE.TXT")
+    endif()
+    install(FILES "${IMPULSOR_LLVM_ROOT}/LICENSE.TXT" DESTINATION "licenses/llvm" COMPONENT third-party-licenses)
+  endif()
 endfunction()
