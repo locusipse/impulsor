@@ -41,6 +41,7 @@ test: build
 	ctest --preset $(PRESET) -L unit
 	scripts/check-test-discovery.sh $(PRESET)
 	scripts/test-ghostty-vt-tagged-checkout.sh $(PRESET)
+	cmake -P scripts/test-zig-license.cmake
 
 # Integration suites are labelled "integration"; add their run here once the
 # first suite exists so the full gate covers them.

@@ -256,6 +256,9 @@ if(IMPULSOR_VT)
     endif()
     install(FILES ${_hp_vt_notices} DESTINATION "${_hp_vt_licenses}/${_hp_vt_name}" COMPONENT terminal-licenses)
   endforeach()
+  include("${CMAKE_CURRENT_LIST_DIR}/zig-license.cmake")
+  impulsor_find_zig_license(_hp_zig_license "${IMPULSOR_ZIG}")
+  install(FILES "${_hp_zig_license}" DESTINATION "${_hp_vt_licenses}/zig" COMPONENT terminal-licenses)
   # Ghostty's Zig package for uucode omits the notices linked by its LICENSE.md.
   install(FILES "${PROJECT_SOURCE_DIR}/scripts/release-notices/uucode/LICENSE_unicode"
     "${PROJECT_SOURCE_DIR}/scripts/release-notices/uucode/LICENSE_Bjoern_Hoehrmann"

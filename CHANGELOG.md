@@ -8,6 +8,9 @@ impulsor's notable changes, by version. A release that adds a capability
 No release has been published yet. This version covers everything on `main`
 so far.
 
+A release archive carries Zig's licence, for what Zig compiles into
+libghostty-vt, and on macOS LLVM's, for the runtime libraries in `lib/`.
+
 ### Added
 
 - Codex rollout reader: tailing, indexing, turn classification and

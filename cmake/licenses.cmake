@@ -39,4 +39,13 @@ function(impulsor_install_third_party_licenses)
       install(FILES "${_dir}/${_file}" DESTINATION "licenses/${_dest}" COMPONENT third-party-licenses)
     endforeach()
   endforeach()
+
+  # On macOS the release archive ships this LLVM's libc++, libc++abi and libunwind beside the programs, so it carries
+  # LLVM's licence. Elsewhere they are linked statically, which LLVM's exception covers.
+  if(APPLE)
+    if(NOT EXISTS "${IMPULSOR_LLVM_ROOT}/LICENSE.TXT")
+      message(FATAL_ERROR "Licence notice missing for LLVM: ${IMPULSOR_LLVM_ROOT}/LICENSE.TXT")
+    endif()
+    install(FILES "${IMPULSOR_LLVM_ROOT}/LICENSE.TXT" DESTINATION "licenses/llvm" COMPONENT third-party-licenses)
+  endif()
 endfunction()
