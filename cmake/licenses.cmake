@@ -7,7 +7,8 @@
 # one of its notice files is missing, so a dependency update that moves a notice is caught here.
 #
 # Not listed: Catch2, linked into the tests only, and SQLite, whose author disclaims copyright (public domain).
-# Lua keeps its licence in doc/readme.html (and src/lua.h); the readme is installed.
+# Lua keeps its licence in doc/readme.html (and src/lua.h); the readme is installed. RE2's util/rune.cc has a
+# notice of its own, which RE2's LICENSE does not hold, so the file is installed.
 
 include_guard(GLOBAL)
 
@@ -17,7 +18,7 @@ function(impulsor_install_third_party_licenses)
     "ftxui|LICENSE"
     "glaze|LICENSE"
     "lua|doc/readme.html"
-    "re2|LICENSE"
+    "re2|LICENSE,util/rune.cc"
     "absl|LICENSE"
     "botan|license.txt"
     "quill|LICENSE"

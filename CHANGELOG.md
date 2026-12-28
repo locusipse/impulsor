@@ -9,7 +9,8 @@ No release has been published yet. This version covers everything on `main`
 so far.
 
 A release archive carries Zig's licence, for what Zig compiles into
-libghostty-vt, and on macOS LLVM's, for the runtime libraries in `lib/`.
+libghostty-vt, and on macOS LLVM's, for the runtime libraries in `lib/`. It also
+carries RE2's `util/rune.cc`, whose notice RE2's licence file does not hold.
 
 ### Added
 
