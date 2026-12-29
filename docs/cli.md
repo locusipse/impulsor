@@ -49,9 +49,9 @@ implemented in
   and it doesn't install a bundle: the run's frozen source is the composed
   script.
   With `--backend local`, a build with libghostty-vt runs the scenario
-  through its own pseudo-terminal. Pass `--database NEW_PATH` before `run`
-  to give the isolated run a new database file distinct from the configured
-  default database, which holds the fixture lock. For a fixture shared with a
+  through its own pseudo-terminal. It requires `--database NEW_PATH` before
+  `run`: a new database file, distinct from the configured default database,
+  which holds the fixture lock. For a fixture shared with a
   herdr campaign, set the local run's `IMPULSOR_DATABASE` to the database that
   campaign uses.
   Local sessions close before the fixture unlocks when the command ends. The

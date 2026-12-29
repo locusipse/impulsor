@@ -50,8 +50,7 @@ The bump from `cbdf7db` brought:
 
 - The shared daemon, child workflows and fan-out (`lua-5.5-v6`), evaluation
   leases, lanes, call options and failures as values (`v7`), durable timers
-  (`v8`), signals (`v9`), deduplicated starts and exclusive keys, and proven
-  overruns settling in full.
+  (`v8`), signals (`v9`), and proven overruns settling in full.
 - Engine migrations 0002 to 0007 in the database file; they apply when
   impulsor opens it. Impulsor's own series (`_impulsor_migrations`) is
   unchanged.
