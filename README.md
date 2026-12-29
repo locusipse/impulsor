@@ -54,8 +54,10 @@ build/debug/bin/impulsor doctor   # the engine database, herdr, Codex's sessions
 ```
 
 Running a scenario needs herdr (0.8.2 or newer) for the agents' panes.
-[Running a campaign](docs/guides/campaigns.md) runs the campaigns in
-`scenarios/` live.
+To try impulsor, use the
+[session scenarios](scenarios/session/README.md).
+[Running a campaign](docs/guides/campaigns.md) records how the maintainers
+run the live campaigns.
 
 From a release archive (once releases are published): download
 `impulsor_<version>_<os>_<arch>.tar.gz` and check it against the release's
